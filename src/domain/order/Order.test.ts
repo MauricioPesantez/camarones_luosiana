@@ -426,4 +426,124 @@ describe("Order", () => {
       ).toBe(true);
     });
   });
+
+  describe("registrarEnvioACocina (R24.2, R24.7)", () => {
+    const ENVIO = new Date("2026-07-27T18:30:00.000Z");
+
+    it("una orden nueva no tiene estimado ni cronómetro", () => {
+      const orden = crearOrden();
+      expect(orden.minutosEstimados).toBeNull();
+      expect(orden.enviadaACocinaEn).toBeNull();
+    });
+
+    it("congela el estimado y arranca el cronómetro al salir a cocina", () => {
+      const orden = crearOrden();
+
+      orden.registrarEnvioACocina(25, ENVIO);
+
+      expect(orden.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+      expect(orden.minutosEstimados).toBe(25);
+      expect(orden.enviadaACocinaEn).toEqual(ENVIO);
+    });
+
+    it("también sirve a la aprobación sin stock (R21.4): entra desde PENDIENTE_APROBACION", () => {
+      const orden = crearOrden({ estado: OrderStatus.PENDIENTE_APROBACION });
+
+      orden.registrarEnvioACocina(30, ENVIO);
+
+      expect(orden.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+      expect(orden.enviadaACocinaEn).toEqual(ENVIO);
+    });
+
+    it("si la transición no procede, no deja marca de tiempo (R6.7)", () => {
+      // Una orden LISTA no puede volver a salir a cocina por esta vía; si el
+      // cronómetro se estampara antes de validar, quedaría reiniciado y el
+      // semáforo mentiría justo en la orden más atrasada.
+      const orden = crearOrden({ estado: OrderStatus.LISTA });
+
+      expect(() => orden.registrarEnvioACocina(20, ENVIO)).toThrow(DomainError);
+      expect(orden.estado).toBe(OrderStatus.LISTA);
+      expect(orden.minutosEstimados).toBeNull();
+      expect(orden.enviadaACocinaEn).toBeNull();
+    });
+
+    it("rechaza estimados no enteros o no positivos", () => {
+      for (const invalido of [0, -5, 12.5]) {
+        const orden = crearOrden();
+        expect(() => orden.registrarEnvioACocina(invalido, ENVIO)).toThrow(
+          DomainError,
+        );
+        expect(orden.estado).toBe(OrderStatus.ABIERTA);
+      }
+    });
+
+    it("el cronómetro sobrevive a las transiciones siguientes (R24.7)", () => {
+      // La métrica de producción se falseaba con cualquier actualización de la
+      // orden; aquí iniciar preparación y marcar lista no la tocan.
+      const orden = crearOrden();
+      orden.registrarEnvioACocina(20, ENVIO);
+
+      orden.transicionarA(OrderStatus.EN_PREPARACION);
+      orden.transicionarA(OrderStatus.LISTA);
+
+      expect(orden.enviadaACocinaEn).toEqual(ENVIO);
+      expect(orden.minutosEstimados).toBe(20);
+    });
+  });
+
+  describe("extenderEstimadoDePreparacion (R22.4 × R24.2)", () => {
+    const ENVIO = new Date("2026-07-27T18:30:00.000Z");
+
+    const enCocina = (minutos: number) => {
+      const orden = crearOrden();
+      orden.registrarEnvioACocina(minutos, ENVIO);
+      return orden;
+    };
+
+    it("crece cuando entra un plato más lento", () => {
+      const orden = enCocina(10);
+
+      orden.extenderEstimadoDePreparacion(30);
+
+      expect(orden.minutosEstimados).toBe(30);
+    });
+
+    it("nunca encoge", () => {
+      // Un estimado que baja convertiría en retrasada una orden que iba a
+      // tiempo, castigando hacia atrás trabajo que la cocina ya hizo.
+      const orden = enCocina(30);
+
+      orden.extenderEstimadoDePreparacion(10);
+
+      expect(orden.minutosEstimados).toBe(30);
+    });
+
+    it("no toca el cronómetro (R24.7)", () => {
+      const orden = enCocina(10);
+
+      orden.extenderEstimadoDePreparacion(45);
+
+      expect(orden.enviadaACocinaEn).toEqual(ENVIO);
+    });
+
+    it("una orden sin estimado no gana uno", () => {
+      // Sin marca de envío el estimado no tendría contra qué medirse.
+      const orden = crearOrden();
+
+      orden.extenderEstimadoDePreparacion(30);
+
+      expect(orden.minutosEstimados).toBeNull();
+      expect(orden.enviadaACocinaEn).toBeNull();
+    });
+
+    it("rechaza minutos no enteros o no positivos sin mutar", () => {
+      for (const invalido of [0, -5, 12.5]) {
+        const orden = enCocina(20);
+        expect(() => orden.extenderEstimadoDePreparacion(invalido)).toThrow(
+          DomainError,
+        );
+        expect(orden.minutosEstimados).toBe(20);
+      }
+    });
+  });
 });

@@ -63,6 +63,8 @@ export class PrismaOrderRepository implements OrderRepository {
         modificada: order.modificada,
         aprobadaSinStock: order.aprobadaSinStock,
         faltantes: faltantesToJson(order.faltantes),
+        minutosEstimados: order.minutosEstimados,
+        enviadaACocinaEn: order.enviadaACocinaEn,
         creadoPorId: order.creadoPorId,
         items: {
           create: order.items.map((it) => ({
@@ -177,6 +179,8 @@ export class PrismaOrderRepository implements OrderRepository {
         modificada: order.modificada,
         aprobadaSinStock: order.aprobadaSinStock,
         faltantes: faltantesToJson(order.faltantes),
+        minutosEstimados: order.minutosEstimados,
+        enviadaACocinaEn: order.enviadaACocinaEn,
       },
     });
   }

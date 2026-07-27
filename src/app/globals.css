@@ -24,6 +24,39 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 222.2 84% 4.9%;
     --radius: 0.5rem;
+
+    /*
+     * Escala de urgencia del semáforo de cocina (R24.4). Cuatro pasos de
+     * semáforo real: verde → ámbar → naranja → rojo.
+     *
+     * Es una escala propia y no reutiliza `--destructive` para el último paso, a
+     * propósito: `--destructive` significa "acción destructiva" (borrar) y en
+     * tema oscuro tiene que ser un rojo claro para servir a `text-destructive`
+     * sobre fondo oscuro. Un relleno con texto encima necesita justo lo
+     * contrario. Forzar un token a los dos usos deja uno de los dos por debajo
+     * de AA; separarlos deja los cuatro niveles sobre 4.5:1 en ambos temas.
+     *
+     * Cada tono sirve a dos usos con exigencias distintas: relleno del indicador
+     * con texto encima (AA 1.4.3, 4.5:1) y relleno de la barra de progreso sobre
+     * la pista `--muted` (AA 1.4.11, 3:1). La banda de luminosidad estrecha de
+     * la variante clara sale de satisfacer las dos a la vez; el nivel lo separa
+     * el tono, no el brillo.
+     *
+     * Medido (texto / pista): success 4.84 / 4.63 · warning 4.85 / 4.64 ·
+     * urgent 5.37 / 5.14 · overdue 7.08 / 6.77.
+     *
+     * El tono no es canal suficiente por sí solo —verde y ámbar tienen aquí la
+     * misma luminancia, así que en escala de grises son indistinguibles—; por eso
+     * el indicador siempre lleva etiqueta de texto y `RETRASADA` va en versalitas.
+     */
+    --success: 142 72% 29%;
+    --success-foreground: 210 40% 98%;
+    --warning: 45 95% 28%;
+    --warning-foreground: 210 40% 98%;
+    --urgent: 25 90% 35%;
+    --urgent-foreground: 210 40% 98%;
+    --overdue: 0 74% 38%;
+    --overdue-foreground: 210 40% 98%;
   }
 
   .dark {
@@ -46,6 +79,23 @@
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
     --ring: 212.7 26.8% 83.9%;
+
+    /*
+     * Misma escala con los mismos tonos, invertida: sobre fondo oscuro el
+     * relleno aclara y el texto encima oscurece. Los cuatro niveles siguen la
+     * misma regla, de modo que cambiar de tema no cambia qué significa cada paso.
+     *
+     * Medido (texto / pista): success 7.28 / 5.96 · warning 10.91 / 8.93 ·
+     * urgent 7.01 / 5.74 · overdue 4.72 / 3.86.
+     */
+    --success: 142 65% 45%;
+    --success-foreground: 222.2 47.4% 11.2%;
+    --warning: 45 95% 55%;
+    --warning-foreground: 222.2 47.4% 11.2%;
+    --urgent: 25 92% 58%;
+    --urgent-foreground: 222.2 47.4% 11.2%;
+    --overdue: 0 84% 60%;
+    --overdue-foreground: 222.2 47.4% 11.2%;
   }
 }
 

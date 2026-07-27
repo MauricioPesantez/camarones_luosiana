@@ -137,4 +137,28 @@ describe("MenuItem", () => {
       expect(() => item.cambiarPrecio(Money.de(-0.01))).toThrow(DomainError);
     });
   });
+
+  describe("minutos de preparación (R24.1, R24.6)", () => {
+    it("un plato nuevo nace sin tiempo definido", () => {
+      // No se inventa un valor en la entidad: "sin definir" es lo que el
+      // catálogo tiene que poder advertir (R24.6).
+      expect(crearItem().minutosPreparacion).toBeNull();
+    });
+
+    it("conserva el valor definido y valida el rango al crear", () => {
+      expect(crearItem({ minutosPreparacion: 20 }).minutosPreparacion).toBe(20);
+      expect(() => crearItem({ minutosPreparacion: 0 })).toThrow(DomainError);
+      expect(() => crearItem({ minutosPreparacion: 12.5 })).toThrow(DomainError);
+    });
+
+    it("cambiarMinutosPreparacion fija, borra y valida", () => {
+      const item = crearItem({ minutosPreparacion: 20 });
+      item.cambiarMinutosPreparacion(35);
+      expect(item.minutosPreparacion).toBe(35);
+      // Borrar es válido: el estimado vuelve al valor por defecto.
+      item.cambiarMinutosPreparacion(null);
+      expect(item.minutosPreparacion).toBeNull();
+      expect(() => item.cambiarMinutosPreparacion(-1)).toThrow(DomainError);
+    });
+  });
 });

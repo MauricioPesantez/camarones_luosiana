@@ -97,6 +97,9 @@ model MenuItem {
   fotoUrl     String?
   stockDelDia Int         @default(0)
   disponible  Boolean     @default(true)
+  /// Minutos que tarda la cocina en prepararlo (R24.1). Null = sin definir: el
+  /// estimado usa el valor por defecto y el catálogo lo advierte (R24.6).
+  minutosPreparacion Int?
   items       OrderItem[]
 }
 
@@ -123,6 +126,11 @@ model Order {
   aprobadaSinStock Boolean          @default(false)
   /// Snapshot de platos faltantes al pedir la aprobación (R21.2), como JSON.
   faltantes        Json?
+  /// Minutos estimados de preparación, congelados al enviar a cocina (R24.2).
+  minutosEstimados Int?
+  /// Marca de tiempo del envío a cocina: origen del cronómetro del KDS (R24.7).
+  /// Deliberadamente distinta de `updatedAt`, que cualquier cambio falsearía.
+  enviadaACocinaEn DateTime?
   creadoPorId      String
   creadoPor        User             @relation(fields: [creadoPorId], references: [id])
   items            OrderItem[]

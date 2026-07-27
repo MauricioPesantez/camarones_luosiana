@@ -6,6 +6,8 @@ import { OrderCard } from "./OrderCard";
 
 export interface KdsBoardProps {
   readonly orders: readonly OrderDTO[];
+  /** Instante de referencia de los cronómetros de las tarjetas (R24.3). */
+  readonly ahora: Date;
   readonly onIniciar: (order: OrderDTO) => void;
   readonly onMarcarLista: (order: OrderDTO) => void;
 }
@@ -14,7 +16,12 @@ export interface KdsBoardProps {
  * Tablero del KDS: cola visual persistente de órdenes (R14.2). Presentacional
  * puro; recibe la cola ya filtrada/ordenada y delega las acciones por tarjeta.
  */
-export function KdsBoard({ orders, onIniciar, onMarcarLista }: KdsBoardProps) {
+export function KdsBoard({
+  orders,
+  ahora,
+  onIniciar,
+  onMarcarLista,
+}: KdsBoardProps) {
   if (orders.length === 0) {
     return (
       <p className="py-16 text-center text-muted-foreground">
@@ -29,6 +36,7 @@ export function KdsBoard({ orders, onIniciar, onMarcarLista }: KdsBoardProps) {
         <OrderCard
           key={order.id}
           order={order}
+          ahora={ahora}
           onIniciar={onIniciar}
           onMarcarLista={onMarcarLista}
         />

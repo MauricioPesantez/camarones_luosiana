@@ -82,6 +82,7 @@ export function toMenuItemDomain(row: MenuItemRow): MenuItem {
     fotoUrl: row.fotoUrl,
     stockDelDia: row.stockDelDia,
     disponible: row.disponible,
+    minutosPreparacion: row.minutosPreparacion,
   });
 }
 
@@ -123,6 +124,8 @@ export function toOrderDomain(row: OrderRowWithItems): Order {
     modificada: row.modificada,
     aprobadaSinStock: row.aprobadaSinStock,
     faltantes: (row.faltantes as Faltante[] | null) ?? [],
+    minutosEstimados: row.minutosEstimados,
+    enviadaACocinaEn: row.enviadaACocinaEn,
     items: row.items.map(toOrderItemDomain),
     creadoPorId: row.creadoPorId,
   });

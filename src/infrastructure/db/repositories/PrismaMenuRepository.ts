@@ -33,6 +33,7 @@ export class PrismaMenuRepository implements MenuRepository {
       fotoUrl: item.fotoUrl,
       stockDelDia: item.stockDelDia,
       disponible: item.disponible,
+      minutosPreparacion: item.minutosPreparacion,
     };
     await this.db.menuItem.upsert({
       where: { id: item.id },

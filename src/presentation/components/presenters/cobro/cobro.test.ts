@@ -31,6 +31,8 @@ function orden(estado: OrderStatus, numero: number, total = 0): OrderDTO {
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,
+    minutosEstimados: null,
+    enviadaACocinaEn: null,
     faltantes: [],
     items: [],
   };

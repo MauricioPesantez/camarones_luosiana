@@ -44,6 +44,8 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,
+    minutosEstimados: null,
+    enviadaACocinaEn: null,
     faltantes: [],
     items: [],
     ...overrides,
@@ -59,6 +61,7 @@ function plato(overrides: Partial<MenuItemDTO> = {}): MenuItemDTO {
     fotoUrl: null,
     stockDelDia: 10,
     disponible: true,
+    minutosPreparacion: null,
     ...overrides,
   };
 }

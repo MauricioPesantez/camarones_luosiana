@@ -3,10 +3,21 @@
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import type { OrderDTO } from "@/presentation/http/dto";
 
-import { puedeIniciar, puedeMarcarLista, sinAtender } from "./kds";
+import {
+  anchoBarra,
+  clasesBarraUrgencia,
+  clasesUrgencia,
+  etiquetaUrgencia,
+  puedeIniciar,
+  puedeMarcarLista,
+  sinAtender,
+  urgenciaDe,
+} from "./kds";
 
 export interface OrderCardProps {
   readonly order: OrderDTO;
+  /** Instante de referencia del cronómetro; lo provee el container (R24.3). */
+  readonly ahora: Date;
   readonly onIniciar: (order: OrderDTO) => void;
   readonly onMarcarLista: (order: OrderDTO) => void;
 }
@@ -18,12 +29,18 @@ const REFERENCIA_CANAL = (o: OrderDTO): string => {
 };
 
 /**
- * Tarjeta de una orden en el KDS. Presentacional puro: pinta ítems y expone la
- * acción según el estado (iniciar / marcar lista). Las órdenes sin atender
- * llevan un badge destacado (R14.3).
+ * Tarjeta de una orden en el KDS. Presentacional puro: pinta ítems, el semáforo
+ * de tiempo (R24.3, R24.4) y expone la acción según el estado (iniciar / marcar
+ * lista). Las órdenes sin atender llevan un badge destacado (R14.3).
  */
-export function OrderCard({ order, onIniciar, onMarcarLista }: OrderCardProps) {
+export function OrderCard({
+  order,
+  ahora,
+  onIniciar,
+  onMarcarLista,
+}: OrderCardProps) {
   const destacada = sinAtender(order);
+  const urgencia = urgenciaDe(order, ahora);
 
   return (
     <article
@@ -47,6 +64,55 @@ export function OrderCard({ order, onIniciar, onMarcarLista }: OrderCardProps) {
       </header>
 
       <p className="text-sm text-muted-foreground">{REFERENCIA_CANAL(order)}</p>
+
+      {/* R24.3/R24.4: minutos transcurridos, barra de progreso y nivel. La
+          etiqueta acompaña al color para que el nivel no dependa solo del tono
+          (y se lea igual en la pantalla lavada de la cocina). Se omite entera
+          cuando la orden no tiene cronómetro, en vez de fingir un 0 %.
+
+          El bloque va en `text-lg`, al nivel del número de orden: cocina lee la
+          pantalla a más de un metro y la urgencia es el dato que hay que
+          resolver de un vistazo, no el identificador, que ya se conoce.
+          `tabular-nums` evita que la cifra baile en cada tic del cronómetro. */}
+      {urgencia && (
+        <div className="flex flex-col gap-1.5" data-testid="urgencia">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="text-lg font-bold tabular-nums text-foreground"
+              data-testid="urgencia-minutos"
+            >
+              {urgencia.transcurridos} / {urgencia.estimados} min
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 text-lg font-bold leading-none ${clasesUrgencia(
+                urgencia.nivel,
+              )}`}
+              data-testid="urgencia-nivel"
+              data-nivel={urgencia.nivel}
+            >
+              {etiquetaUrgencia(urgencia.nivel)}
+            </span>
+          </div>
+          <div
+            className="h-3 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label={`Tiempo consumido de la orden #${order.numero}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={anchoBarra(urgencia.porcentaje)}
+            /* El ancho se recorta al 100 %, el anuncio no: una orden al doble de
+               su estimado no debe leerse igual que una que acaba de agotarlo. */
+            aria-valuetext={`${Math.round(urgencia.porcentaje)} % · ${etiquetaUrgencia(
+              urgencia.nivel,
+            )}`}
+          >
+            <div
+              className={`h-full rounded-full ${clasesBarraUrgencia(urgencia.nivel)}`}
+              style={{ width: `${anchoBarra(urgencia.porcentaje)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* R22.4: la comanda impresa ya no coincide con lo que hay que cocinar.
           Va arriba de los ítems porque es la advertencia de leerlos de nuevo. */}

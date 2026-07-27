@@ -9,6 +9,8 @@ export interface CrearPlatoPayload {
   stockDelDia: number;
   fotoUrl?: string | null;
   disponible?: boolean;
+  /** Minutos de preparación; `null` deja el plato sin definir (R24.1). */
+  minutosPreparacion?: number | null;
 }
 
 export interface EditarPlatoPayload {
@@ -18,6 +20,7 @@ export interface EditarPlatoPayload {
   stockDelDia?: number;
   fotoUrl?: string | null;
   disponible?: boolean;
+  minutosPreparacion?: number | null;
 }
 
 /** `GET /api/menu` — lista de platos. */

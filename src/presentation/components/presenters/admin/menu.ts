@@ -13,6 +13,8 @@ export interface PlatoDraft {
   precio: string;
   stockDelDia: string;
   fotoUrl: string;
+  /** Minutos de preparación (R24.1). Vacío = sin definir, no cero. */
+  minutosPreparacion: string;
 }
 
 /** Borrador vacío para inicializar el formulario de creación. */
@@ -22,6 +24,7 @@ export const PLATO_DRAFT_VACIO: PlatoDraft = {
   precio: "",
   stockDelDia: "",
   fotoUrl: "",
+  minutosPreparacion: "",
 };
 
 /** Formatea un monto decimal a moneda (mismo formato que el resto de la app). */
@@ -37,8 +40,23 @@ export function etiquetaDisponibilidad(item: MenuItemDTO): string {
 }
 
 /**
+ * ¿Los minutos de preparación escritos son aceptables? (R24.1).
+ *
+ * El campo vacío es válido y significa "sin definir" (R24.6): obligarlo llevaría
+ * al administrador a poner un número cualquiera para poder guardar, y un
+ * estimado inventado es peor que uno declaradamente por defecto. Si escribe
+ * algo, tiene que ser un entero positivo; el dominio revalida el rango.
+ */
+export function minutosPreparacionDraftValido(valor: string): boolean {
+  if (valor.trim() === "") return true;
+  const minutos = Number(valor);
+  return Number.isInteger(minutos) && minutos >= 1;
+}
+
+/**
  * ¿El borrador del plato es válido para crear/editar? (R3.1). Exige nombre y
- * categoría no vacíos, precio finito y positivo, y stock finito y no negativo.
+ * categoría no vacíos, precio finito y positivo, stock finito y no negativo, y
+ * minutos de preparación vacíos o enteros positivos (R24.1).
  */
 export function platoDraftValido(draft: PlatoDraft): boolean {
   const precio = Number(draft.precio);
@@ -51,17 +69,24 @@ export function platoDraftValido(draft: PlatoDraft): boolean {
     precio > 0 &&
     draft.stockDelDia.trim() !== "" &&
     Number.isFinite(stock) &&
-    stock >= 0
+    stock >= 0 &&
+    minutosPreparacionDraftValido(draft.minutosPreparacion)
   );
 }
 
-/** Convierte un borrador válido en el payload numérico de creación. */
+/**
+ * Convierte un borrador válido en el payload numérico de creación.
+ *
+ * El campo de minutos vacío viaja como `null` explícito, no ausente: al editar
+ * es la única forma de **borrar** un tiempo antes definido (R24.6).
+ */
 export function draftAPayload(draft: PlatoDraft): {
   nombre: string;
   categoriaId: string;
   precio: number;
   stockDelDia: number;
   fotoUrl: string | null;
+  minutosPreparacion: number | null;
 } {
   return {
     nombre: draft.nombre.trim(),
@@ -69,6 +94,10 @@ export function draftAPayload(draft: PlatoDraft): {
     precio: Number(draft.precio),
     stockDelDia: Number(draft.stockDelDia),
     fotoUrl: draft.fotoUrl.trim() || null,
+    minutosPreparacion:
+      draft.minutosPreparacion.trim() === ""
+        ? null
+        : Number(draft.minutosPreparacion),
   };
 }
 
@@ -80,7 +109,48 @@ export function itemADraft(item: MenuItemDTO): PlatoDraft {
     precio: String(item.precio),
     stockDelDia: String(item.stockDelDia),
     fotoUrl: item.fotoUrl ?? "",
+    minutosPreparacion:
+      item.minutosPreparacion === null ? "" : String(item.minutosPreparacion),
   };
+}
+
+/**
+ * ¿Al plato le falta el tiempo de preparación? (R24.6).
+ *
+ * El catálogo lo advierte porque el estimado de la orden cae en el valor por
+ * defecto y el semáforo de cocina pierde precisión sin que nadie se entere: en
+ * producción el cálculo dependía de categorías que ya no existían y el semáforo
+ * quedó en cero para siempre, en silencio.
+ */
+export function faltaTiempoPreparacion(item: MenuItemDTO): boolean {
+  return item.minutosPreparacion === null;
+}
+
+/** Aviso por plato sin tiempo de preparación definido (R24.6). */
+export const MENSAJE_SIN_TIEMPO_PREPARACION =
+  "Sin tiempo de preparación · se estima con el valor por defecto";
+
+/** Texto de ayuda del campo de minutos en el formulario (R24.1, R24.6). */
+export const MENSAJE_AYUDA_MINUTOS_PREPARACION =
+  "Déjalo vacío para usar el valor por defecto del sistema.";
+
+/** Error inline del campo de minutos cuando no es un entero positivo (R24.1). */
+export const MENSAJE_MINUTOS_PREPARACION_INVALIDO =
+  "Los minutos de preparación deben ser un número entero de 1 o más.";
+
+/** Cuántos platos del catálogo no tienen tiempo de preparación (R24.6). */
+export function platosSinTiempoPreparacion(
+  items: readonly MenuItemDTO[],
+): number {
+  return items.filter(faltaTiempoPreparacion).length;
+}
+
+/** Aviso de cabecera del catálogo cuando faltan tiempos (R24.6). */
+export function mensajeCatalogoSinTiempos(cuantos: number): string {
+  const uno = cuantos === 1;
+  const sujeto = uno ? "1 plato no tiene" : `${cuantos} platos no tienen`;
+  const pronombre = uno ? "lo" : "los";
+  return `${sujeto} tiempo de preparación definido; el semáforo de cocina ${pronombre} estima con el valor por defecto.`;
 }
 
 /** Texto de confirmación de borrado de un plato (R3.1). */

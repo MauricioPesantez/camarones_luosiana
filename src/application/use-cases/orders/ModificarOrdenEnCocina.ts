@@ -5,6 +5,10 @@ import type { MenuRepository } from "@/application/ports/MenuRepository";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { AuditEntry } from "@/domain/audit/AuditEntry";
 import type { MenuItem } from "@/domain/menu/MenuItem";
+import {
+  MINUTOS_PREPARACION_DEFECTO,
+  minutosEstimadosDe,
+} from "@/domain/menu/minutosPreparacion";
 import { Money } from "@/domain/order/Money";
 import { Order } from "@/domain/order/Order";
 import { OrderItem } from "@/domain/order/OrderItem";
@@ -88,12 +92,17 @@ type AccionResuelta =
  *    actual, porque ninguna modificación puede bajarla y agregar unidades
  *    devuelve la orden a `EN_PREPARACION` (R22.4). La invariante se sostiene
  *    sola, y por eso no hace falta un campo `cantidadPreparada` por línea.
+ * 4. **El estimado de preparación se extiende, nunca se recalcula** (R24.2).
+ *    Un plato más lento que todo lo que había alarga la referencia del semáforo;
+ *    quitar platos no la acorta. Ver `Order.extenderEstimadoDePreparacion`.
  */
 export class ModificarOrdenEnCocina {
   constructor(
     private readonly tx: TransactionRunner,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
+    /** Minutos por defecto para los platos sin tiempo definido (R24.6). */
+    private readonly minutosPorDefecto: number = MINUTOS_PREPARACION_DEFECTO,
   ) {}
 
   async ejecutar(
@@ -157,6 +166,19 @@ export class ModificarOrdenEnCocina {
         // (R6.10, R22.4).
         if (estadoPrevio === OrderStatus.LISTA && hayUnidadesNuevas) {
           order.transicionarA(OrderStatus.EN_PREPARACION);
+        }
+
+        // R22.4 × R24.2: si el diff mete un plato más lento que todo lo que la
+        // orden tenía, el semáforo mediría contra un estimado que ya no describe
+        // el trabajo pendiente y marcaría retrasada una orden recién ampliada.
+        // Los minutos salen de los platos ya resueltos: cero lecturas extra.
+        const minutosAgregados = resueltas.flatMap((a) =>
+          a.tipo === "agregar" ? [a.plato.minutosPreparacion] : [],
+        );
+        if (minutosAgregados.length > 0) {
+          order.extenderEstimadoDePreparacion(
+            minutosEstimadosDe(minutosAgregados, this.minutosPorDefecto),
+          );
         }
 
         order.marcarModificada();

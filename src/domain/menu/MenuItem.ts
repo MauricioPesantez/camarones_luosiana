@@ -1,5 +1,6 @@
 import { DomainError } from "../shared/DomainError";
 import { Money } from "../order/Money";
+import { validarMinutosPreparacion } from "./minutosPreparacion";
 
 /**
  * Propiedades para reconstituir un `MenuItem` (p. ej. desde el repositorio).
@@ -12,6 +13,12 @@ export interface MenuItemProps {
   fotoUrl?: string | null;
   stockDelDia: number;
   disponible: boolean;
+  /**
+   * Minutos que tarda la cocina en preparar el plato (R24.1). `null` (u omitido)
+   * significa "sin definir": el estimado de la orden cae en el valor por defecto
+   * y el catálogo lo advierte (R24.6).
+   */
+  minutosPreparacion?: number | null;
 }
 
 /**
@@ -33,6 +40,7 @@ export class MenuItem {
     private _fotoUrl: string | null,
     private _stockDelDia: number,
     private _disponible: boolean,
+    private _minutosPreparacion: number | null,
   ) {}
 
   static crear(props: MenuItemProps): MenuItem {
@@ -50,6 +58,8 @@ export class MenuItem {
       );
     }
     MenuItem.validarStock(props.stockDelDia);
+    const minutosPreparacion = props.minutosPreparacion ?? null;
+    validarMinutosPreparacion(minutosPreparacion);
     return new MenuItem(
       props.id,
       nombre,
@@ -58,6 +68,7 @@ export class MenuItem {
       props.fotoUrl ?? null,
       props.stockDelDia,
       props.disponible,
+      minutosPreparacion,
     );
   }
 
@@ -109,6 +120,14 @@ export class MenuItem {
 
   get disponible(): boolean {
     return this._disponible;
+  }
+
+  /**
+   * Minutos de preparación del plato, o `null` si el administrador aún no los
+   * definió (R24.1, R24.6).
+   */
+  get minutosPreparacion(): number | null {
+    return this._minutosPreparacion;
   }
 
   /**
@@ -180,5 +199,15 @@ export class MenuItem {
 
   cambiarFoto(fotoUrl: string | null): void {
     this._fotoUrl = fotoUrl;
+  }
+
+  /**
+   * Fija (o borra, con `null`) los minutos de preparación del plato (R24.1).
+   * Borrarlos es una decisión válida: el estimado vuelve al valor por defecto y
+   * el catálogo lo advierte (R24.6).
+   */
+  cambiarMinutosPreparacion(minutos: number | null): void {
+    validarMinutosPreparacion(minutos);
+    this._minutosPreparacion = minutos;
   }
 }

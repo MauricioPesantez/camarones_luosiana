@@ -13,6 +13,7 @@ import {
   sinAtender,
 } from "@/presentation/components/presenters/kds/kds";
 import { KdsBoard } from "@/presentation/components/presenters/kds/KdsBoard";
+import { useAhora } from "@/presentation/hooks/useAhora";
 import { useAudioUnlock } from "@/presentation/hooks/useAudioUnlock";
 import { usePollingOrders } from "@/presentation/hooks/usePollingOrders";
 import { useWakeLock } from "@/presentation/hooks/useWakeLock";
@@ -28,7 +29,10 @@ export function KdsContainer() {
   const { habilitado, activar, reproducir } = useAudioUnlock();
   useWakeLock(true);
 
-  const cola = useMemo(() => colaCocina(orders), [orders]);
+  // Reloj local del cronómetro (R24.3): la cola se reordena por urgencia (R24.5)
+  // conforme pasa el tiempo, no solo cuando llegan datos nuevos del servidor.
+  const ahora = useAhora();
+  const cola = useMemo(() => colaCocina(orders, ahora), [orders, ahora]);
 
   // Beep cuando aparece una orden nueva sin atender (R14.4).
   const sinAtenderPrev = useRef(0);
@@ -92,7 +96,12 @@ export function KdsContainer() {
         </div>
       </header>
 
-      <KdsBoard orders={cola} onIniciar={iniciar} onMarcarLista={marcar} />
+      <KdsBoard
+        orders={cola}
+        ahora={ahora}
+        onIniciar={iniciar}
+        onMarcarLista={marcar}
+      />
     </section>
   );
 }

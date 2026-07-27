@@ -50,6 +50,11 @@ export function toOrderDTO(order: Order) {
     observacion: order.observacion,
     modificada: order.modificada,
     aprobadaSinStock: order.aprobadaSinStock,
+    // Semáforo de cocina (R24): el estimado congelado y el origen del
+    // cronómetro. El KDS calcula los minutos transcurridos en el cliente para
+    // que el reloj avance entre polls, no solo cada 4 segundos.
+    minutosEstimados: order.minutosEstimados,
+    enviadaACocinaEn: order.enviadaACocinaEn?.toISOString() ?? null,
     faltantes: order.faltantes.map((f) => ({
       menuItemId: f.menuItemId,
       nombre: f.nombre,
@@ -92,6 +97,8 @@ export function toMenuItemDTO(item: MenuItem) {
     fotoUrl: item.fotoUrl,
     stockDelDia: item.stockDelDia,
     disponible: item.disponible,
+    /** `null` = sin definir; el catálogo lo advierte (R24.1, R24.6). */
+    minutosPreparacion: item.minutosPreparacion,
   };
 }
 

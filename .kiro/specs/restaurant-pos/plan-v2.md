@@ -161,25 +161,56 @@ F0 Desbloquear ──▶ F1 Operación real ──▶ F2 Impresión ──▶ F5
   - **También:** las dos aristas nuevas (`PENDIENTE_APROBACION → ENVIADA_A_COCINA` / `→ CANCELADA`) entran a la prueba de contrato como CUBIERTAS, ejercidas desde `AprobacionesContainer` con razón obligatoria. Nuevos eventos de historial `APROBACION_SOLICITADA/CONCEDIDA/RECHAZADA` (ya estaban declarados en el enum desde 1.3)
   - **Pendiente para F2 (impresión):** al aprobar solo se notifica al KDS; encolar la Comanda (R21.4, R33.10) llega con el Servicio_Impresion
 
-- [ ] **1.5 Tiempo estimado y semáforo de cocina (R24)**
+- [x] **1.5 Tiempo estimado y semáforo de cocina (R24)**
   - `MenuItem.minutosPreparacion` con valor por defecto configurable y aviso en el catálogo cuando falta (R24.6)
   - `Order.minutosEstimados` calculado al enviar a cocina; `Order.enviadaACocinaEn` como marca de tiempo del cronómetro (R24.7)
   - Función pura `nivelUrgencia(transcurridos, estimados)` → `A_TIEMPO | PROXIMA | URGENTE | RETRASADA` con los cortes 60/90/100 %
   - **Interfaz:** en cada tarjeta del KDS, minutos transcurridos, barra de progreso y color por nivel; la cola se ordena por urgencia
   - **Pruebas:** los cuatro niveles, incluidos los bordes exactos
+  - **Hecho:** migración `20260727000000_tiempo_preparacion` (tres columnas nulables). `registrarEnvioACocina(minutos, cuando)` es espejo de `registrarCobro`: transiciona **primero** y solo entonces congela el estimado y estampa la hora, así una transición rechazada no reinicia el cronómetro de la orden más atrasada. El estimado se calcula una sola vez, dentro de la transacción, con el `MenuRepository` transaccional
+  - **El estimado es el máximo, no la suma.** Cocina prepara en paralelo: la orden está lista cuando termina el plato más lento. Sumar daría estimados absurdos (seis platos ⇒ hora y media) y el semáforo diría "a tiempo" con la orden ya retrasada, que es justo lo que R24 quiere evitar. Por lo mismo la cantidad no alarga el estimado: tres ceviches salen de la misma tanda
+  - **Las dos puertas a cocina estampan.** `EnviarACocina` y `AprobarOrdenSinStock` comparten `estimarMinutosDePreparacion`; si solo lo hiciera la primera, la orden aprobada sin stock —la que ya llegó con problemas— quedaría "a tiempo" para siempre. Se añadió un hook `transicionar` a `transicionarConHistorial` para que la transición con datos propios siga viviendo en el helper común, con un guardia que rechaza (`ORDER_TRANSICION_INCOMPLETA`) si no deja la orden en el estado destino: el evento de historial nunca describe un cambio que no ocurrió
+  - **Valor por defecto configurable de verdad** (R24.6): `MINUTOS_PREPARACION_DEFECTO` es el fallback del dominio y `minutosPreparacionDefecto()` lo sobreescribe por entorno. Una configuración vacía, no entera o ≤ 0 cae en el fallback en vez de propagar un cero: el semáforo tiene que seguir significando algo con una variable mal escrita, que es como se apagó en producción. El aviso del catálogo no nombra el número, así que el cliente no puede divergir del servidor
+  - **La cola cambió de criterio de orden.** Antes iban primero las órdenes sin atender; ahora manda el porcentaje consumido (R24.5) y el badge "Nueva" sigue destacándolas (R14.3). Dos decisiones que no se leen del requisito: las órdenes `LISTA` van al final —su cronómetro sigue corriendo y encabezarían siempre la cola, desplazando a la orden urgente que sí hay que cocinar— y el empate se rompe por número, de modo que una cola sin cronómetro (órdenes anteriores a R24) degrada al orden que la pantalla ya tenía en vez de quedar indefinido
+  - **`urgenciaDe` devuelve `null` cuando no hay nada que medir** y la tarjeta omite el semáforo entero: más honesto que pintar "0 min · a tiempo" para una orden cuyo tiempo nadie conoce. El nivel viaja con etiqueta además del tono, porque cocina lee la pantalla a distancia y el color solo no es un canal fiable
+  - **El cronómetro es del cliente** (`useAhora`, 15 s): los minutos se derivan de `enviadaACocinaEn`, así que la cuenta sigue subiendo aunque la red falle y el KDS muestre "Reconectando…"
+  - **La modificación en cocina extiende el estimado, nunca lo recalcula** (R22.4 × R24.2). `ModificarOrdenEnCocina` no lo tocaba: agregar un apanado de 25 min a una orden estimada en 8 la dejaba `RETRASADA` desde el instante de la modificación y para siempre, justo en la orden que más se manipula. `Order.extenderEstimadoDePreparacion` toma el máximo con lo que ya había —recalcular de cero dejaría que encogiera al quitar el plato lento, castigando hacia atrás trabajo ya hecho— y **no toca `enviadaACocinaEn`**, que reiniciarlo es el fallo de producción de R24.7. Los minutos salen de los `MenuItem` ya resueltos por el diff: cero lecturas extra dentro de la transacción
+  - **Escala de urgencia propia en tokens** (`--success/--warning/--urgent/--overdue`, R17.8). Antes los cuatro niveles se apoyaban en `primary` con opacidades, y eso fallaba dos veces: `primary` ya significa "Nueva", "tiene observación" y "aprobada sin stock" en la misma tarjeta, y su tono se invierte entre temas, de modo que la urgencia oscurecía en claro y aclaraba en oscuro. La escala **no reutiliza `--destructive`** para el último paso: ese token tiene que ser un rojo claro en tema oscuro para servir a `text-destructive`, y un relleno con texto encima necesita lo contrario; un solo token no puede cumplir los dos usos sobre AA
+  - **El semáforo subió a `text-lg`**, al nivel del número de orden. Estaba en `text-xs`, el texto más pequeño de la tarjeta: la señal que hay que resolver de un vistazo era menos legible que el identificador, que ya se conoce. `tabular-nums` evita que la cifra baile en cada tic
+  - **`src/app/urgencia.contrast.test.ts` lee `globals.css` y mide.** Cada nivel cumple 4.5:1 con su foreground (texto del indicador) y 3:1 contra la pista `--muted` (barra de progreso), en ambos temas. La primera versión de la escala pasaba el primer umbral y fallaba el segundo —el ámbar claro daba 1.47:1 contra su pista y la barra desaparecía en el nivel más común—; la prueba lo cazó y está comprobada por mutación. **El tono no es canal suficiente**: verde y ámbar tienen la misma luminancia en tema claro, así que el indicador siempre lleva etiqueta de texto y `RETRASADA` va en versalitas
+  - **Accesibilidad del campo de minutos:** `aria-invalid` más `aria-describedby` que suma el id del error al de la ayuda. Sin eso el lector anunciaba el campo como válido y el `role="alert"` quedaba huérfano. Y `aria-valuetext` de la barra ya no recorta el exceso: una orden al triple de su estimado no puede anunciarse igual que una que acaba de agotarlo
+  - **Verificado:** `tsc --noEmit`, `next lint`, `prisma validate`, `next build` y 529 pruebas en verde (28 en `kds.test.ts`, 14 en `OrderCard.test.tsx`, 7 en `EnviarACocina.test.ts`, 18 de contraste, 4 de `PlatoForm`)
+  - **Queda abierto:** `--destructive` en tema oscuro da 3.88:1 con su foreground y no llega a AA. Es preexistente y afecta a toda la aplicación (botones de borrar, textos de error), no al semáforo, que ya no lo usa. Corresponde a F3
 
 - [ ] **1.6 KDS legible a distancia**
   - Recuperar de producción lo que funcionaba: ítems en tipografía grande, badge de canal, mesa o cliente, mesero, observaciones destacadas, marca de orden modificada
   - Cocina lee la pantalla a más de un metro; hoy la tarjeta usa el mismo tamaño de texto que un formulario
 
-- [ ] **1.7 Cobro anticipado por canal (R4.6, R9.6, R9.7)**
+- [ ] **1.7 Máquina de estados dependiente del canal (R4.6, R9.6, R9.7, R24)** *(ampliada: era solo "cobro anticipado por canal")*
   - Esta tarea es lo que reemplaza al rol `digital` de producción: la capacidad pasa a ser del Canal, no del rol
-  - `CobrarOrden` acepta Órdenes `DELIVERY` y `RETIRAR` desde `ENVIADA_A_COCINA` en adelante; `SALON` sigue exigiendo `ENTREGADA`
+  - `CobrarOrden` acepta Órdenes `DELIVERY` y `RETIRAR` desde `ENVIADA_A_COCINA` en adelante
   - Una Orden cobrada antes de estar lista **permanece en la cola del KDS** hasta marcarse `LISTA` (R9.7): el cobro deja de ser sinónimo del fin del ciclo
   - `esCobrable` en el view-model de cobro pasa a depender del Canal, no solo del Estado_Orden
   - `CrearOrden`: nombre de cliente obligatorio en `RETIRAR` y `DELIVERY` (R4.6)
   - **Interfaz:** en la lista de cobrables, distintivo para las Órdenes cobradas que siguen en producción; en el KDS, marca de "ya pagada" para que cocina no la retenga
-  - **Pruebas:** `SALON` en `ENVIADA_A_COCINA` se rechaza; `DELIVERY` en `ENVIADA_A_COCINA` se acepta; una Orden cobrada anticipadamente sigue apareciendo en `ordenesActivas`
+
+  **Ampliación: `LISTA` deja de tener un solo sucesor.** El destino depende del Canal, porque "entregar" son tres acciones físicas distintas y hoy las tres comparten estado y botón:
+
+  ```
+  SALON     LISTA ──▶ COBRADA          (no hay paso de entrega)
+  RETIRAR   LISTA ──▶ ENTREGADA ──▶ COBRADA
+  DELIVERY  LISTA ──▶ EN_CAMINO ──▶ ENTREGADA ──▶ COBRADA
+  ```
+
+  - **`SALON` pierde `ENTREGADA`** y cobra directamente desde `LISTA`. Decisión del negocio: el mesero sirve y cobra, marcar "servido en mesa" era un clic por orden que nadie iba a dar de forma fiable. Se acepta el riesgo de poder cobrar comida que sigue en el pase — en la práctica nadie pide la cuenta antes de que llegue el plato
+  - **`ENTREGADA` sobrevive con un significado único:** el pedido salió de las manos del restaurante hacia el cliente. En `RETIRAR` lo recoge el cliente; en `DELIVERY` llega a su destino
+  - **`EN_CAMINO` es nuevo y solo alcanzable en `DELIVERY`.** Hoy `ENTREGADA` aplasta dos momentos que el cliente vive como distintos: la moto salió, y la moto llegó. La página de tracking diría "entregado" con el pedido todavía en la avenida — que es justo cuando el cliente mira
+  - **El running tab (R5.5) se muda a `LISTA ⟲ EN_PREPARACION`.** Hoy vive en el autolazo `ENTREGADA → ENTREGADA`, que es una **arista muerta**: nada la recorre, porque agregar ítems no es un cambio de estado (`AgregarItemAOrden` muta la orden sin llamar a `transicionarA`). En `LISTA` la vuelta a `EN_PREPARACION` es real y ya existe por R6.10: pedir otra cerveza significa que alguien tiene que servirla. Requiere admitir `LISTA` en `AgregarItemAOrden` para canal `SALON` **sin razón obligatoria** — R22.1 ya deja el running tab fuera de su alcance, así que la excepción solo se muda de `ENTREGADA` a `LISTA`
+  - **Se borra el autolazo `ENTREGADA → ENTREGADA`.** No cambia ningún comportamiento: solo conseguía que `puedeTransicionarA(ENTREGADA)` mintiera desde `ENTREGADA` y que la prueba de contrato cargara una excepción escrita a mano
+  - **Coste real que esto tiene:** `Order.TRANSICIONES` deja de ser un `Record<OrderStatus, OrderStatus[]>` plano. Toca `transicionarA`, `puedeTransicionarA`, `esTerminal` y `transicionesDesde` — y de este último **deriva la prueba de contrato de 0.3**, que pasará a iterar aristas *por canal* en vez de aristas sueltas. Es el cambio de dominio más grande desde el arranque de la V2; no es un ajuste de dos líneas
+  - **Etiquetas por canal.** Un solo texto genérico para tres acciones distintas es parte de por qué el clic de salón se sentía burocrático. `mensajeConfirmarEntrega` y `mensajeOrdenEntregada` pasan a depender del Canal: "Retirada por el cliente" / "En camino" / "Entregada al cliente". Los `Record<OrderStatus, …>` de `estadoOrden.ts` son exhaustivos, así que `EN_CAMINO` no compila hasta tener etiqueta y tono — probablemente un tono `transito` nuevo, que la escala de tokens de 1.5 ya puede vestir
+  - **Compensación por perder `ENTREGADA` en salón:** el mesero deja de distinguir "llévalo a la mesa" de "cóbrale a la mesa". Sin clic no hay dato, pero sí hay tiempo: la lista de órdenes activas muestra **"Lista hace N min"** derivado del cronómetro de 1.5. "Lista hace 1 min" es ve a buscarla; "Lista hace 25 min" es ya está comiendo. Menos preciso que un estado, gratis en clics, y el mesero lo interpreta sin que nadie se lo explique
+  - **Pruebas:** `SALON` en `ENVIADA_A_COCINA` se rechaza; `DELIVERY` en `ENVIADA_A_COCINA` se acepta; una Orden cobrada anticipadamente sigue apareciendo en `ordenesActivas`; `SALON` no puede alcanzar `ENTREGADA` ni `EN_CAMINO`; `EN_CAMINO` no es alcanzable fuera de `DELIVERY`; agregar un ítem a una orden `LISTA` de salón la devuelve a `EN_PREPARACION` sin exigir razón
 
 - [ ] **1.8 Ajuste de stock en dos modos (R3.10, R3.11)**
   - `AjustarStock` expone establecer cantidad absoluta y sumar/restar cantidad relativa
@@ -192,12 +223,29 @@ F0 Desbloquear ──▶ F1 Operación real ──▶ F2 Impresión ──▶ F5
   - Aristas sin cubrir: `ENVIADA_A_COCINA → CANCELADA`, `EN_PREPARACION → CANCELADA`, `COBRADA → CANCELADA`
   - `OrderTakingContainer` hoy solo ofrece "Cancelar orden" en `ABIERTA` (R6.8). Añadir el control para admin en los tres estados restantes, con motivo obligatorio (R16.2: la cancelación es acción sensible y debe quedar auditada)
   - **Verificación:** sacar las tres aristas de `PENDIENTES` y darles escenario en `CUBIERTAS`; la prueba de contrato falla si se saca una sin cablearla
+  - **Dos huecos que destapó la revisión del flujo completo, y que entran aquí:**
+    - **No se puede cancelar desde `LISTA` ni `ENTREGADA`.** El corte es arbitrario: se cancela en `EN_PREPARACION` —comida a medio hacer— pero no en `LISTA`, con la comida terminada en el pase. Si el cliente se va o el repartidor no encuentra la dirección, el admin no tiene salida; el único camino es `LISTA → ENTREGADA → COBRADA → CANCELADA`, o sea **fingir un cobro para poder anular**. Añadir `LISTA → CANCELADA` y `ENTREGADA → CANCELADA` (y `EN_CAMINO → CANCELADA` cuando 1.7 lo introduzca), todas solo admin
+    - **Cancelar una orden cobrada no devuelve el dinero.** `CobrarOrden` asienta `MovimientoCaja`; `CancelarOrden` corre sobre `{ orders, menu, audit, historial }` y **nunca toca `caja`**. Hoy `COBRADA → CANCELADA` anula la orden, restaura el stock y deja el movimiento de venta en el libro: el cierre del día sigue esperando ese efectivo en el cajón. Cancelar una orden pagada es una **devolución**, no una anulación. Decisión pendiente: contra-movimiento en caja conservando `CANCELADA` (recomendado, evita un décimo estado y deja el rastro en el libro, que es donde importa) frente a estado `DEVUELTA` propio, que solo se justifica si F4 necesita separar "anulada" de "devuelta" en los reportes
+
+- [ ] **1.10 Envío automático a cocina: eliminar `ABIERTA` (R4.10–R4.13, R6.1, R6.8)**
+  - **Motivo:** hoy la orden nace `ABIERTA` y espera un clic en "Enviar a cocina". Ese clic se olvida, y mientras tanto la orden existe, ya consumió stock y cocina no la ve. `ABIERTA` no es donde se compone la orden —eso ya ocurre **en memoria** en el container, que llama a `crearOrden` una sola vez con el carrito completo— sino un limbo posterior cuyo único contenido es esperar
+  - `CrearOrdenConItems` crea directamente en `ENVIADA_A_COCINA`, estampando estimado y cronómetro con `registrarEnvioACocina` (R24.2, R24.7), que ya existe desde 1.5
+  - Se borran el estado `ABIERTA` y su arista `ABIERTA → ENVIADA_A_COCINA`. `requirements.md` **ya está actualizado**: R4.1–R4.3 nacen en `ENVIADA_A_COCINA`, R4.10–R4.13 son nuevos (envío en el mismo acto, rótulo del control, ventana de cancelación con reloj de servidor), R5.1 pierde `ABIERTA`, R6.1 pasa a describir las dos puertas de entrada a cocina y R6.8 se reescribe sobre la ventana. El glosario define `Ventana_Cancelacion` y quita `ABIERTA` de `Estado_Orden`
+  - **`PENDIENTE_APROBACION` se queda, y esta tarea lo hace más necesario.** Es condicional, no siempre: `OrderTakingContainer` solo lo usa cuando el borrador excede el stock. Con envío automático desaparece el momento en que alguien podía notar el faltante antes de comprometer la orden, y las alternativas son rechazar la venta (el restaurante no puede vender lo que va a reponer) o enviar igual (stock negativo, el bug de producción que R21.9 corrige). Quedan **dos estados iniciales hermanos**, que es exactamente como `OrderStatus.ts` ya lo describe: *"es un estado inicial alternativo, no se llega desde `ABIERTA`"*
+  - **Efecto lateral bueno:** `AgregarItemAOrden`, `QuitarItem` y `CambiarItemDeOrden` admiten hoy `ABIERTA` sin exigir razón — es el camino directo que 1.2 tuvo que acotar con cuidado. Sin `ABIERTA`, toda edición posterior pasa obligatoriamente por `ModificarOrdenEnCocina` con razón y auditoría: R22.2 se queda sin puerta trasera
+  - **Ventana de cancelación (sustituye a R6.8).** Sin `ABIERTA` toda cancelación exigiría admin, y eso es demasiada fricción para un error de tecleo a los diez segundos. `VENTANA_CANCELACION_MS = 2 min`: quien creó la orden puede cancelarla sin admin mientras no se agote, aunque ya esté en cocina. Se mide con el **reloj del servidor** (`clock.now()`), nunca con el del navegador. `Order.creadoEn` se mapea de la columna `createdAt` que ya existe → **sin migración**. `transicionarA` pasa de `{ esAdmin }` a `{ esAdmin, esCreador, ahora }`
+  - **Interfaz:** el botón deja de decir "Crear orden" y pasa a decir **"Enviar a cocina"**. Quitar el botón sin renombrar el otro convierte la creación en irreversible sin ningún gesto que lo señale, y el error nuevo sería peor que el de hoy: el olvido actual se corrige con un clic, mandar a cocina un pedido a medio componer ya está en la plancha. Renombrar cuesta una cadena de texto y elimina justo la ambigüedad que causa el olvido — el mesero pulsa "Crear orden" y cree que ya terminó
+  - **Descartado:** ventana de "deshacer" en un toast. Prometería recuperar comida que quizá ya se está cocinando
+  - **Pruebas:** ninguna orden se persiste jamás en `ABIERTA`; una orden recién creada trae cronómetro y estimado; el creador cancela dentro de la ventana sin ser admin; fuera de la ventana el mismo usuario recibe `ORDER_CANCELACION_REQUIERE_ADMIN`; un usuario distinto al creador nunca entra por la ventana
+  - **⚠️ Va antes de F2.** La comanda impresa se encola **cuando la orden entra a cocina**, y esta tarea cambia ese momento: pasa a ser la creación. Hacerlo después obliga a rehacer el enganche del `Servicio_Impresion`
 
 ---
 
 ## Fase 2 — Impresión de comandas
 
 Corresponde a la tarea 26 de la V1, nunca iniciada. El diseño de `design.md` §Impresión sigue vigente: cola persistente en base de datos más agente local, porque el backend serverless no alcanza la impresora de la red del restaurante.
+
+> **Requiere 1.10 cerrada.** La Comanda se encola cuando la Orden entra a cocina, y 1.10 mueve ese momento a la creación (desaparece el paso "Enviar a cocina"). Empezar F2 antes obliga a rehacer el disparador.
 
 - [ ] **2.1** Dominio `PrintJob` (`PENDIENTE`/`IMPRESO`/`FALLIDO`, tipos `INICIAL`/`ADICION`/`REIMPRESION`, máximo 3 intentos) con pruebas de transición y de límite de intentos — *R18.3, R18.4*
 - [ ] **2.2** Modelo Prisma con índice único parcial `(orderId, esInicial)` para la idempotencia, puerto y repositorio — *R18.1, R18.8*
@@ -225,6 +273,7 @@ Corresponde a la tarea 26 de la V1, nunca iniciada. El diseño de `design.md` §
 
 - [ ] **3.2 Tokens (R17.8)**
   - Añadir `--success`, `--warning`, `--info` y la escala de urgencia del KDS; sin ellos el semáforo de la fase 1 se codifica a mano
+  - **Tras 1.5:** el semáforo ya existe y sus clases están confinadas a dos mapas de `kds.ts` (`CLASES_URGENCIA`, `CLASES_BARRA_URGENCIA`), con una prueba de que ninguno usa literales de color. Los cuatro niveles se distinguen hoy por relleno/contorno/opacidad sobre `primary` y `destructive`, porque no hay token de aviso: al introducirlo solo cambian esos dos mapas
   - **`secondary`, `accent` y `muted` son hoy el mismo color** (`210 40% 96.1%`), por eso no se usan: pintar con ellos no distingue nada. Al darles valor propio, revisar `CLASES_TONO` de `estadoOrden.ts`, que hoy compensa la falta de tonos con contorno y opacidad
   - Eliminar o adoptar los tokens muertos (`card`, `secondary`, `accent`, `popover`)
   - Escala tipográfica explícita, con un nivel `kds` para lectura a distancia
@@ -312,7 +361,7 @@ Ninguna funcionalidad que hoy existe en `main` queda fuera del plan. Las dos que
 | Reporte de modificaciones | R25.4, R25.5 | 4.5 | F4 |
 | Cuadre del día por método de pago | R25.1, R25.2 | 4.3 | F4 |
 | Editar orden ya enviada, con razón | R22 | 1.2 | F1 |
-| Semáforo de urgencia en cocina | R24 | 1.5 | F1 |
+| Semáforo de urgencia en cocina | R24 | 1.5 ✅ | F1 |
 | Aviso sonoro de orden nueva | R14.7 | — | ya implementado (`useAudioUnlock`) |
 | Alerta de stock bajo (`stockMinimo`) | R3.1 | 1.8 | F1 |
 | Dos modos de ajuste de stock | R3.10, R3.11 | 1.8 | F1 |

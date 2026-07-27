@@ -36,6 +36,10 @@ export async function PATCH(
   }
   if (typeof body.stockDelDia === "number") cambios.stockDelDia = body.stockDelDia;
   if (typeof body.disponible === "boolean") cambios.disponible = body.disponible;
+  // `null` explícito borra el tiempo de preparación (R24.6); ausente lo conserva.
+  if (body.minutosPreparacion === null || typeof body.minutosPreparacion === "number") {
+    cambios.minutosPreparacion = body.minutosPreparacion as number | null;
+  }
 
   const resultado = await getGestionarMenu().editar(params.id, cambios);
   return respondResult(resultado, toMenuItemDTO);

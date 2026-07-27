@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { SessionUser } from "@/application/ports/AuthService";
 import { MenuItem } from "@/domain/menu/MenuItem";
+import { MINUTOS_PREPARACION_DEFECTO } from "@/domain/menu/minutosPreparacion";
 import { Money } from "@/domain/order/Money";
 import { Order } from "@/domain/order/Order";
 import { OrderChannel } from "@/domain/order/OrderChannel";
@@ -40,7 +41,17 @@ const MESERO: SessionUser = {
  * Orden DELIVERY con envío de $2 y recargo de envases: los montos que el bug #9
  * de producción borraba al editar. Todas las pruebas de total los comprueban.
  */
-function montar(estado: OrderStatus = OrderStatus.EN_PREPARACION) {
+/** Ceviche rápido, arroz lento: la diferencia hace visible el estimado (R24.2). */
+const MINUTOS_CEVICHE = 8;
+const MINUTOS_ARROZ = 30;
+/** Estimado congelado al enviar a cocina una orden que solo llevaba ceviche. */
+const ENVIADA_EN = new Date("2026-07-27T18:00:00.000Z");
+
+function montar(
+  estado: OrderStatus = OrderStatus.EN_PREPARACION,
+  /** `null` = orden anterior a R24, sin cronómetro. */
+  minutosEstimados: number | null = null,
+) {
   const orders = new FakeOrderRepository();
   const menu = new FakeMenuRepository();
   const audit = new FakeAuditRepository();
@@ -54,6 +65,7 @@ function montar(estado: OrderStatus = OrderStatus.EN_PREPARACION) {
       fotoUrl: null,
       stockDelDia: STOCK_CEVICHE,
       disponible: true,
+      minutosPreparacion: MINUTOS_CEVICHE,
     }),
   );
   menu.agregar(
@@ -65,6 +77,7 @@ function montar(estado: OrderStatus = OrderStatus.EN_PREPARACION) {
       fotoUrl: null,
       stockDelDia: STOCK_ARROZ,
       disponible: true,
+      minutosPreparacion: MINUTOS_ARROZ,
     }),
   );
 
@@ -75,6 +88,8 @@ function montar(estado: OrderStatus = OrderStatus.EN_PREPARACION) {
     creadoPorId: "u1",
     estado,
     clienteDireccion: "Av. 1",
+    minutosEstimados,
+    enviadaACocinaEn: minutosEstimados === null ? null : ENVIADA_EN,
     items: [
       OrderItem.crear({
         id: "oi-1",
@@ -394,5 +409,83 @@ describe("ModificarOrdenEnCocina (R22, R6.10)", () => {
     expect((await orders.obtener("o1"))!.itemPorId("oi-1")!.cantidad).toBe(
       CANTIDAD_INICIAL,
     );
+  });
+
+  /**
+   * R22.4 × R24.2. Sin esto el semáforo miente en la orden que más se toca:
+   * agregar un plato lento a una orden estimada corta la deja `RETRASADA` desde
+   * el instante de la modificación, y para siempre.
+   */
+  describe("estimado de preparación al modificar (R24.2)", () => {
+    it("un plato más lento extiende el estimado", async () => {
+      const { uc, orders } = montar(OrderStatus.EN_PREPARACION, MINUTOS_CEVICHE);
+
+      await modificar(uc, [
+        { tipo: "agregar", menuItemId: "mi-arroz", cantidad: 1 },
+      ]);
+
+      expect((await orders.obtener("o1"))!.minutosEstimados).toBe(MINUTOS_ARROZ);
+    });
+
+    it("un plato más rápido no acorta el estimado", async () => {
+      const { uc, orders } = montar(OrderStatus.EN_PREPARACION, MINUTOS_ARROZ);
+
+      await modificar(uc, [
+        { tipo: "agregar", menuItemId: "mi-ceviche", cantidad: 1 },
+      ]);
+
+      expect((await orders.obtener("o1"))!.minutosEstimados).toBe(MINUTOS_ARROZ);
+    });
+
+    it("quitar o cambiar cantidad no toca el estimado", async () => {
+      const { uc, orders } = montar(OrderStatus.EN_PREPARACION, MINUTOS_ARROZ);
+
+      await modificar(uc, [
+        { tipo: "cambiar_cantidad", orderItemId: "oi-1", cantidad: 5 },
+      ]);
+
+      expect((await orders.obtener("o1"))!.minutosEstimados).toBe(MINUTOS_ARROZ);
+    });
+
+    it("el cronómetro nunca se reinicia (R24.7)", async () => {
+      // Reiniciar `enviadaACocinaEn` al modificar es el fallo de producción:
+      // perdonaría justo a las órdenes que más se manipulan.
+      const { uc, orders } = montar(OrderStatus.EN_PREPARACION, MINUTOS_CEVICHE);
+
+      await modificar(uc, [
+        { tipo: "agregar", menuItemId: "mi-arroz", cantidad: 1 },
+      ]);
+
+      expect((await orders.obtener("o1"))!.enviadaACocinaEn).toEqual(ENVIADA_EN);
+    });
+
+    it("una orden sin cronómetro no gana uno al modificarse", async () => {
+      const { uc, orders } = contexto;
+
+      await modificar(uc, [
+        { tipo: "agregar", menuItemId: "mi-arroz", cantidad: 1 },
+      ]);
+
+      const modificada = (await orders.obtener("o1"))!;
+      expect(modificada.minutosEstimados).toBeNull();
+      expect(modificada.enviadaACocinaEn).toBeNull();
+    });
+
+    it("un plato sin tiempo definido extiende con el valor por defecto", async () => {
+      const { uc, orders, menu } = montar(
+        OrderStatus.EN_PREPARACION,
+        MINUTOS_CEVICHE,
+      );
+      (await menu.obtener("mi-arroz"))!.cambiarMinutosPreparacion(null);
+
+      await modificar(uc, [
+        { tipo: "agregar", menuItemId: "mi-arroz", cantidad: 1 },
+      ]);
+
+      // El default del dominio (15) es mayor que los 8 del ceviche.
+      expect((await orders.obtener("o1"))!.minutosEstimados).toBe(
+        MINUTOS_PREPARACION_DEFECTO,
+      );
+    });
   });
 });

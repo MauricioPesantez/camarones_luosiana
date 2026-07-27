@@ -36,6 +36,8 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,
+    minutosEstimados: null,
+    enviadaACocinaEn: null,
     faltantes: [],
     items: [
       {
@@ -60,6 +62,7 @@ const MENU: MenuItemDTO[] = [
     fotoUrl: null,
     stockDelDia: 4,
     disponible: true,
+    minutosPreparacion: null,
   },
 ];
 

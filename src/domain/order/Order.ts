@@ -42,6 +42,16 @@ export interface OrderProps {
   aprobadaSinStock?: boolean;
   /** Snapshot de platos faltantes al pedir la aprobación (R21.2). */
   faltantes?: readonly Faltante[];
+  /**
+   * Minutos que la cocina debería tardar, congelados al enviar a cocina (R24.2).
+   * `null` mientras la orden no haya salido a cocina.
+   */
+  minutosEstimados?: number | null;
+  /**
+   * Marca de tiempo del envío a cocina: el origen del cronómetro del KDS
+   * (R24.7). `null` mientras la orden no haya salido a cocina.
+   */
+  enviadaACocinaEn?: Date | null;
   /** Id del usuario que creó la orden. */
   creadoPorId: string;
 }
@@ -82,6 +92,8 @@ export class Order {
     private _modificada: boolean,
     private _aprobadaSinStock: boolean,
     private readonly _faltantes: readonly Faltante[],
+    private _minutosEstimados: number | null,
+    private _enviadaACocinaEn: Date | null,
     private readonly _items: OrderItem[],
   ) {}
 
@@ -132,6 +144,8 @@ export class Order {
       props.modificada ?? false,
       props.aprobadaSinStock ?? false,
       props.faltantes ? [...props.faltantes] : [],
+      props.minutosEstimados ?? null,
+      props.enviadaACocinaEn ?? null,
       props.items ? [...props.items] : [],
     );
   }
@@ -388,6 +402,77 @@ export class Order {
    */
   marcarAprobadaSinStock(): void {
     this._aprobadaSinStock = true;
+  }
+
+  /**
+   * Minutos que la cocina debería tardar en esta orden, o `null` si aún no salió
+   * a cocina (R24.2). Se congela al enviar: es la referencia contra la que el
+   * semáforo mide, así que no se recalcula después.
+   */
+  get minutosEstimados(): number | null {
+    return this._minutosEstimados;
+  }
+
+  /**
+   * Momento en que la orden salió a cocina, o `null` si aún no salió (R24.7).
+   *
+   * Es el origen del cronómetro del KDS. Deliberadamente **no** es `updatedAt`:
+   * en producción la métrica se falseaba con cualquier actualización de la fila,
+   * de modo que una orden retrasada volvía a marcar cero al tocarla.
+   */
+  get enviadaACocinaEn(): Date | null {
+    return this._enviadaACocinaEn;
+  }
+
+  /**
+   * Registra la salida a cocina (R6.1, R24.2, R24.7): transiciona a
+   * `ENVIADA_A_COCINA` haciendo cumplir la máquina de estados y, solo si la
+   * transición se acepta, congela el estimado y arranca el cronómetro.
+   *
+   * Espejo de `registrarCobro`: la transición valida primero, de modo que una
+   * orden que no puede salir a cocina no queda con marca de tiempo. Sirve a las
+   * dos vías de entrada al estado —`EnviarACocina` desde `ABIERTA` y
+   * `AprobarOrdenSinStock` desde `PENDIENTE_APROBACION`— para que ninguna pueda
+   * dejar la orden en cocina sin cronómetro.
+   */
+  registrarEnvioACocina(minutosEstimados: number, cuando: Date): void {
+    if (!Number.isInteger(minutosEstimados) || minutosEstimados < 1) {
+      throw new DomainError(
+        "Los minutos estimados deben ser un entero positivo",
+        "ORDER_MINUTOS_ESTIMADOS_INVALIDOS",
+      );
+    }
+    this.transicionarA(OrderStatus.ENVIADA_A_COCINA);
+    this._minutosEstimados = minutosEstimados;
+    this._enviadaACocinaEn = cuando;
+  }
+
+  /**
+   * Extiende el estimado cuando una modificación en cocina mete un plato más
+   * lento que todo lo que la orden ya tenía (R22.4 × R24.2).
+   *
+   * **Solo puede crecer.** Recalcular de cero dejaría que el estimado encogiera
+   * al quitar el plato lento, y una orden que iba a tiempo pasaría a `RETRASADA`
+   * por trabajo que la cocina ya hizo: el semáforo castigaría hacia atrás.
+   *
+   * **No toca `enviadaACocinaEn`.** Reiniciar el cronómetro al modificar es
+   * exactamente el fallo de producción que R24.7 corrige, y con el agravante de
+   * que perdonaría justo a las órdenes que más se manipulan.
+   *
+   * Una orden sin estimado (nunca salió a cocina, o es anterior a R24) no gana
+   * uno aquí: sin marca de envío no habría contra qué medirlo.
+   */
+  extenderEstimadoDePreparacion(minutos: number): void {
+    if (this._minutosEstimados === null) {
+      return;
+    }
+    if (!Number.isInteger(minutos) || minutos < 1) {
+      throw new DomainError(
+        "Los minutos estimados deben ser un entero positivo",
+        "ORDER_MINUTOS_ESTIMADOS_INVALIDOS",
+      );
+    }
+    this._minutosEstimados = Math.max(this._minutosEstimados, minutos);
   }
 
   /** Busca una línea por su id, o `null` si no está en la orden. */

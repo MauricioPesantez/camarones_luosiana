@@ -35,6 +35,8 @@ const ORDEN: OrderDTO = {
   observacion: null,
   modificada: false,
   aprobadaSinStock: false,
+  minutosEstimados: null,
+  enviadaACocinaEn: null,
   faltantes: [],
   items: [
     {

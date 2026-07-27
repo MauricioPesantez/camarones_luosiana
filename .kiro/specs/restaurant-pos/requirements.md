@@ -61,8 +61,9 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 - **Plato**: Entrada del menú (`MenuItem`) con nombre, categoría, precio, foto, `stockDelDia`, `stockMinimo`, `minutosPreparacion` y `disponible`.
 - **Categoria**: Agrupación del menú (`Category`) con nombre y orden de presentación; organiza los platos en la pantalla de toma de orden.
 - **Canal**: Modalidad de la orden: `SALON`, `DELIVERY` o `RETIRAR`.
-- **Estado_Orden**: Uno de `ABIERTA`, `PENDIENTE_APROBACION`, `ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`, `ENTREGADA`, `COBRADA`, `CERRADA`, `CANCELADA`.
-- **Running_Tab**: Cuenta abierta de una orden que continúa acumulando ítems tras ser entregada, hasta un único cobro final.
+- **Estado_Orden**: Uno de `PENDIENTE_APROBACION`, `ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`, `ENTREGADA`, `COBRADA`, `CERRADA`, `CANCELADA`. `ENVIADA_A_COCINA` y `PENDIENTE_APROBACION` son los dos estados iniciales posibles: la Orden nace en el primero, o en el segundo si sus ítems exceden el stock (R21).
+- **Ventana_Cancelacion**: Lapso desde la creación de una Orden durante el cual su creador puede cancelarla sin rol `admin`. Se mide con el reloj del servidor (R4.12, R4.13).
+- **Running_Tab**: Cuenta abierta de una orden que continúa acumulando ítems hasta un único cobro final.
 - **Observacion_Preparacion**: Texto libre dirigido a cocina, asociado a un Item_Orden ("sin cebolla") o a la Orden completa ("para llevar en dos fundas").
 - **Cortesia**: Item_Orden con precio unitario cero autorizado por un administrador; consume stock e impacta el margen, pero no el total cobrado.
 - **Aprobacion_Stock**: Autorización de un administrador para producir una Orden cuyos ítems exceden el `stockDelDia` disponible.
@@ -131,15 +132,19 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 
 #### Criterios de Aceptación
 
-1. WHEN un usuario autorizado crea una orden de canal `SALON`, THE Gestor_Ordenes SHALL registrar la orden con el número de mesa y estado inicial `ABIERTA`.
-2. WHEN un usuario autorizado crea una orden de canal `DELIVERY`, THE Gestor_Ordenes SHALL registrar la orden con los datos de dirección del cliente y estado inicial `ABIERTA`.
-3. WHEN un usuario autorizado crea una orden de canal `RETIRAR`, THE Gestor_Ordenes SHALL registrar la orden con el nombre del cliente y estado inicial `ABIERTA`.
+1. WHEN un usuario autorizado crea una orden de canal `SALON`, THE Gestor_Ordenes SHALL registrar la orden con el número de mesa y estado inicial `ENVIADA_A_COCINA`. *(Cambiado en V2: el estado inicial era `ABIERTA` y requería un paso posterior de "enviar a cocina"; ver 4.10.)*
+2. WHEN un usuario autorizado crea una orden de canal `DELIVERY`, THE Gestor_Ordenes SHALL registrar la orden con los datos de dirección del cliente y estado inicial `ENVIADA_A_COCINA`.
+3. WHEN un usuario autorizado crea una orden de canal `RETIRAR`, THE Gestor_Ordenes SHALL registrar la orden con el nombre del cliente y estado inicial `ENVIADA_A_COCINA`.
 4. IF un usuario crea una orden de canal `SALON` sin número de mesa, THEN THE Gestor_Ordenes SHALL rechazar la creación y solicitar el número de mesa.
 5. IF un usuario crea una orden de canal `DELIVERY` sin datos de dirección del cliente, THEN THE Gestor_Ordenes SHALL rechazar la creación y solicitar la dirección.
 6. IF un usuario crea una orden de canal `RETIRAR` o `DELIVERY` sin nombre de cliente, THEN THE Gestor_Ordenes SHALL rechazar la creación y solicitar el nombre. *(Nuevo en V2: sin nombre no hay forma de entregar el pedido correcto.)*
 7. THE Gestor_Ordenes SHALL permitir a cualquier usuario con rol `mesero`, `operador` o `admin` crear órdenes de los tres Canales desde la misma pantalla. *(Nuevo en V2: reemplaza el rol `digital` de producción.)*
 8. THE Gestor_Ordenes SHALL calcular el precio unitario de cada Item_Orden a partir del catálogo del servidor; THE Sistema SHALL NOT aceptar precios enviados por el cliente. *(Nuevo en V2: en producción el precio venía del navegador.)*
 9. WHEN un usuario reenvía una solicitud de creación de orden ya procesada, THE Gestor_Ordenes SHALL reconocerla como duplicada y SHALL NOT crear una segunda Orden ni volver a descontar stock.
+10. WHEN un usuario autorizado confirma la creación de una Orden, THE Gestor_Ordenes SHALL enviarla a cocina en el mismo acto, sin exigir una acción posterior del usuario, y SHALL registrar sus Minutos_Estimados y su marca de envío a cocina (R24.2, R24.7). *(Nuevo en V2: en la V1 y en producción la Orden quedaba `ABIERTA` esperando un botón "Enviar a cocina" que se olvidaba, y mientras tanto la Orden ya había descontado stock sin que cocina la viera. El Estado_Orden `ABIERTA` deja de existir.)*
+11. THE Proveedor_UI SHALL componer la Orden completa antes de crearla y SHALL rotular el control de confirmación con el efecto que produce —enviar a cocina—, no con la acción técnica de crear. *(Nuevo en V2: si el control sigue diciendo "Crear orden" mientras la Orden sale a cocina, el usuario cree que aún puede revisarla y el olvido se sustituye por un envío prematuro.)*
+12. WHERE una Orden fue creada hace menos de la Ventana_Cancelacion, THE Gestor_Ordenes SHALL permitir a su creador cancelarla sin exigir rol `admin`, aunque la Orden ya esté en cocina; una vez agotada la ventana, la cancelación SHALL seguir las reglas del Requisito 7. *(Nuevo en V2: sustituye a 6.8, que permitía cancelar libremente en `ABIERTA`. Sin esta ventana, corregir un error de tecleo a los diez segundos exigiría buscar a un administrador.)*
+13. THE Gestor_Ordenes SHALL medir la Ventana_Cancelacion con el reloj del servidor; THE Sistema SHALL NOT aceptar la marca de tiempo enviada por el cliente.
 
 ### Requisito 5: Gestión de ítems de la orden
 
@@ -147,7 +152,7 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 
 #### Criterios de Aceptación
 
-1. WHERE una Orden está en estado `ABIERTA` o `EN_PREPARACION`, THE Gestor_Ordenes SHALL permitir agregar y quitar Items_Orden.
+1. WHERE una Orden está en estado `EN_PREPARACION`, THE Gestor_Ordenes SHALL permitir agregar y quitar Items_Orden. *(Cambiado en V2: `ABIERTA` desapareció con R4.10. La composición de la Orden ocurre antes de crearla, no sobre una Orden ya persistida.)*
 2. WHEN un usuario quita un Item_Orden que había decrementado stock, THE Gestor_Menu SHALL incrementar el `stockDelDia` del Plato en la cantidad correspondiente.
 3. WHEN un usuario agrega un Item_Orden, THE Proveedor_UI SHALL mostrar un toast con el texto "{plato} agregado".
 4. WHEN un usuario quita un Item_Orden, THE Proveedor_UI SHALL mostrar un toast sutil con el texto "{plato} quitado".
@@ -162,14 +167,14 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 
 #### Criterios de Aceptación
 
-1. WHEN un usuario autorizado envía una Orden en estado `ABIERTA` a cocina, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENVIADA_A_COCINA`.
+1. WHEN un usuario autorizado crea una Orden, THE Gestor_Ordenes SHALL registrarla directamente en Estado_Orden `ENVIADA_A_COCINA` (R4.10); WHEN un administrador aprueba una Orden en estado `PENDIENTE_APROBACION`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENVIADA_A_COCINA`. *(Cambiado en V2: eran dos pasos —crear y enviar— y el segundo se olvidaba. Éstas son ahora las dos únicas puertas de entrada a cocina.)*
 2. WHEN cocina inicia la preparación de una Orden en estado `ENVIADA_A_COCINA`, THE Gestor_Cocina SHALL cambiar el Estado_Orden a `EN_PREPARACION`.
 3. WHEN cocina marca lista una Orden en estado `EN_PREPARACION`, THE Gestor_Cocina SHALL cambiar el Estado_Orden a `LISTA`.
 4. WHEN un usuario autorizado entrega o despacha una Orden en estado `LISTA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENTREGADA`.
 5. WHEN se registra el cobro de una Orden, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `COBRADA`.
 6. WHEN se ejecuta el cierre de una Orden en estado `COBRADA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `CERRADA`.
 7. IF un usuario solicita una transición de estado no contemplada por la máquina de estados, THEN THE Gestor_Ordenes SHALL rechazar la transición y conservar el Estado_Orden actual.
-8. WHEN un usuario autorizado cancela una Orden en estado `ABIERTA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `CANCELADA`.
+8. WHEN el creador de una Orden la cancela dentro de la Ventana_Cancelacion, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `CANCELADA` sin exigir rol `admin` (R4.12). *(Cambiado en V2: este criterio hablaba de `ABIERTA`, que desapareció con R4.10; la ventana temporal cubre el mismo caso —corregir un error propio recién cometido— sin dejar una Orden fuera de cocina.)*
 9. THE Sistema SHALL exponer en la interfaz un control para cada transición de la máquina de estados, de modo que ninguna transición alcanzable quede sin operador. *(Nuevo en V2: en la V1 la transición `LISTA → ENTREGADA` existía en el dominio y en la API pero ninguna pantalla la invocaba, lo que impedía cobrar cualquier orden. Este criterio es verificable: por cada arista de la máquina de estados debe existir al menos una prueba que la ejercite desde la capa de presentación.)*
 10. WHEN una Orden en estado `LISTA` recibe ítems nuevos, THE Gestor_Ordenes SHALL devolver el Estado_Orden a `EN_PREPARACION`. *(Nuevo en V2: comportamiento de producción; cocina debe volver a ver la orden.)*
 

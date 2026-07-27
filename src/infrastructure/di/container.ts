@@ -31,6 +31,7 @@ import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 
 import { JwtAuthService } from "@/infrastructure/auth/JwtAuthService";
 import { SystemClock } from "@/infrastructure/clock/SystemClock";
+import { minutosPreparacionDefecto } from "@/infrastructure/config/minutosPreparacion";
 import { prisma } from "@/infrastructure/db/prisma";
 import { PrismaTransactionRunner } from "@/infrastructure/db/PrismaTransactionRunner";
 import {
@@ -125,6 +126,15 @@ export function getIdGenerator(): IdGenerator {
     _idGenerator = new UuidGenerator();
   }
   return _idGenerator;
+}
+
+/**
+ * Minutos de preparación por defecto para los platos que no lo tienen definido
+ * (R24.6). Se resuelve del entorno en cada llamada, no se memoiza: es un número
+ * y leerlo es gratis.
+ */
+export function getMinutosPreparacionDefecto(): number {
+  return minutosPreparacionDefecto();
 }
 
 /** Unidad de trabajo / runner de transacciones (Prisma). */
@@ -295,6 +305,7 @@ export function getModificarOrdenEnCocina(): ModificarOrdenEnCocina {
     getTransactionRunner(),
     getIdGenerator(),
     getClock(),
+    getMinutosPreparacionDefecto(),
   );
 }
 
@@ -314,6 +325,7 @@ export function getAprobarOrdenSinStock(): AprobarOrdenSinStock {
     getIdGenerator(),
     getClock(),
     getRealtimeNotifier(),
+    getMinutosPreparacionDefecto(),
   );
 }
 
@@ -331,13 +343,17 @@ export function getEstablecerObservacionOrden(): EstablecerObservacionOrden {
   return new EstablecerObservacionOrden(getOrderRepository());
 }
 
-/** Caso de uso de envío a cocina (R6.1, historial + notifica al KDS). */
+/**
+ * Caso de uso de envío a cocina (R6.1, historial + notifica al KDS). Congela el
+ * estimado de preparación y arranca el cronómetro del KDS (R24.2, R24.7).
+ */
 export function getEnviarACocina(): EnviarACocina {
   return new EnviarACocina(
     getTransactionRunner(),
     getIdGenerator(),
     getClock(),
     getRealtimeNotifier(),
+    getMinutosPreparacionDefecto(),
   );
 }
 

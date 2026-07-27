@@ -16,12 +16,16 @@ export interface CrearPlatoInput {
   fotoUrl?: string | null;
   stockDelDia: number;
   disponible: boolean;
+  /** Minutos de preparación; `null` u omitido deja el plato sin definir (R24.1). */
+  minutosPreparacion?: number | null;
 }
 
 /**
  * Cambios para editar un Plato. Cada campo es opcional: solo se aplican los
  * presentes; el resto conserva su valor actual. `fotoUrl` admite `null` de
  * forma explícita para borrar la foto, por lo que se distingue de "ausente".
+ * `minutosPreparacion` sigue la misma regla: `null` borra el tiempo definido
+ * (el estimado vuelve al valor por defecto, R24.6) y "ausente" lo conserva.
  */
 export interface EditarPlatoInput {
   nombre?: string;
@@ -30,6 +34,7 @@ export interface EditarPlatoInput {
   fotoUrl?: string | null;
   stockDelDia?: number;
   disponible?: boolean;
+  minutosPreparacion?: number | null;
 }
 
 /** Generador de ids inyectable (facilita pruebas deterministas). */
@@ -61,6 +66,7 @@ export class GestionarMenu {
         fotoUrl: input.fotoUrl ?? null,
         stockDelDia: input.stockDelDia,
         disponible: input.disponible,
+        minutosPreparacion: input.minutosPreparacion ?? null,
       });
       await this.menuRepo.guardar(item);
       return ok(item);
@@ -87,6 +93,10 @@ export class GestionarMenu {
           cambios.fotoUrl !== undefined ? cambios.fotoUrl : existente.fotoUrl,
         stockDelDia: cambios.stockDelDia ?? existente.stockDelDia,
         disponible: cambios.disponible ?? existente.disponible,
+        minutosPreparacion:
+          cambios.minutosPreparacion !== undefined
+            ? cambios.minutosPreparacion
+            : existente.minutosPreparacion,
       });
       await this.menuRepo.guardar(actualizado);
       return ok(actualizado);

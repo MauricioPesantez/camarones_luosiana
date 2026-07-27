@@ -6,13 +6,17 @@ import {
   PLATO_DRAFT_VACIO,
   draftAPayload,
   etiquetaDisponibilidad,
+  faltaTiempoPreparacion,
   idsTrasMover,
   itemADraft,
+  mensajeCatalogoSinTiempos,
   mensajeConfirmarEliminar,
   mensajeConfirmarEliminarCategoria,
+  minutosPreparacionDraftValido,
   nombreCategoriaValido,
   nombreDeCategoria,
   platoDraftValido,
+  platosSinTiempoPreparacion,
 } from "./menu";
 
 const item: MenuItemDTO = {
@@ -23,6 +27,7 @@ const item: MenuItemDTO = {
   fotoUrl: null,
   stockDelDia: 10,
   disponible: true,
+  minutosPreparacion: 20,
 };
 
 describe("etiquetaDisponibilidad", () => {
@@ -54,6 +59,7 @@ describe("platoDraftValido", () => {
         precio: "8.5",
         stockDelDia: "10",
         fotoUrl: "",
+        minutosPreparacion: "20",
       }),
     ).toBe(true);
   });
@@ -65,6 +71,7 @@ describe("platoDraftValido", () => {
       precio: "0",
       stockDelDia: "5",
       fotoUrl: "",
+      minutosPreparacion: "",
     };
     expect(platoDraftValido(base)).toBe(false);
     expect(platoDraftValido({ ...base, precio: "5", stockDelDia: "-1" })).toBe(
@@ -80,8 +87,69 @@ describe("platoDraftValido", () => {
         precio: "5",
         stockDelDia: "0",
         fotoUrl: "",
+        minutosPreparacion: "",
       }),
     ).toBe(true);
+  });
+
+  it("acepta el borrador sin minutos y rechaza minutos inválidos (R24.1, R24.6)", () => {
+    const base = {
+      nombre: "X",
+      categoriaId: "c",
+      precio: "5",
+      stockDelDia: "5",
+      fotoUrl: "",
+      minutosPreparacion: "",
+    };
+    // Vacío es válido: significa "sin definir", no cero.
+    expect(platoDraftValido(base)).toBe(true);
+    for (const invalido of ["0", "-3", "12.5", "rápido"]) {
+      expect(
+        platoDraftValido({ ...base, minutosPreparacion: invalido }),
+        invalido,
+      ).toBe(false);
+    }
+  });
+});
+
+describe("minutosPreparacionDraftValido (R24.1, R24.6)", () => {
+  it("el campo vacío es válido: obligarlo llevaría a inventar un número", () => {
+    expect(minutosPreparacionDraftValido("")).toBe(true);
+    expect(minutosPreparacionDraftValido("   ")).toBe(true);
+  });
+
+  it("exige entero positivo cuando hay algo escrito", () => {
+    expect(minutosPreparacionDraftValido("1")).toBe(true);
+    expect(minutosPreparacionDraftValido("45")).toBe(true);
+    expect(minutosPreparacionDraftValido("0")).toBe(false);
+    expect(minutosPreparacionDraftValido("-1")).toBe(false);
+    expect(minutosPreparacionDraftValido("2.5")).toBe(false);
+    expect(minutosPreparacionDraftValido("abc")).toBe(false);
+  });
+});
+
+describe("aviso de tiempos faltantes (R24.6)", () => {
+  const sinTiempo: MenuItemDTO = { ...item, id: "m2", minutosPreparacion: null };
+
+  it("detecta el plato sin tiempo definido", () => {
+    expect(faltaTiempoPreparacion(item)).toBe(false);
+    expect(faltaTiempoPreparacion(sinTiempo)).toBe(true);
+  });
+
+  it("cuenta los platos sin tiempo del catálogo", () => {
+    expect(platosSinTiempoPreparacion([item, sinTiempo, sinTiempo])).toBe(2);
+    expect(platosSinTiempoPreparacion([item])).toBe(0);
+    expect(platosSinTiempoPreparacion([])).toBe(0);
+  });
+
+  it("el mensaje concuerda en número y nombra la consecuencia", () => {
+    // Advertir sin decir qué pasa no sirve: el administrador tiene que saber
+    // que el semáforo está estimando con el valor por defecto.
+    expect(mensajeCatalogoSinTiempos(1)).toBe(
+      "1 plato no tiene tiempo de preparación definido; el semáforo de cocina lo estima con el valor por defecto.",
+    );
+    expect(mensajeCatalogoSinTiempos(3)).toContain("3 platos no tienen");
+    expect(mensajeCatalogoSinTiempos(3)).toContain("los estima");
   });
 });
 
@@ -94,6 +162,7 @@ describe("draftAPayload / itemADraft", () => {
         precio: "8.5",
         stockDelDia: "10",
         fotoUrl: "  ",
+        minutosPreparacion: "20",
       }),
     ).toEqual({
       nombre: "Ceviche",
@@ -101,7 +170,17 @@ describe("draftAPayload / itemADraft", () => {
       precio: 8.5,
       stockDelDia: 10,
       fotoUrl: null,
+      minutosPreparacion: 20,
     });
+  });
+
+  it("el campo de minutos vacío viaja como null explícito (R24.6)", () => {
+    // Es la única forma de **borrar** un tiempo antes definido: si viajara
+    // ausente, el PATCH conservaría el valor viejo.
+    expect(
+      draftAPayload({ ...PLATO_DRAFT_VACIO, precio: "5", stockDelDia: "1" })
+        .minutosPreparacion,
+    ).toBeNull();
   });
 
   it("itemADraft es reversible con draftAPayload", () => {
@@ -112,7 +191,14 @@ describe("draftAPayload / itemADraft", () => {
       precio: 8.5,
       stockDelDia: 10,
       fotoUrl: null,
+      minutosPreparacion: 20,
     });
+  });
+
+  it("itemADraft deja el campo vacío cuando el plato no tiene tiempo (R24.6)", () => {
+    expect(
+      itemADraft({ ...item, minutosPreparacion: null }).minutosPreparacion,
+    ).toBe("");
   });
 });
 

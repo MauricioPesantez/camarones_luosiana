@@ -4,12 +4,14 @@ import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { RealtimeNotifier } from "@/application/ports/RealtimeNotifier";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { AuditEntry } from "@/domain/audit/AuditEntry";
+import { MINUTOS_PREPARACION_DEFECTO } from "@/domain/menu/minutosPreparacion";
 import { Order } from "@/domain/order/Order";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 import { Role } from "@/domain/user/Role";
 
+import { estimarMinutosDePreparacion } from "./estimarPreparacion";
 import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
 
 /** Acción registrada en auditoría al aprobar una orden sin stock (R21.8). */
@@ -46,6 +48,8 @@ export class AprobarOrdenSinStock {
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
     private readonly notifier: RealtimeNotifier,
+    /** Minutos por defecto para los platos sin tiempo definido (R24.6). */
+    private readonly minutosPorDefecto: number = MINUTOS_PREPARACION_DEFECTO,
   ) {}
 
   async ejecutar(input: AprobarOrdenInput): Promise<Result<Order>> {
@@ -95,7 +99,16 @@ export class AprobarOrdenSinStock {
           }
         }
 
-        order.transicionarA(OrderStatus.ENVIADA_A_COCINA);
+        // La orden aprobada entra a la cola con cronómetro y estimado, igual que
+        // cualquier otra (R24.2, R24.7): si entrara sin ellos, el semáforo la
+        // trataría como "a tiempo" para siempre y cocina perdería justo la orden
+        // que ya llegó con problemas.
+        const minutos = await estimarMinutosDePreparacion(
+          order,
+          menu,
+          this.minutosPorDefecto,
+        );
+        order.registrarEnvioACocina(minutos, this.clock.now());
         order.marcarAprobadaSinStock();
         await orders.guardar(order);
 

@@ -42,10 +42,13 @@ async function seedMenu() {
   });
 
   const uc = getGestionarMenu();
+  // `minutosPreparacion` distinto por plato para poder ver el semáforo de
+  // cocina moverse en desarrollo (R24). El ceviche sale frío y rápido; el
+  // apanado es el que arrastra el estimado de la orden.
   const platos = [
-    { nombre: "Ceviche de camarón", precio: 8.5, stockDelDia: 20 },
-    { nombre: "Arroz con camarón", precio: 9.0, stockDelDia: 15 },
-    { nombre: "Camarón apanado", precio: 10.0, stockDelDia: 12 },
+    { nombre: "Ceviche de camarón", precio: 8.5, stockDelDia: 20, minutos: 8 },
+    { nombre: "Arroz con camarón", precio: 9.0, stockDelDia: 15, minutos: 20 },
+    { nombre: "Camarón apanado", precio: 10.0, stockDelDia: 12, minutos: 25 },
   ];
 
   for (const p of platos) {
@@ -61,6 +64,7 @@ async function seedMenu() {
       fotoUrl: null,
       stockDelDia: p.stockDelDia,
       disponible: true,
+      minutosPreparacion: p.minutos,
     });
     console.log(r.ok ? `  ✓ plato ${p.nombre}` : `  ✗ plato ${p.nombre}: ${r.error.message}`);
   }

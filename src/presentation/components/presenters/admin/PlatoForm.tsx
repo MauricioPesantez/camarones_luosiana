@@ -2,7 +2,13 @@
 
 import type { CategoryDTO } from "@/presentation/http/dto";
 
-import { MENSAJE_SIN_CATEGORIAS, type PlatoDraft } from "./menu";
+import {
+  MENSAJE_AYUDA_MINUTOS_PREPARACION,
+  MENSAJE_MINUTOS_PREPARACION_INVALIDO,
+  MENSAJE_SIN_CATEGORIAS,
+  minutosPreparacionDraftValido,
+  type PlatoDraft,
+} from "./menu";
 
 export interface PlatoFormProps {
   readonly draft: PlatoDraft;
@@ -19,6 +25,10 @@ export interface PlatoFormProps {
 const INPUT =
   "min-h-[44px] rounded-md border border-input bg-background px-3 text-foreground";
 
+/** Ids de los textos que describen el campo de minutos (`aria-describedby`). */
+const ID_AYUDA_MINUTOS = "ayuda-minutos-preparacion";
+const ID_ERROR_MINUTOS = "error-minutos-preparacion";
+
 /**
  * Formulario de creación/edición de plato (R3.1). Presentacional puro: captura
  * los campos como texto y emite `onGuardar`. La confirmación y los toasts los
@@ -34,6 +44,10 @@ export function PlatoForm({
   puedeGuardar,
   procesando = false,
 }: PlatoFormProps) {
+  const minutosValidos = minutosPreparacionDraftValido(
+    draft.minutosPreparacion,
+  );
+
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border p-5">
       <h2 className="text-lg font-bold text-foreground">
@@ -96,6 +110,43 @@ export function PlatoForm({
           />
         </label>
       </div>
+
+      {/* R24.1: el tiempo alimenta el semáforo de cocina. Se deja opcional a
+          propósito (R24.6): obligarlo empujaría a inventar un número, y un
+          estimado inventado es peor que uno declaradamente por defecto. */}
+      <label className="flex flex-col gap-1 text-sm font-medium text-foreground">
+        Minutos de preparación (opcional)
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step="1"
+          value={draft.minutosPreparacion}
+          onChange={(e) => onCampo("minutosPreparacion", e.target.value)}
+          aria-invalid={!minutosValidos}
+          /* La ayuda describe siempre; el error se suma solo cuando existe. Sin
+             esto el lector de pantalla anuncia el campo como válido y deja el
+             mensaje de error huérfano en la página. */
+          aria-describedby={
+            minutosValidos
+              ? ID_AYUDA_MINUTOS
+              : `${ID_AYUDA_MINUTOS} ${ID_ERROR_MINUTOS}`
+          }
+          className={INPUT}
+        />
+      </label>
+      <p id={ID_AYUDA_MINUTOS} className="text-xs text-muted-foreground">
+        {MENSAJE_AYUDA_MINUTOS_PREPARACION}
+      </p>
+      {!minutosValidos && (
+        <p
+          id={ID_ERROR_MINUTOS}
+          className="text-sm text-destructive"
+          role="alert"
+        >
+          {MENSAJE_MINUTOS_PREPARACION_INVALIDO}
+        </p>
+      )}
 
       <label className="flex flex-col gap-1 text-sm font-medium text-foreground">
         Foto (URL, opcional)
