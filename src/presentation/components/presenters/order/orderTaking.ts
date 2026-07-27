@@ -1,4 +1,5 @@
 import { OrderChannel } from "@/domain/order/OrderChannel";
+import { MAX_OBSERVACION } from "@/domain/order/OrderItem";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import type { CrearOrdenPayload } from "@/presentation/api/orders";
 import type { MenuItemDTO, OrderDTO } from "@/presentation/http/dto";
@@ -24,6 +25,15 @@ export const mensajeOrdenEnviada = "Orden enviada a cocina";
 export function mensajeConfirmarEnvio(numItems: number): string {
   const unidad = numItems === 1 ? "ítem" : "ítems";
   return `Se enviarán ${numItems} ${unidad} a cocina. ¿Continuar?`;
+}
+
+/** Toast al confirmar la entrega de la orden (R6.4, R17.3). */
+export const mensajeOrdenEntregada = "Orden entregada";
+
+/** Mensaje del modal de entrega (R6.4): identifica la orden por su número. */
+export function mensajeConfirmarEntrega(numero: number): string {
+  const etiqueta = numero > 0 ? `la orden #${numero}` : "esta orden";
+  return `Se marcará ${etiqueta} como entregada al cliente. ¿Continuar?`;
 }
 
 /** Mensaje del modal danger de cancelación (R17.2). Texto exacto de la spec. */
@@ -62,20 +72,87 @@ export function puedeAgregarPlato(item: MenuItemDTO): boolean {
 }
 
 /**
- * Estados en los que la orden admite editar ítems (R5.1, R5.5): `ABIERTA`,
- * `EN_PREPARACION` (agregar/quitar) y `ENTREGADA` (running tab, agregar).
+ * Al **componer** un borrador se puede pedir un plato disponible aunque su stock
+ * ya se haya agotado en el carrito: pedir de más es lo que dispara la Aprobacion
+ * _Stock (R21.1). Un plato 86 (`disponible=false`) sigue sin poder pedirse.
+ */
+export function puedeComponerPlato(item: MenuItemDTO): boolean {
+  return item.disponible;
+}
+
+/** Un plato faltante en el borrador: se pidió más de lo que hay (R21.1). */
+export interface FaltanteBorrador {
+  menuItemId: string;
+  nombre: string;
+  solicitado: number;
+  disponible: number;
+}
+
+/**
+ * Compara lo pedido en el borrador contra el stock **real** del menú (no el
+ * local ya descontado) y devuelve los platos cuya cantidad excede el disponible.
+ * Es el espejo cliente de `SolicitarAprobacionStock.calcularFaltantes`; el
+ * servidor sigue siendo la autoridad.
+ */
+export function faltantesDelBorrador(
+  lineas: readonly DraftLine[],
+  menu: readonly MenuItemDTO[],
+): FaltanteBorrador[] {
+  const faltantes: FaltanteBorrador[] = [];
+  for (const linea of lineas) {
+    const plato = menu.find((m) => m.id === linea.menuItemId);
+    if (plato && linea.cantidad > plato.stockDelDia) {
+      faltantes.push({
+        menuItemId: linea.menuItemId,
+        nombre: linea.nombre,
+        solicitado: linea.cantidad,
+        disponible: plato.stockDelDia,
+      });
+    }
+  }
+  return faltantes;
+}
+
+/** ¿El borrador pide más stock del disponible? (R21.1). */
+export function borradorExcedeStock(
+  lineas: readonly DraftLine[],
+  menu: readonly MenuItemDTO[],
+): boolean {
+  return faltantesDelBorrador(lineas, menu).length > 0;
+}
+
+/**
+ * Estados en los que la orden admite editar ítems **sin razón** (R5.1, R5.5):
+ * `ABIERTA` y `ENTREGADA` (running tab).
+ *
+ * Espejo exacto de `ESTADOS_PERMITEN_AGREGAR` / `ESTADOS_PERMITEN_EDITAR` en los
+ * casos de uso. Desde `ENVIADA_A_COCINA` hasta `LISTA` la edición pasa por el
+ * modal de modificación, que exige motivo (R22.2): ver `permiteModificar`.
  */
 export function permiteEditarItems(estado: OrderDTO["estado"]): boolean {
-  return (
-    estado === OrderStatus.ABIERTA ||
-    estado === OrderStatus.EN_PREPARACION ||
-    estado === OrderStatus.ENTREGADA
-  );
+  return estado === OrderStatus.ABIERTA || estado === OrderStatus.ENTREGADA;
+}
+
+/**
+ * Estados en los que se puede quitar una línea sin razón (R5.1). Solo `ABIERTA`:
+ * la cuenta abierta de `ENTREGADA` únicamente acumula hasta el cobro, así que
+ * mostrar la ✕ ahí sería ofrecer un control que siempre falla.
+ */
+export function permiteQuitarItems(estado: OrderDTO["estado"]): boolean {
+  return estado === OrderStatus.ABIERTA;
 }
 
 /** Solo se envía a cocina desde `ABIERTA` y con al menos un ítem (R6.1). */
 export function puedeEnviarACocina(order: OrderDTO): boolean {
   return order.estado === OrderStatus.ABIERTA && order.items.length > 0;
+}
+
+/**
+ * Solo se entrega desde `LISTA` (R6.4). Es la única arista de la máquina de
+ * estados que habilita el cobro, así que sin este control no hay venta posible.
+ */
+export function puedeEntregar(order: OrderDTO): boolean {
+  return order.estado === OrderStatus.LISTA;
 }
 
 /** Total de unidades en la orden (suma de cantidades). */
@@ -89,6 +166,8 @@ export function totalUnidades(order: OrderDTO): number {
 // ya cargado; no se vuelve a consultar el servidor por cada ítem.
 // ---------------------------------------------------------------------------
 
+export { MAX_OBSERVACION };
+
 /** Recargo fijo de envases en DELIVERY/RETIRAR (espejo de R8.2 en cliente). */
 export const RECARGO_ENVASES = 0.5;
 
@@ -98,6 +177,8 @@ export interface DraftLine {
   nombre: string;
   precioUnit: number;
   cantidad: number;
+  /** Indicación de preparación de la línea (R19.1). */
+  observacion: string;
 }
 
 /** Datos de canal editables del borrador (mesa/envío como texto de input). */
@@ -108,6 +189,8 @@ export interface OrderDraft {
   clienteDireccion: string;
   clienteTelefono: string;
   envio: string;
+  /** Indicación de preparación para la orden completa (R19.2). */
+  observacion: string;
   lineas: DraftLine[];
 }
 
@@ -120,6 +203,7 @@ export function borradorInicial(): OrderDraft {
     clienteDireccion: "",
     clienteTelefono: "",
     envio: "",
+    observacion: "",
     lineas: [],
   };
 }
@@ -150,8 +234,38 @@ export function agregarAlBorrador(
       nombre: item.nombre,
       precioUnit: item.precio,
       cantidad: 1,
+      observacion: "",
     },
   ];
+}
+
+/**
+ * Fija la cantidad de una línea del borrador (R5.6). Cantidad absoluta, igual
+ * que el endpoint: el stepper escribe el valor final, no un incremento.
+ * Por debajo de 1 no hace nada; quitar la línea es una acción aparte.
+ */
+export function cambiarCantidadBorrador(
+  lineas: readonly DraftLine[],
+  menuItemId: string,
+  cantidad: number,
+): DraftLine[] {
+  if (!Number.isInteger(cantidad) || cantidad < 1) {
+    return [...lineas];
+  }
+  return lineas.map((l) => (l.menuItemId === menuItemId ? { ...l, cantidad } : l));
+}
+
+/** Registra la observación de preparación de una línea del borrador (R19.1). */
+export function cambiarObservacionBorrador(
+  lineas: readonly DraftLine[],
+  menuItemId: string,
+  observacion: string,
+): DraftLine[] {
+  return lineas.map((l) =>
+    l.menuItemId === menuItemId
+      ? { ...l, observacion: observacion.slice(0, MAX_OBSERVACION) }
+      : l,
+  );
 }
 
 /** Quita una unidad del plato del borrador; elimina la línea al llegar a 0. */
@@ -244,9 +358,11 @@ export function borradorAPayload(draft: OrderDraft): CrearOrdenPayload {
       draft.canal === OrderChannel.DELIVERY && draft.envio.trim() !== ""
         ? Number(draft.envio)
         : undefined,
+    observacion: draft.observacion.trim() || null,
     items: draft.lineas.map((l) => ({
       menuItemId: l.menuItemId,
       cantidad: l.cantidad,
+      observacion: l.observacion.trim() || null,
     })),
   };
 }

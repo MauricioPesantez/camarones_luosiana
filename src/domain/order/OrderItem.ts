@@ -15,7 +15,12 @@ export interface OrderItemProps {
   precioUnit: Money;
   /** Cantidad pedida (entero positivo). */
   cantidad: number;
+  /** Indicación de preparación para esta línea (R19.1). */
+  observacion?: string | null;
 }
+
+/** Longitud máxima de una Observacion_Preparacion (R19.6). */
+export const MAX_OBSERVACION = 200;
 
 /**
  * Entidad `OrderItem`: una línea de la orden que referencia un `MenuItem`.
@@ -34,6 +39,7 @@ export class OrderItem {
     private _nombrePlato: string,
     private _precioUnit: Money,
     private _cantidad: number,
+    private _observacion: string | null,
   ) {}
 
   /**
@@ -63,7 +69,40 @@ export class OrderItem {
       nombrePlato,
       props.precioUnit,
       props.cantidad,
+      OrderItem.normalizarObservacion(props.observacion),
     );
+  }
+
+  /**
+   * Recorta la observación y la reduce a `null` si queda vacía (R19.1, R19.6).
+   *
+   * Normalizar en un solo sitio importa: la clave de fusión de líneas iguales
+   * (R5.7) compara observaciones, y `""`, `"  "` y `null` deben ser lo mismo o
+   * el carrito acumularía líneas duplicadas indistinguibles para el usuario.
+   */
+  static normalizarObservacion(valor: string | null | undefined): string | null {
+    const limpio = valor?.trim();
+    if (!limpio) {
+      return null;
+    }
+    if (limpio.length > MAX_OBSERVACION) {
+      throw new DomainError(
+        `La observación no puede superar ${MAX_OBSERVACION} caracteres`,
+        "ORDER_ITEM_OBSERVACION_LARGA",
+      );
+    }
+    return limpio;
+  }
+
+  /**
+   * ¿`cantidad` es válida para una línea? Permite comprobar antes de mutar.
+   *
+   * Lo usa `CambiarItemDeOrden` para validar la cantidad **antes** de ajustar
+   * el stock, de modo que un valor inválido no deje el stock movido ni el
+   * agregado a medias si la transacción no revirtiera.
+   */
+  static esCantidadValida(cantidad: number): boolean {
+    return Number.isInteger(cantidad) && cantidad > 0;
   }
 
   private static validarCantidad(cantidad: number): void {
@@ -98,9 +137,32 @@ export class OrderItem {
     return this._precioUnit.multiplica(this._cantidad);
   }
 
+  /** Indicación de preparación de esta línea, o `null` si no tiene (R19.1). */
+  get observacion(): string | null {
+    return this._observacion;
+  }
+
   /** Ajusta la cantidad pedida validando que sea un entero positivo. */
   cambiarCantidad(cantidad: number): void {
     OrderItem.validarCantidad(cantidad);
     this._cantidad = cantidad;
+  }
+
+  /** Registra o borra la indicación de preparación de la línea (R19.1). */
+  cambiarObservacion(observacion: string | null): void {
+    this._observacion = OrderItem.normalizarObservacion(observacion);
+  }
+
+  /**
+   * ¿Esta línea puede absorber una cantidad más del mismo plato? (R5.7).
+   *
+   * Solo si coincide la observación: para cocina, "Ceviche sin cebolla" y
+   * "Ceviche" son platos distintos, y fusionarlos perdería la indicación.
+   */
+  fusionableCon(menuItemId: string, observacion: string | null): boolean {
+    return (
+      this.menuItemId === menuItemId &&
+      this._observacion === OrderItem.normalizarObservacion(observacion)
+    );
   }
 }

@@ -48,11 +48,51 @@ export function OrderCard({ order, onIniciar, onMarcarLista }: OrderCardProps) {
 
       <p className="text-sm text-muted-foreground">{REFERENCIA_CANAL(order)}</p>
 
+      {/* R22.4: la comanda impresa ya no coincide con lo que hay que cocinar.
+          Va arriba de los ítems porque es la advertencia de leerlos de nuevo. */}
+      {order.modificada && (
+        <p
+          className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive"
+          data-testid="orden-modificada"
+        >
+          Modificada · revisa los ítems
+        </p>
+      )}
+
+      {/* R21.7: producir con aprobación pese a faltar stock; cocina hace lo que
+          alcance. Se distingue de "modificada" en texto y en tono. */}
+      {order.aprobadaSinStock && (
+        <p
+          className="rounded-md border border-primary bg-primary/10 px-3 py-2 text-sm font-semibold text-foreground"
+          data-testid="orden-aprobada-sin-stock"
+        >
+          Aprobada sin stock · prepara lo disponible
+        </p>
+      )}
+
+      {order.observacion && (
+        <p
+          className="rounded-md border-l-4 border-primary bg-muted px-3 py-2 text-sm font-semibold text-foreground"
+          data-testid="observacion-orden"
+        >
+          {order.observacion}
+        </p>
+      )}
+
       <ul className="flex flex-col gap-1">
         {order.items.map((item) => (
-          <li key={item.id} className="flex gap-2 text-foreground">
-            <span className="font-semibold">{item.cantidad}×</span>
-            <span>{item.nombrePlato}</span>
+          <li key={item.id} className="flex flex-col text-foreground">
+            <span className="flex gap-2">
+              <span className="font-semibold">{item.cantidad}×</span>
+              <span>{item.nombrePlato}</span>
+            </span>
+            {/* R19.3: la indicación va pegada a su ítem y se distingue del
+                nombre del plato para que no se lea como parte del pedido. */}
+            {item.observacion && (
+              <span className="ml-6 border-l-2 border-primary pl-2 text-sm font-medium text-muted-foreground">
+                {item.observacion}
+              </span>
+            )}
           </li>
         ))}
       </ul>

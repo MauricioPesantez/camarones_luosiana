@@ -1,4 +1,7 @@
+import { Prisma } from "@prisma/client";
+
 import { OrderRepository } from "@/application/ports/OrderRepository";
+import type { Faltante } from "@/domain/order/Faltante";
 import { Order } from "@/domain/order/Order";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 
@@ -6,8 +9,22 @@ import { PrismaClientLike } from "../client";
 import { moneyToDecimal, toOrderDomain } from "../mappers";
 import { prisma } from "../prisma";
 
-/** Estados terminales: no se consideran "activos" para el KDS (R14). */
-const ESTADOS_TERMINALES: OrderStatus[] = [
+/** Serializa el snapshot de faltantes a JSON de Prisma (o `JsonNull`). */
+function faltantesToJson(
+  faltantes: readonly Faltante[],
+): Prisma.InputJsonValue | typeof Prisma.JsonNull {
+  return faltantes.length === 0
+    ? Prisma.JsonNull
+    : (faltantes as unknown as Prisma.InputJsonValue);
+}
+
+/**
+ * Estados que quedan fuera de la lista de órdenes en curso: los terminales y
+ * `PENDIENTE_APROBACION`, que espera decisión del admin y no entra a producción
+ * (R21.2).
+ */
+const ESTADOS_NO_ACTIVOS: OrderStatus[] = [
+  OrderStatus.PENDIENTE_APROBACION,
   OrderStatus.CERRADA,
   OrderStatus.CANCELADA,
 ];
@@ -42,6 +59,10 @@ export class PrismaOrderRepository implements OrderRepository {
         envases: moneyToDecimal(order.envases),
         subtotal: moneyToDecimal(order.subtotal),
         total: moneyToDecimal(order.total),
+        observacion: order.observacion,
+        modificada: order.modificada,
+        aprobadaSinStock: order.aprobadaSinStock,
+        faltantes: faltantesToJson(order.faltantes),
         creadoPorId: order.creadoPorId,
         items: {
           create: order.items.map((it) => ({
@@ -50,6 +71,7 @@ export class PrismaOrderRepository implements OrderRepository {
             nombrePlato: it.nombrePlato,
             precioUnit: moneyToDecimal(it.precioUnit),
             cantidad: it.cantidad,
+            observacion: it.observacion,
           })),
         },
       },
@@ -68,7 +90,16 @@ export class PrismaOrderRepository implements OrderRepository {
 
   async activas(): Promise<Order[]> {
     const rows = await this.db.order.findMany({
-      where: { estado: { notIn: ESTADOS_TERMINALES } },
+      where: { estado: { notIn: ESTADOS_NO_ACTIVOS } },
+      include: { items: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toOrderDomain);
+  }
+
+  async pendientesAprobacion(): Promise<Order[]> {
+    const rows = await this.db.order.findMany({
+      where: { estado: OrderStatus.PENDIENTE_APROBACION },
       include: { items: true },
       orderBy: { createdAt: "asc" },
     });
@@ -116,11 +147,13 @@ export class PrismaOrderRepository implements OrderRepository {
           nombrePlato: it.nombrePlato,
           precioUnit: moneyToDecimal(it.precioUnit),
           cantidad: it.cantidad,
+          observacion: it.observacion,
         },
         update: {
           nombrePlato: it.nombrePlato,
           precioUnit: moneyToDecimal(it.precioUnit),
           cantidad: it.cantidad,
+          observacion: it.observacion,
         },
       });
     }
@@ -140,6 +173,10 @@ export class PrismaOrderRepository implements OrderRepository {
         total: moneyToDecimal(order.total),
         metodoPago: order.metodoPago,
         comprobanteUrl: order.comprobanteUrl,
+        observacion: order.observacion,
+        modificada: order.modificada,
+        aprobadaSinStock: order.aprobadaSinStock,
+        faltantes: faltantesToJson(order.faltantes),
       },
     });
   }

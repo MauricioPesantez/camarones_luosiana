@@ -4,6 +4,8 @@ import Link from "next/link";
 const SECCIONES = [
   { href: "/admin/menu", titulo: "Menú", desc: "Platos, precios y stock" },
   { href: "/admin/usuarios", titulo: "Usuarios", desc: "Roles y permisos" },
+  { href: "/admin/ordenes", titulo: "Órdenes", desc: "Historial y línea de tiempo" },
+  { href: "/admin/aprobaciones", titulo: "Aprobaciones", desc: "Órdenes sin stock por autorizar" },
   { href: "/admin/auditoria", titulo: "Auditoría", desc: "Acciones sensibles" },
 ] as const;
 
@@ -15,7 +17,7 @@ export default function AdminPage() {
   return (
     <section className="mx-auto max-w-3xl p-4">
       <h1 className="mb-4 text-xl font-bold text-foreground">Administración</h1>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {SECCIONES.map((s) => (
           <Link
             key={s.href}

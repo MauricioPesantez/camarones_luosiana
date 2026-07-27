@@ -28,6 +28,10 @@ function orden(estado: OrderStatus, numero: number, total = 0): OrderDTO {
     envases: 0,
     envio: 0,
     total,
+    observacion: null,
+    modificada: false,
+    aprobadaSinStock: false,
+    faltantes: [],
     items: [],
   };
 }

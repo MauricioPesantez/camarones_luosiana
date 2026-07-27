@@ -19,6 +19,7 @@ interface CrearOrdenBody {
   clienteTelefono?: unknown;
   envio?: unknown;
   items?: unknown;
+  observacion?: unknown;
 }
 
 /**
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
 
   const resultado = await getCrearOrdenConItems().ejecutar({
     canal: body.canal,
-    creadoPorId: session.id,
+    actor: session,
     mesa: typeof body.mesa === "number" ? body.mesa : null,
     clienteNombre:
       typeof body.clienteNombre === "string" ? body.clienteNombre : null,
@@ -62,6 +63,8 @@ export async function POST(request: Request) {
       typeof body.clienteTelefono === "string" ? body.clienteTelefono : null,
     envio: typeof body.envio === "number" ? Money.de(body.envio) : undefined,
     items,
+    observacion:
+      typeof body.observacion === "string" ? body.observacion : null,
   });
 
   return respondResult(resultado, toOrderDTO, 201);
@@ -91,9 +94,10 @@ function parseItems(raw: unknown): CrearOrdenItemInput[] | null {
     if (typeof linea !== "object" || linea === null) {
       return null;
     }
-    const { menuItemId, cantidad } = linea as {
+    const { menuItemId, cantidad, observacion } = linea as {
       menuItemId?: unknown;
       cantidad?: unknown;
+      observacion?: unknown;
     };
     if (
       typeof menuItemId !== "string" ||
@@ -104,7 +108,18 @@ function parseItems(raw: unknown): CrearOrdenItemInput[] | null {
     ) {
       return null;
     }
-    items.push({ menuItemId, cantidad });
+    if (
+      observacion !== undefined &&
+      observacion !== null &&
+      typeof observacion !== "string"
+    ) {
+      return null;
+    }
+    items.push({
+      menuItemId,
+      cantidad,
+      observacion: (observacion as string | null | undefined) ?? null,
+    });
   }
   return items;
 }

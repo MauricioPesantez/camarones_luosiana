@@ -16,13 +16,19 @@ function crearOrden(overrides: Partial<Parameters<typeof Order.crear>[0]> = {}) 
   });
 }
 
-function crearItem(id: string, cantidad = 1) {
+function crearItem(
+  id: string,
+  cantidad = 1,
+  menuItemId = "mi-1",
+  observacion: string | null = null,
+) {
   return OrderItem.crear({
     id,
-    menuItemId: "mi-1",
+    menuItemId,
     nombrePlato: "Ceviche",
     precioUnit: Money.de(5),
     cantidad,
+    observacion,
   });
 }
 
@@ -68,14 +74,70 @@ describe("Order", () => {
   describe("gestión de ítems", () => {
     it("agrega ítems y expone una copia defensiva del arreglo", () => {
       const orden = crearOrden();
-      orden.agregarItem(crearItem("oi-1"));
-      orden.agregarItem(crearItem("oi-2"));
+      // Platos distintos: si fueran el mismo se fusionarían en una línea (R5.7).
+      orden.agregarItem(crearItem("oi-1", 1, "mi-1"));
+      orden.agregarItem(crearItem("oi-2", 1, "mi-2"));
       expect(orden.items).toHaveLength(2);
 
       // Mutar la copia no afecta el estado interno de la orden.
       const copia = orden.items as OrderItem[];
       copia.pop();
       expect(orden.items).toHaveLength(2);
+    });
+
+    it("fusiona la línea del mismo plato en vez de duplicarla (R5.7)", () => {
+      const orden = crearOrden();
+      const primera = orden.agregarItem(crearItem("oi-1", 2));
+      const resultado = orden.agregarItem(crearItem("oi-2", 3));
+
+      expect(orden.items).toHaveLength(1);
+      expect(resultado).toBe(primera);
+      expect(orden.items[0].cantidad).toBe(5);
+      // La línea conserva su id original: el del ítem descartado no sobrevive.
+      expect(orden.items[0].id).toBe("oi-1");
+    });
+
+    it("NO fusiona si la observación difiere (R5.7 + R19.1)", () => {
+      const orden = crearOrden();
+      orden.agregarItem(crearItem("oi-1", 1, "mi-1", "Sin cebolla"));
+      orden.agregarItem(crearItem("oi-2", 1, "mi-1", null));
+      orden.agregarItem(crearItem("oi-3", 1, "mi-1", "Bien cocido"));
+
+      // Para cocina son tres platos distintos.
+      expect(orden.items).toHaveLength(3);
+    });
+
+    it("fusiona cuando las observaciones son equivalentes tras normalizar", () => {
+      const orden = crearOrden();
+      orden.agregarItem(crearItem("oi-1", 1, "mi-1", "Sin cebolla"));
+      orden.agregarItem(crearItem("oi-2", 1, "mi-1", "  Sin cebolla  "));
+      // Vacío y null son lo mismo, y ninguno es "Sin cebolla".
+      orden.agregarItem(crearItem("oi-3", 1, "mi-1", "   "));
+      orden.agregarItem(crearItem("oi-4", 1, "mi-1", null));
+
+      expect(orden.items).toHaveLength(2);
+      expect(orden.items[0].cantidad).toBe(2);
+      expect(orden.items[1].cantidad).toBe(2);
+    });
+
+    it("itemPorId encuentra la línea o devuelve null", () => {
+      const orden = crearOrden();
+      orden.agregarItem(crearItem("oi-1"));
+      expect(orden.itemPorId("oi-1")?.id).toBe("oi-1");
+      expect(orden.itemPorId("oi-9")).toBeNull();
+    });
+
+    it("guarda la observación de la orden completa y la normaliza (R19.2)", () => {
+      const orden = crearOrden();
+      expect(orden.observacion).toBeNull();
+
+      orden.cambiarObservacion("  Toda la mesa sin picante  ");
+      expect(orden.observacion).toBe("Toda la mesa sin picante");
+
+      orden.cambiarObservacion("   ");
+      expect(orden.observacion).toBeNull();
+
+      expect(() => orden.cambiarObservacion("x".repeat(201))).toThrow(DomainError);
     });
 
     it("quita un ítem por id y lo devuelve; null si no existe", () => {
@@ -208,6 +270,56 @@ describe("Order", () => {
 
       orden.transicionarA(OrderStatus.CERRADA); // R6.6
       expect(orden.estado).toBe(OrderStatus.CERRADA);
+    });
+
+    it("una orden LISTA vuelve a EN_PREPARACION al recibir ítems (R6.10, R22.4)", () => {
+      const orden = crearOrden({ estado: OrderStatus.LISTA });
+
+      orden.transicionarA(OrderStatus.EN_PREPARACION);
+
+      expect(orden.estado).toBe(OrderStatus.EN_PREPARACION);
+      // Y desde ahí el ciclo sigue como siempre: cocina vuelve a marcarla lista.
+      orden.transicionarA(OrderStatus.LISTA);
+      expect(orden.estado).toBe(OrderStatus.LISTA);
+    });
+
+    it("PENDIENTE_APROBACION es un estado inicial válido con sus aristas (R21)", () => {
+      const orden = crearOrden({ estado: OrderStatus.PENDIENTE_APROBACION });
+
+      // Aprobar: pasa a cocina sin requerir la marca de admin en la máquina
+      // (el caso de uso exige admin aparte).
+      expect(
+        orden.puedeTransicionarA(OrderStatus.ENVIADA_A_COCINA),
+      ).toBe(true);
+      // Rechazar es cancelar, y desde este estado requiere admin (R21.6).
+      expect(orden.puedeTransicionarA(OrderStatus.CANCELADA)).toBe(false);
+      expect(
+        orden.puedeTransicionarA(OrderStatus.CANCELADA, { esAdmin: true }),
+      ).toBe(true);
+    });
+
+    it("aprobar mueve PENDIENTE_APROBACION a ENVIADA_A_COCINA (R21.4)", () => {
+      const orden = crearOrden({ estado: OrderStatus.PENDIENTE_APROBACION });
+      orden.transicionarA(OrderStatus.ENVIADA_A_COCINA);
+      expect(orden.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+    });
+
+    it("marcarAprobadaSinStock es un pestillo (R21.7)", () => {
+      const orden = crearOrden();
+      expect(orden.aprobadaSinStock).toBe(false);
+      orden.marcarAprobadaSinStock();
+      orden.marcarAprobadaSinStock();
+      expect(orden.aprobadaSinStock).toBe(true);
+    });
+
+    it("marcarModificada es un pestillo: no se apaga (R22.5)", () => {
+      const orden = crearOrden();
+      expect(orden.modificada).toBe(false);
+
+      orden.marcarModificada();
+      orden.marcarModificada();
+
+      expect(orden.modificada).toBe(true);
     });
 
     it("permite la auto-transición ENTREGADA→ENTREGADA (cuenta abierta)", () => {

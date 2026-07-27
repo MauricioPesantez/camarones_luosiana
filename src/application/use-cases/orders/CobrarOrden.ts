@@ -13,6 +13,8 @@ import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
+
 /** Comprobante de transferencia a subir (obligatorio en `TRANSFERENCIA`, R9.3). */
 export interface ComprobanteInput {
   /** Contenido del archivo en buffer. */
@@ -82,7 +84,7 @@ export class CobrarOrden {
     }
 
     try {
-      const order = await this.tx.run(async ({ orders, caja }) => {
+      const order = await this.tx.run(async ({ orders, caja, historial }) => {
         const order = await orders.obtener(input.orderId);
         if (!order) {
           throw new DomainError(
@@ -145,8 +147,26 @@ export class CobrarOrden {
         }
 
         // R9.2, R6.5: registra el cobro y transiciona a COBRADA.
+        const estadoPrevio = order.estado;
         order.registrarCobro(input.metodoPago, comprobanteUrl);
         await orders.guardar(order);
+
+        await registrarEvento(
+          {
+            historial,
+            ids: this.ids,
+            orderId: order.id,
+            actor: input.actor,
+            timestamp: this.clock.now(),
+          },
+          {
+            tipo: OrdenEventoTipo.COBRO,
+            descripcion: `Cobro registrado (${input.metodoPago})`,
+            antes: estadoPrevio,
+            despues: order.estado,
+            impacto: order.total,
+          },
+        );
 
         return order;
       });

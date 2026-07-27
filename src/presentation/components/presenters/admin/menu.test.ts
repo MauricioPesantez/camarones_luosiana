@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import type { MenuItemDTO } from "@/presentation/http/dto";
+import type { CategoryDTO, MenuItemDTO } from "@/presentation/http/dto";
 
 import {
   PLATO_DRAFT_VACIO,
   draftAPayload,
   etiquetaDisponibilidad,
+  idsTrasMover,
   itemADraft,
   mensajeConfirmarEliminar,
+  mensajeConfirmarEliminarCategoria,
+  nombreCategoriaValido,
+  nombreDeCategoria,
   platoDraftValido,
 } from "./menu";
 
@@ -116,5 +120,69 @@ describe("mensajeConfirmarEliminar", () => {
   it("incluye el nombre", () => {
     expect(mensajeConfirmarEliminar("Ceviche")).toContain("Ceviche");
     expect(mensajeConfirmarEliminar("Ceviche")).toContain("¿Continuar?");
+  });
+});
+
+describe("categorías (R3.8, R3.9)", () => {
+  const categorias: CategoryDTO[] = [
+    { id: "cat-1", nombre: "Ceviches", orden: 0 },
+    { id: "cat-2", nombre: "Bebidas", orden: 1 },
+    { id: "cat-3", nombre: "Postres", orden: 2 },
+  ];
+
+  it("nombreDeCategoria resuelve el nombre y nunca expone el identificador", () => {
+    expect(nombreDeCategoria(categorias, "cat-2")).toBe("Bebidas");
+    // Categoría borrada o lista aún sin cargar: guion, no el cuid.
+    expect(nombreDeCategoria(categorias, "cat-9")).toBe("—");
+    expect(nombreDeCategoria([], "cat-1")).toBe("—");
+  });
+
+  it("nombreCategoriaValido exige texto y rechaza duplicados", () => {
+    expect(nombreCategoriaValido("Postres nuevos", categorias)).toBe(true);
+    expect(nombreCategoriaValido("   ", categorias)).toBe(false);
+    // Duplicado sin importar mayúsculas ni espacios.
+    expect(nombreCategoriaValido("bebidas", categorias)).toBe(false);
+    expect(nombreCategoriaValido("  Bebidas  ", categorias)).toBe(false);
+  });
+
+  it("nombreCategoriaValido ignora a la propia categoría al renombrar", () => {
+    // Mantener el mismo nombre es válido; chocar con otra no lo es.
+    expect(nombreCategoriaValido("Bebidas", categorias, "cat-2")).toBe(true);
+    expect(nombreCategoriaValido("Ceviches", categorias, "cat-2")).toBe(false);
+  });
+
+  it("idsTrasMover intercambia con el vecino y respeta los extremos", () => {
+    expect(idsTrasMover(categorias, "cat-2", "arriba")).toEqual([
+      "cat-2",
+      "cat-1",
+      "cat-3",
+    ]);
+    expect(idsTrasMover(categorias, "cat-2", "abajo")).toEqual([
+      "cat-1",
+      "cat-3",
+      "cat-2",
+    ]);
+    // En los extremos el orden no cambia, y sigue cubriendo todas las ids.
+    expect(idsTrasMover(categorias, "cat-1", "arriba")).toEqual([
+      "cat-1",
+      "cat-2",
+      "cat-3",
+    ]);
+    expect(idsTrasMover(categorias, "cat-3", "abajo")).toEqual([
+      "cat-1",
+      "cat-2",
+      "cat-3",
+    ]);
+    expect(idsTrasMover(categorias, "cat-9", "arriba")).toEqual([
+      "cat-1",
+      "cat-2",
+      "cat-3",
+    ]);
+  });
+
+  it("mensajeConfirmarEliminarCategoria incluye el nombre", () => {
+    const mensaje = mensajeConfirmarEliminarCategoria("Bebidas");
+    expect(mensaje).toContain("Bebidas");
+    expect(mensaje).toContain("¿Continuar?");
   });
 });

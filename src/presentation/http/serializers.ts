@@ -1,9 +1,12 @@
 import type { SessionUser } from "@/application/ports/AuthService";
 import type { CerrarCajaResultado } from "@/application/use-cases/caja/CerrarCaja";
+import type { ModificarOrdenResultado } from "@/application/use-cases/orders/ModificarOrdenEnCocina";
 import type { AuditEntry } from "@/domain/audit/AuditEntry";
+import type { OrdenEvento } from "@/domain/order/OrdenEvento";
 import type { CajaSession } from "@/domain/caja/CajaSession";
 import type { MovimientoCaja } from "@/domain/caja/MovimientoCaja";
 import type { Money } from "@/domain/order/Money";
+import type { Category } from "@/domain/menu/Category";
 import type { MenuItem } from "@/domain/menu/MenuItem";
 import type { Order } from "@/domain/order/Order";
 import type { OrderItem } from "@/domain/order/OrderItem";
@@ -26,6 +29,7 @@ export function toOrderItemDTO(item: OrderItem) {
     nombrePlato: item.nombrePlato,
     precioUnit: item.precioUnit.toDecimal(),
     cantidad: item.cantidad,
+    observacion: item.observacion,
   };
 }
 
@@ -43,7 +47,39 @@ export function toOrderDTO(order: Order) {
     envases: order.envases.toDecimal(),
     envio: order.envio.toDecimal(),
     total: order.total.toDecimal(),
+    observacion: order.observacion,
+    modificada: order.modificada,
+    aprobadaSinStock: order.aprobadaSinStock,
+    faltantes: order.faltantes.map((f) => ({
+      menuItemId: f.menuItemId,
+      nombre: f.nombre,
+      solicitado: f.solicitado,
+      disponible: f.disponible,
+    })),
     items: order.items.map(toOrderItemDTO),
+  };
+}
+
+/**
+ * DTO de una modificación de orden ya enviada (R22.5, R22.7): la orden
+ * resultante más el impacto económico, para que la interfaz confirme lo que
+ * acaba de pasar sin recalcularlo por su cuenta.
+ */
+export function toModificacionOrdenDTO(r: ModificarOrdenResultado) {
+  return {
+    order: toOrderDTO(r.order),
+    totalAnterior: r.totalAnterior.toDecimal(),
+    totalNuevo: r.totalNuevo.toDecimal(),
+    diferencia: r.diferencia.toDecimal(),
+  };
+}
+
+/** Serializa una `Category` del menú (R3.8). */
+export function toCategoryDTO(categoria: Category) {
+  return {
+    id: categoria.id,
+    nombre: categoria.nombre,
+    orden: categoria.orden,
   };
 }
 
@@ -144,6 +180,23 @@ export function toSessionUserDTO(u: SessionUser) {
     nombre: u.nombre,
     roles: [...u.roles],
     puedeCobrar: u.puedeCobrar,
+  };
+}
+
+/** Serializa un evento del historial de la orden (R23). */
+export function toOrdenEventoDTO(e: OrdenEvento) {
+  return {
+    id: e.id,
+    tipo: e.tipo,
+    usuarioId: e.usuarioId,
+    rol: e.rol,
+    descripcion: e.descripcion,
+    itemAfectado: e.itemAfectado,
+    antes: e.antes,
+    despues: e.despues,
+    razon: e.razon,
+    impacto: e.impacto?.toDecimal() ?? null,
+    timestamp: e.timestamp.toISOString(),
   };
 }
 

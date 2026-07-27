@@ -50,6 +50,10 @@ export class PrismaMenuRepository implements MenuRepository {
     await this.db.menuItem.deleteMany({ where: { id } });
   }
 
+  async contarPorCategoria(categoriaId: string): Promise<number> {
+    return this.db.menuItem.count({ where: { categoriaId } });
+  }
+
   /**
    * Ajusta el stock de forma atómica (R3.3, R5.2).
    *

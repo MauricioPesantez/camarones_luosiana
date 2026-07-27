@@ -38,6 +38,7 @@ export async function POST(
 
   const resultado = await getAgregarItemAOrden().ejecutar({
     orderId: params.id,
+    actor: session,
     menuItemId: body.menuItemId,
     cantidad: body.cantidad,
   });

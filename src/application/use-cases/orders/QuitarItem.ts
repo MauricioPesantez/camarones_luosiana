@@ -1,23 +1,28 @@
+import type { SessionUser } from "@/application/ports/AuthService";
+import type { Clock } from "@/application/ports/Clock";
+import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { Order } from "@/domain/order/Order";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
+
 /**
- * Estados en los que se permite quitar ítems (R5.1).
+ * Estados en los que se permite quitar ítems **sin razón** (R5.1).
  *
- * A diferencia de agregar, quitar **no** se permite en `ENTREGADA`: una cuenta
- * abierta (running tab) solo acumula ítems hasta el cobro.
+ * Solo `ABIERTA`: en `ENTREGADA` una cuenta abierta (running tab) únicamente
+ * acumula ítems hasta el cobro, y desde `ENVIADA_A_COCINA` en adelante quitar es
+ * una modificación auditada que pasa por `ModificarOrdenEnCocina` (R22.2).
  */
-const ESTADOS_PERMITEN_QUITAR: readonly OrderStatus[] = [
-  OrderStatus.ABIERTA,
-  OrderStatus.EN_PREPARACION,
-];
+const ESTADOS_PERMITEN_QUITAR: readonly OrderStatus[] = [OrderStatus.ABIERTA];
 
 /** Datos de entrada para quitar un ítem de una orden. */
 export interface QuitarItemInput {
   orderId: string;
+  /** Autor, de la sesión firmada; queda en el historial (R23.6). */
+  actor: SessionUser;
   orderItemId: string;
 }
 
@@ -30,11 +35,15 @@ export interface QuitarItemInput {
  * automáticamente (decisión del administrador).
  */
 export class QuitarItem {
-  constructor(private readonly tx: TransactionRunner) {}
+  constructor(
+    private readonly tx: TransactionRunner,
+    private readonly ids: IdGenerator,
+    private readonly clock: Clock,
+  ) {}
 
   async ejecutar(input: QuitarItemInput): Promise<Result<Order>> {
     try {
-      const order = await this.tx.run(async ({ orders, menu }) => {
+      const order = await this.tx.run(async ({ orders, menu, historial }) => {
         const order = await orders.obtener(input.orderId);
         if (!order) {
           throw new DomainError(
@@ -63,6 +72,25 @@ export class QuitarItem {
 
         order.recalcular();
         await orders.guardar(order);
+
+        await registrarEvento(
+          {
+            historial,
+            ids: this.ids,
+            orderId: order.id,
+            actor: input.actor,
+            timestamp: this.clock.now(),
+          },
+          {
+            tipo: OrdenEventoTipo.ITEM_QUITADO,
+            descripcion: `Quitó ${removido.cantidad}× ${removido.nombrePlato}`,
+            itemAfectado: removido.nombrePlato,
+            antes: String(removido.cantidad),
+            despues: "0",
+            impacto: removido.importe().negativo(),
+          },
+        );
+
         return order;
       });
 

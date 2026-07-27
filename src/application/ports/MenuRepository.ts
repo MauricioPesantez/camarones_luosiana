@@ -20,6 +20,13 @@ export interface MenuRepository {
   eliminar(id: string): Promise<void>;
 
   /**
+   * Cuenta los platos asociados a una categoría (R3.8). Lo consume
+   * `GestionarCategorias` para dar un mensaje claro antes de intentar borrar;
+   * la garantía dura la aporta la clave foránea.
+   */
+  contarPorCategoria(categoriaId: string): Promise<number>;
+
+  /**
    * Ajusta el stock de un ítem de forma atómica.
    * `delta` puede ser negativo (decremento) o positivo (incremento).
    * Retorna el `MenuItem` actualizado.

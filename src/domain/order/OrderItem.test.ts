@@ -60,3 +60,54 @@ describe("OrderItem", () => {
     });
   });
 });
+
+describe("OrderItem · observación de preparación (R19.1, R19.6)", () => {
+  const base = {
+    id: "oi-1",
+    menuItemId: "mi-1",
+    nombrePlato: "Ceviche",
+    precioUnit: Money.de(5),
+    cantidad: 1,
+  };
+
+  it("sin observación queda en null", () => {
+    expect(OrderItem.crear(base).observacion).toBeNull();
+    expect(OrderItem.crear({ ...base, observacion: "  " }).observacion).toBeNull();
+  });
+
+  it("recorta el texto y lo conserva", () => {
+    const item = OrderItem.crear({ ...base, observacion: "  Sin cebolla  " });
+    expect(item.observacion).toBe("Sin cebolla");
+  });
+
+  it("rechaza más de 200 caracteres (R19.6)", () => {
+    expect(() =>
+      OrderItem.crear({ ...base, observacion: "x".repeat(201) }),
+    ).toThrow(DomainError);
+    // El límite exacto sí se admite.
+    expect(
+      OrderItem.crear({ ...base, observacion: "x".repeat(200) }).observacion,
+    ).toHaveLength(200);
+  });
+
+  it("cambiarObservacion la registra y la borra con null", () => {
+    const item = OrderItem.crear(base);
+    item.cambiarObservacion("Bien cocido");
+    expect(item.observacion).toBe("Bien cocido");
+    item.cambiarObservacion(null);
+    expect(item.observacion).toBeNull();
+  });
+
+  it("fusionableCon exige mismo plato y misma observación (R5.7)", () => {
+    const item = OrderItem.crear({ ...base, observacion: "Sin cebolla" });
+    expect(item.fusionableCon("mi-1", "Sin cebolla")).toBe(true);
+    // Normaliza antes de comparar.
+    expect(item.fusionableCon("mi-1", "  Sin cebolla ")).toBe(true);
+    expect(item.fusionableCon("mi-1", null)).toBe(false);
+    expect(item.fusionableCon("mi-2", "Sin cebolla")).toBe(false);
+
+    const sinNota = OrderItem.crear(base);
+    expect(sinNota.fusionableCon("mi-1", null)).toBe(true);
+    expect(sinNota.fusionableCon("mi-1", "   ")).toBe(true);
+  });
+});

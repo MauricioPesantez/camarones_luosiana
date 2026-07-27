@@ -64,6 +64,10 @@ describe("landingPara", () => {
   });
 
   it("perfil sin enlaces cae a la raíz", () => {
+    // La raíz redirige a `landingPara`, así que este caso NO puede redirigir:
+    // sería un bucle infinito. `src/app/page.tsx` lo detecta comparando con "/"
+    // y renderiza un aviso. Si esta salida deja de ser "/", hay que revisar esa
+    // guarda.
     expect(landingPara(perfil([]))).toBe("/");
   });
 });

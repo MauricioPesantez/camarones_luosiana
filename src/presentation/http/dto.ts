@@ -1,10 +1,13 @@
 import type {
   toAuditEntryDTO,
   toCajaSessionDTO,
+  toCategoryDTO,
   toCierreResultadoDTO,
   toEstadoCajaDTO,
   toMenuItemDTO,
+  toModificacionOrdenDTO,
   toMovimientoDTO,
+  toOrdenEventoDTO,
   toOrderDTO,
   toOrderItemDTO,
   toSessionUserDTO,
@@ -21,6 +24,8 @@ import type {
  */
 export type OrderItemDTO = ReturnType<typeof toOrderItemDTO>;
 export type OrderDTO = ReturnType<typeof toOrderDTO>;
+export type ModificacionOrdenDTO = ReturnType<typeof toModificacionOrdenDTO>;
+export type CategoryDTO = ReturnType<typeof toCategoryDTO>;
 export type MenuItemDTO = ReturnType<typeof toMenuItemDTO>;
 export type MovimientoDTO = ReturnType<typeof toMovimientoDTO>;
 export type CajaSessionDTO = ReturnType<typeof toCajaSessionDTO>;
@@ -29,3 +34,4 @@ export type CierreResultadoDTO = ReturnType<typeof toCierreResultadoDTO>;
 export type UserDTO = ReturnType<typeof toUserDTO>;
 export type SessionUserDTO = ReturnType<typeof toSessionUserDTO>;
 export type AuditEntryDTO = ReturnType<typeof toAuditEntryDTO>;
+export type OrdenEventoDTO = ReturnType<typeof toOrdenEventoDTO>;

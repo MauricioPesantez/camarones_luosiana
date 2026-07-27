@@ -1,6 +1,7 @@
 import type { AuditRepository } from "./AuditRepository";
 import type { CajaRepository } from "./CajaRepository";
 import type { MenuRepository } from "./MenuRepository";
+import type { OrdenEventoRepository } from "./OrdenEventoRepository";
 import type { OrderRepository } from "./OrderRepository";
 import type { UserRepository } from "./UserRepository";
 
@@ -17,6 +18,8 @@ export interface TransactionalRepositories {
   caja: CajaRepository;
   users: UserRepository;
   audit: AuditRepository;
+  /** Historial de la orden; se emite dentro de la misma transacción (R23). */
+  historial: OrdenEventoRepository;
 }
 
 /**

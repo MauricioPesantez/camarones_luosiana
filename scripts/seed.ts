@@ -38,7 +38,7 @@ async function seedMenu() {
   const categoria = await prisma.category.upsert({
     where: { nombre: "Camarones" },
     update: {},
-    create: { nombre: "Camarones" },
+    create: { nombre: "Camarones", orden: 0 },
   });
 
   const uc = getGestionarMenu();

@@ -3,15 +3,19 @@
  *
  * Se modela como un objeto constante + tipo unión de literales para mantener
  * el dominio puro (sin depender del enum generado por Prisma). Los valores
- * coinciden exactamente con el enum `OrderStatus` del esquema Prisma
- * (`ABIERTA`, `ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`, `ENTREGADA`,
- * `COBRADA`, `CERRADA`, `CANCELADA`).
+ * coinciden exactamente con el enum `OrderStatus` del esquema Prisma.
  *
- * La máquina de estados (transiciones permitidas y estados terminales) se
- * implementa en la Tarea 4.3 (`Order.transicionarA`).
+ * `PENDIENTE_APROBACION` (R21): una orden que se solicitó con más cantidad que
+ * el stock disponible y espera el visto bueno de un administrador. No consume
+ * stock ni aparece en el KDS hasta que se aprueba; es un estado **inicial**
+ * alternativo (la orden se crea directamente ahí, no se llega desde `ABIERTA`).
+ *
+ * La máquina de estados (transiciones permitidas y estados terminales) vive en
+ * `Order.transicionarA`.
  */
 export const OrderStatus = {
   ABIERTA: "ABIERTA",
+  PENDIENTE_APROBACION: "PENDIENTE_APROBACION",
   ENVIADA_A_COCINA: "ENVIADA_A_COCINA",
   EN_PREPARACION: "EN_PREPARACION",
   LISTA: "LISTA",

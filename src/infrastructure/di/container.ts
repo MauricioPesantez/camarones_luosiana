@@ -17,6 +17,8 @@ import type {
   AuditRepository,
   CajaRepository,
   MenuRepository,
+  CategoryRepository,
+  OrdenEventoRepository,
   OrderRepository,
   UserRepository,
 } from "@/application/ports";
@@ -35,6 +37,8 @@ import {
   PrismaAuditRepository,
   PrismaCajaRepository,
   PrismaMenuRepository,
+  PrismaCategoryRepository,
+  PrismaOrdenEventoRepository,
   PrismaOrderRepository,
   PrismaUserRepository,
 } from "@/infrastructure/db/repositories";
@@ -44,6 +48,7 @@ import { S3StorageService } from "@/infrastructure/storage/S3StorageService";
 
 import { AjustarStock } from "@/application/use-cases/menu/AjustarStock";
 import { GestionarMenu } from "@/application/use-cases/menu/GestionarMenu";
+import { GestionarCategorias } from "@/application/use-cases/menu/GestionarCategorias";
 
 import { GestionarUsuarios } from "@/application/use-cases/auth/GestionarUsuarios";
 import { Login } from "@/application/use-cases/auth/Login";
@@ -55,15 +60,21 @@ import { RegistrarCompraMenor } from "@/application/use-cases/caja/RegistrarComp
 import { RegistrarPagoProveedor } from "@/application/use-cases/caja/RegistrarPagoProveedor";
 
 import { AgregarItemAOrden } from "@/application/use-cases/orders/AgregarItemAOrden";
+import { CambiarItemDeOrden } from "@/application/use-cases/orders/CambiarItemDeOrden";
 import { CancelarOrden } from "@/application/use-cases/orders/CancelarOrden";
 import { CobrarOrden } from "@/application/use-cases/orders/CobrarOrden";
 import { CrearOrden } from "@/application/use-cases/orders/CrearOrden";
 import { CrearOrdenConItems } from "@/application/use-cases/orders/CrearOrdenConItems";
 import { EnviarACocina } from "@/application/use-cases/orders/EnviarACocina";
+import { EstablecerObservacionOrden } from "@/application/use-cases/orders/EstablecerObservacionOrden";
 import { EntregarOrden } from "@/application/use-cases/orders/EntregarOrden";
 import { IniciarPreparacion } from "@/application/use-cases/orders/IniciarPreparacion";
 import { MarcarOrdenLista } from "@/application/use-cases/orders/MarcarOrdenLista";
+import { AprobarOrdenSinStock } from "@/application/use-cases/orders/AprobarOrdenSinStock";
+import { ModificarOrdenEnCocina } from "@/application/use-cases/orders/ModificarOrdenEnCocina";
 import { QuitarItem } from "@/application/use-cases/orders/QuitarItem";
+import { RechazarOrdenSinStock } from "@/application/use-cases/orders/RechazarOrdenSinStock";
+import { SolicitarAprobacionStock } from "@/application/use-cases/orders/SolicitarAprobacionStock";
 
 // ---------------------------------------------------------------------------
 // Facades (singletons)
@@ -134,9 +145,11 @@ export function getTransactionRunner(): TransactionRunner {
 
 let _orderRepository: OrderRepository | undefined;
 let _menuRepository: MenuRepository | undefined;
+let _categoryRepository: CategoryRepository | undefined;
 let _cajaRepository: CajaRepository | undefined;
 let _userRepository: UserRepository | undefined;
 let _auditRepository: AuditRepository | undefined;
+let _ordenEventoRepository: OrdenEventoRepository | undefined;
 
 /** Repositorio de órdenes (Prisma). */
 export function getOrderRepository(): OrderRepository {
@@ -152,6 +165,14 @@ export function getMenuRepository(): MenuRepository {
     _menuRepository = new PrismaMenuRepository(prisma);
   }
   return _menuRepository;
+}
+
+/** Repositorio de categorías del menú (Prisma, R3.8). */
+export function getCategoryRepository(): CategoryRepository {
+  if (!_categoryRepository) {
+    _categoryRepository = new PrismaCategoryRepository(prisma);
+  }
+  return _categoryRepository;
 }
 
 /** Repositorio de caja (Prisma). */
@@ -176,6 +197,14 @@ export function getAuditRepository(): AuditRepository {
     _auditRepository = new PrismaAuditRepository(prisma);
   }
   return _auditRepository;
+}
+
+/** Repositorio del historial de la orden (Prisma, R23). Solo lectura fuera de tx. */
+export function getOrdenEventoRepository(): OrdenEventoRepository {
+  if (!_ordenEventoRepository) {
+    _ordenEventoRepository = new PrismaOrdenEventoRepository(prisma);
+  }
+  return _ordenEventoRepository;
 }
 
 // ---------------------------------------------------------------------------
@@ -204,6 +233,11 @@ export function getGestionarMenu(): GestionarMenu {
   return new GestionarMenu(getMenuRepository());
 }
 
+/** Caso de uso de gestión de categorías del menú (R3.8). */
+export function getGestionarCategorias(): GestionarCategorias {
+  return new GestionarCategorias(getCategoryRepository(), getMenuRepository());
+}
+
 /** Caso de uso de ajuste de stock y disponibilidad (R3.6, R3.7). */
 export function getAjustarStock(): AjustarStock {
   return new AjustarStock(getMenuRepository());
@@ -225,32 +259,106 @@ export function getCrearOrden(): CrearOrden {
  * arma el carrito en memoria y crea al final.
  */
 export function getCrearOrdenConItems(): CrearOrdenConItems {
-  return new CrearOrdenConItems(getTransactionRunner(), getIdGenerator());
+  return new CrearOrdenConItems(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
 }
 
-/** Caso de uso de agregar ítem (transaccional: stock + auto-86, R3.3/R5). */
+/** Caso de uso de agregar ítem (transaccional: stock + auto-86 + historial). */
 export function getAgregarItemAOrden(): AgregarItemAOrden {
-  return new AgregarItemAOrden(getTransactionRunner(), getIdGenerator());
+  return new AgregarItemAOrden(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
 }
 
-/** Caso de uso de quitar ítem (transaccional: restaura stock, R5.1/R5.2). */
+/** Caso de uso de quitar ítem (transaccional: restaura stock + historial). */
 export function getQuitarItem(): QuitarItem {
-  return new QuitarItem(getTransactionRunner());
+  return new QuitarItem(getTransactionRunner(), getIdGenerator(), getClock());
 }
 
-/** Caso de uso de envío a cocina (R6.1, notifica al KDS). */
+/** Caso de uso de cambio de cantidad u observación de una línea (R5.6, R19.1, R23). */
+export function getCambiarItemDeOrden(): CambiarItemDeOrden {
+  return new CambiarItemDeOrden(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
+}
+
+/** Caso de uso de modificación de una orden ya enviada a cocina (R22, R6.10). */
+export function getModificarOrdenEnCocina(): ModificarOrdenEnCocina {
+  return new ModificarOrdenEnCocina(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
+}
+
+/** Caso de uso de solicitud de aprobación por falta de stock (R21.1, R21.2). */
+export function getSolicitarAprobacionStock(): SolicitarAprobacionStock {
+  return new SolicitarAprobacionStock(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
+}
+
+/** Caso de uso de aprobación de orden sin stock (R21.4, admin). */
+export function getAprobarOrdenSinStock(): AprobarOrdenSinStock {
+  return new AprobarOrdenSinStock(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
+}
+
+/** Caso de uso de rechazo de orden sin stock (R21.5, admin). */
+export function getRechazarOrdenSinStock(): RechazarOrdenSinStock {
+  return new RechazarOrdenSinStock(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+  );
+}
+
+/** Caso de uso de observación de preparación de la orden completa (R19.2). */
+export function getEstablecerObservacionOrden(): EstablecerObservacionOrden {
+  return new EstablecerObservacionOrden(getOrderRepository());
+}
+
+/** Caso de uso de envío a cocina (R6.1, historial + notifica al KDS). */
 export function getEnviarACocina(): EnviarACocina {
-  return new EnviarACocina(getOrderRepository(), getRealtimeNotifier());
+  return new EnviarACocina(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
 }
 
-/** Caso de uso de inicio de preparación (R6.2, notifica al KDS). */
+/** Caso de uso de inicio de preparación (R6.2, historial + notifica al KDS). */
 export function getIniciarPreparacion(): IniciarPreparacion {
-  return new IniciarPreparacion(getOrderRepository(), getRealtimeNotifier());
+  return new IniciarPreparacion(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
 }
 
-/** Caso de uso de entrega de orden (R6.4). */
+/** Caso de uso de entrega de orden (R6.4, historial + notifica al KDS). */
 export function getEntregarOrden(): EntregarOrden {
-  return new EntregarOrden(getOrderRepository(), getRealtimeNotifier());
+  return new EntregarOrden(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
 }
 
 /** Caso de uso de cancelación de orden (R6.8, R7, R16: admin + auditoría). */
@@ -321,7 +429,12 @@ export function getCerrarCaja(): CerrarCaja {
 // Caso de uso — cocina (tarea 16)
 // ---------------------------------------------------------------------------
 
-/** Caso de uso de marcar orden lista (R6.3, R15.1: notifica al KDS). */
+/** Caso de uso de marcar orden lista (R6.3, R15.1: historial + notifica al KDS). */
 export function getMarcarOrdenLista(): MarcarOrdenLista {
-  return new MarcarOrdenLista(getOrderRepository(), getRealtimeNotifier());
+  return new MarcarOrdenLista(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
 }

@@ -1,37 +1,60 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { MenuItemDTO, OrderDTO } from "@/presentation/http/dto";
 import { ApiError } from "@/presentation/api/client";
 import {
   agregarItem,
+  cambiarItem,
   cancelarOrden,
   crearOrden,
   enviarACocina,
+  entregarOrden,
+  establecerObservacion,
   listarMenu,
+  modificarOrden,
   ordenesActivas,
   quitarItem,
+  solicitarAprobacion,
 } from "@/presentation/api/orders";
 import { useUI } from "@/presentation/components/ui";
 
 import { Cart } from "@/presentation/components/presenters/order/Cart";
+import { EstadoBadge } from "@/presentation/components/presenters/order/EstadoBadge";
 import { ChannelFields } from "@/presentation/components/presenters/order/ChannelForm";
+import { FaltantesModal } from "@/presentation/components/presenters/order/FaltantesModal";
 import { MenuGrid } from "@/presentation/components/presenters/order/MenuGrid";
+import { ModificarOrdenModal } from "@/presentation/components/presenters/order/ModificarOrdenModal";
+import { ObservacionOrden } from "@/presentation/components/presenters/order/ObservacionOrden";
 import { OrdenesActivasList } from "@/presentation/components/presenters/order/OrdenesActivasList";
+import {
+  accionesDe,
+  borradorModificacion,
+  mensajeModificada,
+  permiteModificar,
+  type DraftModificacion,
+} from "@/presentation/components/presenters/order/modificacion";
 import {
   MENSAJE_CANCELAR,
   agregarAlBorrador,
   borradorAPayload,
+  cambiarCantidadBorrador,
+  cambiarObservacionBorrador,
   borradorInicial,
   mensajeAgregado,
+  mensajeConfirmarEntrega,
   mensajeConfirmarEnvio,
+  mensajeOrdenEntregada,
   mensajeOrdenEnviada,
   mensajeQuitado,
+  faltantesDelBorrador,
   menuConStockLocal,
   permiteEditarItems,
+  permiteQuitarItems,
   puedeCrearBorrador,
   puedeEnviarACocina,
+  MAX_OBSERVACION,
   quitarDelBorrador,
   resumenBorrador,
   totalUnidades,
@@ -89,6 +112,26 @@ export function OrderTakingContainer() {
     setDraft((prev) => ({ ...prev, lineas: agregarAlBorrador(prev.lineas, item) }));
   }, []);
 
+  const cantidadEnBorrador = useCallback(
+    (menuItemId: string, cantidad: number) => {
+      setDraft((prev) => ({
+        ...prev,
+        lineas: cambiarCantidadBorrador(prev.lineas, menuItemId, cantidad),
+      }));
+    },
+    [],
+  );
+
+  const observacionEnBorrador = useCallback(
+    (menuItemId: string, observacion: string) => {
+      setDraft((prev) => ({
+        ...prev,
+        lineas: cambiarObservacionBorrador(prev.lineas, menuItemId, observacion),
+      }));
+    },
+    [],
+  );
+
   const quitarDeBorrador = useCallback((menuItemId: string) => {
     setDraft((prev) => ({
       ...prev,
@@ -96,10 +139,18 @@ export function OrderTakingContainer() {
     }));
   }, []);
 
+  // Si el borrador excede el stock, el "Crear orden" no crea: abre el modal de
+  // faltantes para ofrecer la Aprobacion_Stock (R21.1).
+  const [pidiendoAprobacion, setPidiendoAprobacion] = useState(false);
+
   const crear = useCallback(async () => {
     const errorValidacion = validarBorrador(draft);
     if (errorValidacion) {
       setErrorBorrador(errorValidacion);
+      return;
+    }
+    if (faltantesDelBorrador(draft.lineas, menu).length > 0) {
+      setPidiendoAprobacion(true);
       return;
     }
     setCreando(true);
@@ -111,6 +162,25 @@ export function OrderTakingContainer() {
       setDraft(borradorInicial());
       setErrorBorrador(null);
     } catch (e) {
+      if (e instanceof ApiError) setErrorBorrador(e.message);
+      else toast(mensajeError(e));
+    } finally {
+      setCreando(false);
+    }
+  }, [draft, menu, toast]);
+
+  // Solicita la aprobación de la orden con faltantes (R21.2). La orden queda
+  // `PENDIENTE_APROBACION` y no descuenta stock; volvemos a la pantalla en blanco.
+  const solicitar = useCallback(async () => {
+    setCreando(true);
+    try {
+      await solicitarAprobacion(borradorAPayload(draft));
+      setPidiendoAprobacion(false);
+      setDraft(borradorInicial());
+      setErrorBorrador(null);
+      toast("Orden enviada a aprobación");
+    } catch (e) {
+      setPidiendoAprobacion(false);
       if (e instanceof ApiError) setErrorBorrador(e.message);
       else toast(mensajeError(e));
     } finally {
@@ -155,6 +225,154 @@ export function OrderTakingContainer() {
     },
     [order, toast],
   );
+
+  // ---- Agrupador de cambios de línea (R5.6) -------------------------------
+  //
+  // El stepper puede dispararse varias veces por segundo. En vez de una
+  // petición por toque, se pinta el valor local y se envía el último tras una
+  // pausa. Es seguro porque el endpoint recibe la cantidad **absoluta**: si dos
+  // peticiones se cruzan, gana la última y el stock no se descuenta dos veces.
+  const [pendientes, setPendientes] = useState<Record<string, number>>({});
+  const temporizadores = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
+
+  // Cancela los envíos en vuelo al desmontar o al cambiar de orden.
+  useEffect(() => {
+    const timers = temporizadores.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, [order?.id]);
+
+  const enviarCambio = useCallback(
+    async (
+      orderId: string,
+      itemId: string,
+      cambios: { cantidad?: number; observacion?: string | null },
+    ) => {
+      try {
+        const actualizada = await cambiarItem(orderId, itemId, cambios);
+        setOrder(actualizada);
+        // El stock del servidor cambió por la diferencia; recárgalo.
+        if (cambios.cantidad !== undefined) cargarMenu();
+      } catch (e) {
+        toast(mensajeError(e));
+        // Descarta el valor optimista: la orden del servidor manda.
+        setOrder(await recargarOrden(orderId, toast));
+      } finally {
+        setPendientes((prev) => {
+          const { [itemId]: _descartado, ...resto } = prev;
+          return resto;
+        });
+      }
+    },
+    [cargarMenu, toast],
+  );
+
+  const cambiarCantidad = useCallback(
+    (itemId: string, cantidad: number) => {
+      if (!order || cantidad < 1) return;
+      setPendientes((prev) => ({ ...prev, [itemId]: cantidad }));
+
+      const anterior = temporizadores.current.get(itemId);
+      if (anterior) clearTimeout(anterior);
+      const orderId = order.id;
+      temporizadores.current.set(
+        itemId,
+        setTimeout(() => {
+          temporizadores.current.delete(itemId);
+          void enviarCambio(orderId, itemId, { cantidad });
+        }, RETARDO_AGRUPACION_MS),
+      );
+    },
+    [order, enviarCambio],
+  );
+
+  const cambiarObservacionItem = useCallback(
+    (itemId: string, observacion: string) => {
+      if (!order) return;
+      const texto = observacion.slice(0, MAX_OBSERVACION);
+      // Pintado inmediato mientras se escribe.
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.id === itemId ? { ...it, observacion: texto } : it,
+              ),
+            }
+          : prev,
+      );
+
+      const clave = `obs:${itemId}`;
+      const anterior = temporizadores.current.get(clave);
+      if (anterior) clearTimeout(anterior);
+      const orderId = order.id;
+      temporizadores.current.set(
+        clave,
+        setTimeout(() => {
+          temporizadores.current.delete(clave);
+          void enviarCambio(orderId, itemId, { observacion: texto || null });
+        }, RETARDO_AGRUPACION_MS),
+      );
+    },
+    [order, enviarCambio],
+  );
+
+  const cambiarObservacionOrden = useCallback(
+    (texto: string) => {
+      if (!order) return;
+      const valor = texto.slice(0, MAX_OBSERVACION);
+      setOrder((prev) => (prev ? { ...prev, observacion: valor } : prev));
+
+      const anterior = temporizadores.current.get(CLAVE_OBS_ORDEN);
+      if (anterior) clearTimeout(anterior);
+      const orderId = order.id;
+      temporizadores.current.set(
+        CLAVE_OBS_ORDEN,
+        setTimeout(() => {
+          temporizadores.current.delete(CLAVE_OBS_ORDEN);
+          establecerObservacion(orderId, valor || null)
+            .then(setOrder)
+            .catch((e) => toast(mensajeError(e)));
+        }, RETARDO_AGRUPACION_MS),
+      );
+    },
+    [order, toast],
+  );
+
+  // ---- Modificación de una orden ya enviada a cocina (R22) ----------------
+  //
+  // No hay guardado optimista ni agrupación aquí: el diff viaja entero en una
+  // petición porque el ajuste de stock, los cambios y la auditoría tienen que
+  // caer en la misma transacción (R22.8).
+  const [modificacion, setModificacion] = useState<DraftModificacion | null>(
+    null,
+  );
+  const [guardandoModificacion, setGuardandoModificacion] = useState(false);
+
+  const confirmarModificacion = useCallback(async () => {
+    if (!order || !modificacion) return;
+    setGuardandoModificacion(true);
+    try {
+      const resultado = await modificarOrden(
+        order.id,
+        modificacion.razon,
+        accionesDe(modificacion, order),
+      );
+      setOrder(resultado.order);
+      setModificacion(null);
+      toast(mensajeModificada(resultado.diferencia));
+      // El stock del servidor cambió por la diferencia neta de cada plato.
+      cargarMenu();
+    } catch (e) {
+      toast(mensajeError(e));
+    } finally {
+      setGuardandoModificacion(false);
+    }
+  }, [order, modificacion, toast, cargarMenu]);
 
   // Vuelve a la pantalla de nueva orden y refresca el stock (p. ej. tras una
   // cancelación que restaura stock en el servidor).
@@ -204,14 +422,39 @@ export function OrderTakingContainer() {
   // Reabrir una orden activa existente para editarla
   // -------------------------------------------------------------------------
 
-  const abrirActivas = useCallback(async () => {
-    setMostrarActivas(true);
+  const refrescarActivas = useCallback(async () => {
     try {
       setActivas(await ordenesActivas());
     } catch (e) {
       toast(mensajeError(e));
     }
   }, [toast]);
+
+  const abrirActivas = useCallback(async () => {
+    setMostrarActivas(true);
+    await refrescarActivas();
+  }, [refrescarActivas]);
+
+  // Despacho al cliente (R6.4): única arista que habilita el cobro posterior.
+  const entregar = useCallback(
+    async (o: OrderDTO) => {
+      const ok = await confirm({
+        title: "Entregar orden",
+        message: mensajeConfirmarEntrega(o.numero),
+        confirmLabel: "Entregar",
+      });
+      if (!ok) return;
+      try {
+        await entregarOrden(o.id);
+        toast(mensajeOrdenEntregada);
+      } catch (e) {
+        toast(mensajeError(e));
+      }
+      // Refresca siempre: si otro terminal ya la despachó, la lista lo refleja.
+      await refrescarActivas();
+    },
+    [confirm, toast, refrescarActivas],
+  );
 
   const reabrir = useCallback(
     (o: OrderDTO) => {
@@ -240,7 +483,11 @@ export function OrderTakingContainer() {
             Volver
           </button>
         </header>
-        <OrdenesActivasList orders={activas} onReabrir={reabrir} />
+        <OrdenesActivasList
+          orders={activas}
+          onReabrir={reabrir}
+          onEntregar={entregar}
+        />
       </section>
     );
   }
@@ -255,6 +502,7 @@ export function OrderTakingContainer() {
         nombrePlato: l.nombre,
         precioUnit: l.precioUnit,
         cantidad: l.cantidad,
+        observacion: l.observacion,
       })),
       ...resumen,
     };
@@ -273,14 +521,29 @@ export function OrderTakingContainer() {
             </button>
           </header>
           <ChannelFields draft={draft} onChange={cambiarDraft} />
-          <MenuGrid items={menuLocal} onAgregar={agregarABorrador} />
+          {/* Composición permite sobre-pedir stock: dispara la aprobación (R21.1). */}
+          <MenuGrid
+            items={menuLocal}
+            onAgregar={agregarABorrador}
+            permitirSinStock
+          />
         </div>
 
         <aside className="flex flex-col gap-4 rounded-lg border border-border p-4">
           <h2 className="font-semibold text-foreground">
             Carrito ({totalUnidadesBorrador(draft.lineas)})
           </h2>
-          <Cart view={cartView} onQuitar={quitarDeBorrador} />
+          <Cart
+            view={cartView}
+            onQuitar={quitarDeBorrador}
+            onCantidad={cantidadEnBorrador}
+            onObservacion={observacionEnBorrador}
+          />
+
+          <ObservacionOrden
+            valor={draft.observacion}
+            onCambio={(texto) => cambiarDraft({ observacion: texto })}
+          />
 
           {errorBorrador && (
             <p className="text-sm text-destructive">{errorBorrador}</p>
@@ -295,12 +558,22 @@ export function OrderTakingContainer() {
             {creando ? "Creando…" : "Crear orden"}
           </button>
         </aside>
+
+        {pidiendoAprobacion && (
+          <FaltantesModal
+            faltantes={faltantesDelBorrador(draft.lineas, menu)}
+            onSolicitar={solicitar}
+            onSeguirEditando={() => setPidiendoAprobacion(false)}
+            enviando={creando}
+          />
+        )}
       </section>
     );
   }
 
   // Fase 2: editar la orden
   const editable = permiteEditarItems(order.estado);
+  const modificable = permiteModificar(order.estado);
   const puedeCancelar = order.estado === OrderStatus.ABIERTA;
 
   return (
@@ -310,18 +583,44 @@ export function OrderTakingContainer() {
           <h1 className="text-xl font-bold text-foreground">
             Orden #{order.numero || "—"}
           </h1>
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-            {order.estado}
-          </span>
+          <EstadoBadge estado={order.estado} />
         </header>
         <MenuGrid items={menu} onAgregar={agregar} disabled={!editable} />
       </div>
 
       <aside className="flex flex-col gap-4 rounded-lg border border-border p-4">
         <h2 className="font-semibold text-foreground">Carrito</h2>
-        <Cart view={order} onQuitar={quitar} editable={editable} />
+        <Cart
+          view={{
+            ...order,
+            items: order.items.map((it) => ({
+              ...it,
+              cantidad: pendientes[it.id] ?? it.cantidad,
+            })),
+          }}
+          onQuitar={permiteQuitarItems(order.estado) ? quitar : undefined}
+          onCantidad={editable ? cambiarCantidad : undefined}
+          onObservacion={editable ? cambiarObservacionItem : undefined}
+          editable={editable}
+        />
+
+        {editable && (
+          <ObservacionOrden
+            valor={order.observacion ?? ""}
+            onCambio={cambiarObservacionOrden}
+          />
+        )}
 
         <div className="mt-auto flex flex-col gap-2">
+          {modificable && (
+            <button
+              type="button"
+              onClick={() => setModificacion(borradorModificacion(order))}
+              className="min-h-[44px] rounded-md border border-primary px-4 font-medium text-primary hover:bg-primary/10"
+            >
+              Modificar orden
+            </button>
+          )}
           <button
             type="button"
             onClick={enviar}
@@ -348,6 +647,18 @@ export function OrderTakingContainer() {
           </button>
         </div>
       </aside>
+
+      {modificacion && (
+        <ModificarOrdenModal
+          order={order}
+          menu={menu}
+          draft={modificacion}
+          onDraft={setModificacion}
+          onConfirmar={confirmarModificacion}
+          onCancelar={() => setModificacion(null)}
+          enviando={guardandoModificacion}
+        />
+      )}
     </section>
   );
 }
@@ -363,6 +674,30 @@ function ajustarStockLocal(
       ? { ...m, stockDelDia: Math.max(0, m.stockDelDia + delta) }
       : m,
   );
+}
+
+/**
+ * Pausa antes de enviar un cambio de línea. Suficiente para agrupar toques
+ * seguidos del stepper y para no mandar una petición por tecla al escribir una
+ * observación, sin que se note al soltar.
+ */
+const RETARDO_AGRUPACION_MS = 500;
+
+/** Clave del temporizador de la observación de la orden completa. */
+const CLAVE_OBS_ORDEN = "obs:orden";
+
+/** Relee la orden del servidor tras un fallo, para descartar lo optimista. */
+async function recargarOrden(
+  orderId: string,
+  toast: (t: string) => void,
+): Promise<OrderDTO | null> {
+  try {
+    const activas = await ordenesActivas();
+    return activas.find((o) => o.id === orderId) ?? null;
+  } catch (e) {
+    toast(mensajeError(e));
+    return null;
+  }
 }
 
 function mensajeError(e: unknown): string {

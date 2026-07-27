@@ -1,20 +1,32 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import type { SessionUser } from "@/application/ports/AuthService";
+
 import { MenuItem } from "@/domain/menu/MenuItem";
 import { Money } from "@/domain/order/Money";
 import { Order } from "@/domain/order/Order";
 import { OrderChannel } from "@/domain/order/OrderChannel";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { isErr, isOk } from "@/domain/shared/Result";
+import { Role } from "@/domain/user/Role";
 
 import { AgregarItemAOrden } from "./AgregarItemAOrden";
 import { QuitarItem } from "./QuitarItem";
 import {
+  FakeClock,
   FakeIdGenerator,
   FakeMenuRepository,
   FakeOrderRepository,
   FakeTransactionRunner,
 } from "./testFakes";
+
+const ACTOR: SessionUser = {
+  id: "user-1",
+  usuario: "ana",
+  nombre: "Ana",
+  roles: [Role.MESERO],
+  puedeCobrar: false,
+};
 
 function crearOrden(estado: OrderStatus = OrderStatus.ABIERTA): Order {
   return Order.crear({
@@ -49,8 +61,8 @@ describe("AgregarItemAOrden / QuitarItem", () => {
     orders = new FakeOrderRepository();
     menu = new FakeMenuRepository();
     tx = new FakeTransactionRunner(orders, menu);
-    agregar = new AgregarItemAOrden(tx, new FakeIdGenerator());
-    quitar = new QuitarItem(tx);
+    agregar = new AgregarItemAOrden(tx, new FakeIdGenerator(), new FakeClock());
+    quitar = new QuitarItem(tx, new FakeIdGenerator(), new FakeClock());
   });
 
   it("decrementa el stock al agregar y recalcula el subtotal (R3.3, R8.1)", async () => {
@@ -59,6 +71,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     const resultado = await agregar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       menuItemId: "menu-1",
       cantidad: 3,
     });
@@ -77,6 +90,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     await agregar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       menuItemId: "menu-1",
       cantidad: 4,
     });
@@ -87,6 +101,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     const resultado = await quitar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       orderItemId: itemId,
     });
 
@@ -105,6 +120,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     await agregar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       menuItemId: "menu-1",
       cantidad: 2,
     });
@@ -122,6 +138,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     const resultado = await agregar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       menuItemId: "menu-1",
       cantidad: 1,
     });
@@ -140,6 +157,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     const resultado = await agregar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       menuItemId: "menu-1",
       cantidad: 1,
     });
@@ -158,6 +176,7 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     const resultado = await quitar.ejecutar({
       orderId: "order-1",
+      actor: ACTOR,
       orderItemId: "cualquiera",
     });
 

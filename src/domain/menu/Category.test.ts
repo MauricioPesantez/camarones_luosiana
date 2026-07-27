@@ -21,4 +21,22 @@ describe("Category", () => {
     expect(cat.nombre).toBe("Bebidas frías");
     expect(() => cat.renombrar("  ")).toThrow(DomainError);
   });
+
+  it("el orden por defecto es 0 y admite reordenar (R3.8)", () => {
+    const cat = Category.crear({ id: "cat-1", nombre: "Bebidas" });
+    expect(cat.orden).toBe(0);
+    cat.reordenar(3);
+    expect(cat.orden).toBe(3);
+  });
+
+  it("rechaza un orden negativo o no entero", () => {
+    expect(() =>
+      Category.crear({ id: "cat-1", nombre: "Bebidas", orden: -1 }),
+    ).toThrow(DomainError);
+    expect(() =>
+      Category.crear({ id: "cat-1", nombre: "Bebidas", orden: 1.5 }),
+    ).toThrow(DomainError);
+    const cat = Category.crear({ id: "cat-1", nombre: "Bebidas" });
+    expect(() => cat.reordenar(-2)).toThrow(DomainError);
+  });
 });

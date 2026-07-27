@@ -1,3 +1,5 @@
+import type { SessionUser } from "@/application/ports/AuthService";
+import type { Clock } from "@/application/ports/Clock";
 import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { Money } from "@/domain/order/Money";
@@ -7,10 +9,14 @@ import { OrderItem } from "@/domain/order/OrderItem";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
+
 /** Línea del carrito enviada al crear la orden. */
 export interface CrearOrdenItemInput {
   menuItemId: string;
   cantidad: number;
+  /** Indicación de preparación de la línea (R19.1). */
+  observacion?: string | null;
 }
 
 /**
@@ -23,7 +29,8 @@ export interface CrearOrdenItemInput {
  */
 export interface CrearOrdenConItemsInput {
   canal: OrderChannel;
-  creadoPorId: string;
+  /** Autor, de la sesión firmada: creador de la orden y autor del evento (R23.6). */
+  actor: SessionUser;
   mesa?: number | null;
   clienteNombre?: string | null;
   clienteDireccion?: string | null;
@@ -32,6 +39,8 @@ export interface CrearOrdenConItemsInput {
   envio?: Money;
   /** Ítems del carrito. Puede venir vacío (orden en blanco). */
   items: CrearOrdenItemInput[];
+  /** Indicación de preparación para la orden completa (R19.2). */
+  observacion?: string | null;
 }
 
 /**
@@ -53,23 +62,25 @@ export class CrearOrdenConItems {
   constructor(
     private readonly tx: TransactionRunner,
     private readonly ids: IdGenerator,
+    private readonly clock: Clock,
   ) {}
 
   async ejecutar(input: CrearOrdenConItemsInput): Promise<Result<Order>> {
     try {
       this.validarDatosDeCanal(input);
 
-      const creada = await this.tx.run(async ({ orders, menu }) => {
+      const creada = await this.tx.run(async ({ orders, menu, historial }) => {
         const order = Order.crear({
           id: this.ids.generate(),
           // El número real lo asigna la persistencia (autoincrement).
           numero: 0,
           canal: input.canal,
-          creadoPorId: input.creadoPorId,
+          creadoPorId: input.actor.id,
           mesa: input.canal === OrderChannel.SALON ? input.mesa ?? null : null,
           clienteNombre: input.clienteNombre ?? null,
           clienteDireccion: input.clienteDireccion ?? null,
           clienteTelefono: input.clienteTelefono ?? null,
+          observacion: input.observacion ?? null,
         });
 
         // Registra la carrera antes de recalcular para reflejarla en el total.
@@ -103,12 +114,31 @@ export class CrearOrdenConItems {
               nombrePlato: plato.nombre,
               precioUnit: plato.precio,
               cantidad: linea.cantidad,
+              observacion: linea.observacion,
             }),
           );
         }
 
         order.recalcular();
-        return orders.crear(order);
+        const persistida = await orders.crear(order);
+
+        await registrarEvento(
+          {
+            historial,
+            ids: this.ids,
+            orderId: persistida.id,
+            actor: input.actor,
+            timestamp: this.clock.now(),
+          },
+          {
+            tipo: OrdenEventoTipo.CREACION,
+            descripcion: descripcionCreacion(persistida, input.items.length),
+            despues: persistida.estado,
+            impacto: persistida.total,
+          },
+        );
+
+        return persistida;
       });
 
       return ok(creada);
@@ -151,4 +181,16 @@ export class CrearOrdenConItems {
       }
     }
   }
+}
+
+/** Texto de creación para el historial: canal, referencia y número de ítems. */
+function descripcionCreacion(order: Order, numItems: number): string {
+  const referencia =
+    order.canal === OrderChannel.SALON
+      ? order.mesa != null
+        ? `mesa ${order.mesa}`
+        : "salón"
+      : order.clienteNombre || order.canal.toLowerCase();
+  const unidad = numItems === 1 ? "ítem" : "ítems";
+  return `Orden creada (${referencia}) con ${numItems} ${unidad}`;
 }

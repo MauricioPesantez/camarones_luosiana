@@ -1,9 +1,14 @@
-import type { OrderRepository } from "@/application/ports/OrderRepository";
+import type { SessionUser } from "@/application/ports/AuthService";
+import type { Clock } from "@/application/ports/Clock";
+import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { RealtimeNotifier } from "@/application/ports/RealtimeNotifier";
+import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { Order } from "@/domain/order/Order";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
+
+import { transicionarConHistorial } from "./transicionarOrden";
 
 /** Canal de notificación del KDS (R14). */
 const CANAL_ORDENES = "orders";
@@ -11,10 +16,11 @@ const CANAL_ORDENES = "orders";
 /**
  * Caso de uso `MarcarOrdenLista` (R6.3, R15.1).
  *
- * Transiciona una orden de `EN_PREPARACION` a `LISTA`, la persiste y notifica al
- * KDS para que la mueva a la columna de listas. Marca la orden **completa**: no
- * hay estaciones ni preparación parcial (R15.1), de modo que una sola cocina
- * decide cuándo el pedido entero está terminado.
+ * Transiciona una orden de `EN_PREPARACION` a `LISTA`, asienta el evento en el
+ * historial dentro de la misma transacción (R23) y notifica al KDS para que la
+ * mueva a la columna de listas. Marca la orden **completa**: no hay estaciones
+ * ni preparación parcial (R15.1), de modo que una sola cocina decide cuándo el
+ * pedido entero está terminado.
  *
  * La regla de qué transiciones son válidas (solo desde `EN_PREPARACION`) la hace
  * cumplir `Order.transicionarA`, que lanza `DomainError` (`ORDER_TRANSICION_INVALIDA`)
@@ -22,29 +28,26 @@ const CANAL_ORDENES = "orders";
  * lista una orden ya `LISTA` o en cualquier otro estado se rechaza sin efecto.
  *
  * La confirmación modal y el toast de "Orden #N lista" (R15.2, R15.3) viven en
- * la capa de presentación (KDS, Tarea 21); este caso de uso solo orquesta la
- * transición y la notificación.
+ * la capa de presentación (KDS); este caso de uso solo orquesta la transición,
+ * el historial y la notificación.
  */
 export class MarcarOrdenLista {
   constructor(
-    private readonly orders: OrderRepository,
+    private readonly tx: TransactionRunner,
+    private readonly ids: IdGenerator,
+    private readonly clock: Clock,
     private readonly notifier: RealtimeNotifier,
   ) {}
 
-  async ejecutar(orderId: string): Promise<Result<Order>> {
+  async ejecutar(orderId: string, actor: SessionUser): Promise<Result<Order>> {
     try {
-      const order = await this.orders.obtener(orderId);
-      if (!order) {
-        throw new DomainError(
-          `No existe la orden ${orderId}`,
-          "ORDER_NO_ENCONTRADA",
-        );
-      }
-
-      order.transicionarA(OrderStatus.LISTA);
-      await this.orders.guardar(order);
+      const order = await transicionarConHistorial(this.tx, this.ids, this.clock, {
+        orderId,
+        actor,
+        destino: OrderStatus.LISTA,
+        descripcion: "Marcada lista",
+      });
       await this.notifier.notificarCambio(CANAL_ORDENES);
-
       return ok(order);
     } catch (error) {
       if (error instanceof DomainError) {

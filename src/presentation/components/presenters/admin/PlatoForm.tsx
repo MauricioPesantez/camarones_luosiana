@@ -1,9 +1,13 @@
 "use client";
 
-import type { PlatoDraft } from "./menu";
+import type { CategoryDTO } from "@/presentation/http/dto";
+
+import { MENSAJE_SIN_CATEGORIAS, type PlatoDraft } from "./menu";
 
 export interface PlatoFormProps {
   readonly draft: PlatoDraft;
+  /** Categorías disponibles para el selector (R3.9). */
+  readonly categorias: readonly CategoryDTO[];
   readonly onCampo: (campo: keyof PlatoDraft, valor: string) => void;
   readonly onGuardar: () => void;
   readonly onCancelar?: () => void;
@@ -22,6 +26,7 @@ const INPUT =
  */
 export function PlatoForm({
   draft,
+  categorias,
   onCampo,
   onGuardar,
   onCancelar,
@@ -47,13 +52,23 @@ export function PlatoForm({
 
       <label className="flex flex-col gap-1 text-sm font-medium text-foreground">
         Categoría
-        <input
-          type="text"
+        <select
           value={draft.categoriaId}
           onChange={(e) => onCampo("categoriaId", e.target.value)}
-          className={INPUT}
-        />
+          disabled={categorias.length === 0}
+          className={`${INPUT} disabled:opacity-50`}
+        >
+          <option value="">Selecciona una categoría</option>
+          {categorias.map((categoria) => (
+            <option key={categoria.id} value={categoria.id}>
+              {categoria.nombre}
+            </option>
+          ))}
+        </select>
       </label>
+      {categorias.length === 0 && (
+        <p className="text-sm text-destructive">{MENSAJE_SIN_CATEGORIAS}</p>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1 text-sm font-medium text-foreground">

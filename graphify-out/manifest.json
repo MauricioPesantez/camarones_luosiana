@@ -1,0 +1,1417 @@
+{
+  "/Users/mauriciopesantezg/restaurant-pos/.claude/settings.local.json": {
+    "mtime": 1785165211.2728608,
+    "ast_hash": "279731642fcd723a0c099656f48779af",
+    "semantic_hash": "279731642fcd723a0c099656f48779af"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.eslintrc.json": {
+    "mtime": 1781126634.6758463,
+    "ast_hash": "8f7b3263b27a06e0eb2d7ddd6d93bc14",
+    "semantic_hash": "8f7b3263b27a06e0eb2d7ddd6d93bc14"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/specs/restaurant-pos/tasks.meta.json": {
+    "mtime": 1783738345.3706264,
+    "ast_hash": "333ca4da3cb0dc3f3d949d0e56404121",
+    "semantic_hash": "333ca4da3cb0dc3f3d949d0e56404121"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.vscode/settings.json": {
+    "mtime": 1781126266.1569035,
+    "ast_hash": "3d29a75fcf0ed7dfff86d3db8f92fc69",
+    "semantic_hash": "3d29a75fcf0ed7dfff86d3db8f92fc69"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/components.json": {
+    "mtime": 1781126239.8307655,
+    "ast_hash": "6ecd37abb9066ec11050ef772794b1d0",
+    "semantic_hash": "6ecd37abb9066ec11050ef772794b1d0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/next.config.mjs": {
+    "mtime": 1781126181.7425163,
+    "ast_hash": "9430769833db8646880c5198dc80c450",
+    "semantic_hash": "9430769833db8646880c5198dc80c450"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/package.json": {
+    "mtime": 1784600384.1727185,
+    "ast_hash": "fbd8abcdcbfb9d4ff05ef3542c1c6321",
+    "semantic_hash": "fbd8abcdcbfb9d4ff05ef3542c1c6321"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/postcss.config.mjs": {
+    "mtime": 1781126186.080619,
+    "ast_hash": "c56b5f3c12f777a86e2513f45daab56a",
+    "semantic_hash": "c56b5f3c12f777a86e2513f45daab56a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260623020413_init/migration.sql": {
+    "mtime": 1782180253.772398,
+    "ast_hash": "e9ef7aa6ba022d91d44dca7256f174d8",
+    "semantic_hash": "e9ef7aa6ba022d91d44dca7256f174d8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260721000000_categoria_orden/migration.sql": {
+    "mtime": 1784599837.2087965,
+    "ast_hash": "fce9dad108a6139b060367991ff58d16",
+    "semantic_hash": "fce9dad108a6139b060367991ff58d16"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260721010000_observaciones_preparacion/migration.sql": {
+    "mtime": 1784601404.51439,
+    "ast_hash": "c404f8b40168bbbd414c673e763227d4",
+    "semantic_hash": "c404f8b40168bbbd414c673e763227d4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260722000000_orden_modificada/migration.sql": {
+    "mtime": 1784602458.6341846,
+    "ast_hash": "151d3cdffc989b08358e8e965e3e3a27",
+    "semantic_hash": "151d3cdffc989b08358e8e965e3e3a27"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260723000000_historial_orden/migration.sql": {
+    "mtime": 1784911845.4486318,
+    "ast_hash": "47fdaddc0eca5c93bfe22f1203398fb9",
+    "semantic_hash": "47fdaddc0eca5c93bfe22f1203398fb9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/prisma/migrations/20260724000000_aprobacion_stock/migration.sql": {
+    "mtime": 1784913300.7763278,
+    "ast_hash": "66ebaf17a63b55078cb97d8000c7cbd6",
+    "semantic_hash": "66ebaf17a63b55078cb97d8000c7cbd6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/scripts/seed.ts": {
+    "mtime": 1784600030.7768197,
+    "ast_hash": "198ac3970777a253d83c174bd1338ba2",
+    "semantic_hash": "198ac3970777a253d83c174bd1338ba2"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/aprobaciones/page.tsx": {
+    "mtime": 1784913861.7471492,
+    "ast_hash": "0bf2880ced24af663940c4f9c388f8e6",
+    "semantic_hash": "0bf2880ced24af663940c4f9c388f8e6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/auditoria/page.tsx": {
+    "mtime": 1783887557.1245983,
+    "ast_hash": "e416b34381a89c1aa96df03a0b6a881a",
+    "semantic_hash": "e416b34381a89c1aa96df03a0b6a881a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/menu/page.tsx": {
+    "mtime": 1783887548.5945323,
+    "ast_hash": "92ecf850d1626a25cdc4614fd5bd3211",
+    "semantic_hash": "92ecf850d1626a25cdc4614fd5bd3211"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/ordenes/page.tsx": {
+    "mtime": 1784912634.3201323,
+    "ast_hash": "de716e1a1c7c3d010481b00f19489e99",
+    "semantic_hash": "de716e1a1c7c3d010481b00f19489e99"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/page.tsx": {
+    "mtime": 1784913867.932366,
+    "ast_hash": "e7538cad7f57b3f6118e33875463fa42",
+    "semantic_hash": "e7538cad7f57b3f6118e33875463fa42"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/admin/usuarios/page.tsx": {
+    "mtime": 1783887552.571697,
+    "ast_hash": "e1de94d77c16e80cddf6e19f0d48d892",
+    "semantic_hash": "e1de94d77c16e80cddf6e19f0d48d892"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/audit/route.ts": {
+    "mtime": 1783741086.9543278,
+    "ast_hash": "e5acc971ec4fef0ce4557fef322a32a5",
+    "semantic_hash": "e5acc971ec4fef0ce4557fef322a32a5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/auth/login/route.ts": {
+    "mtime": 1783740652.7447693,
+    "ast_hash": "9f10c7d53d48fea22fd04b928c266488",
+    "semantic_hash": "9f10c7d53d48fea22fd04b928c266488"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/auth/logout/route.ts": {
+    "mtime": 1783888512.2748158,
+    "ast_hash": "b713f5a679e724bdd2e52d14d0156204",
+    "semantic_hash": "b713f5a679e724bdd2e52d14d0156204"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/auth/session/route.ts": {
+    "mtime": 1783886406.0008383,
+    "ast_hash": "416cb44a66ec5bc8216e977062ce5e97",
+    "semantic_hash": "416cb44a66ec5bc8216e977062ce5e97"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/caja/abrir/route.ts": {
+    "mtime": 1783741249.867282,
+    "ast_hash": "79e102d3b3ad4973600d561133a45cc5",
+    "semantic_hash": "79e102d3b3ad4973600d561133a45cc5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/caja/cerrar/route.ts": {
+    "mtime": 1783886876.6612391,
+    "ast_hash": "711674f06247effe05479941e24b593e",
+    "semantic_hash": "711674f06247effe05479941e24b593e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/caja/movimientos/route.ts": {
+    "mtime": 1783741276.3934495,
+    "ast_hash": "dfee9bb50f42eff7fe7d932aabd0016b",
+    "semantic_hash": "dfee9bb50f42eff7fe7d932aabd0016b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/caja/route.ts": {
+    "mtime": 1783886865.2063997,
+    "ast_hash": "6a35c98912ef1eae56c40d1a9f0c3a36",
+    "semantic_hash": "6a35c98912ef1eae56c40d1a9f0c3a36"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/[id]/route.ts": {
+    "mtime": 1783741229.8184085,
+    "ast_hash": "45e8b3b2b0cab86dc0168c854b0b7ca2",
+    "semantic_hash": "45e8b3b2b0cab86dc0168c854b0b7ca2"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/[id]/stock/route.ts": {
+    "mtime": 1783741236.7883618,
+    "ast_hash": "5fe4608c1c7e5013e6bf4b822da4f583",
+    "semantic_hash": "5fe4608c1c7e5013e6bf4b822da4f583"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/categorias/[id]/route.ts": {
+    "mtime": 1784599809.74822,
+    "ast_hash": "f71a9d14036dae9a59aade5a536cef9c",
+    "semantic_hash": "f71a9d14036dae9a59aade5a536cef9c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/categorias/orden/route.ts": {
+    "mtime": 1784599817.9750142,
+    "ast_hash": "b462dec631ddcbbfc73c161ed76cc37c",
+    "semantic_hash": "b462dec631ddcbbfc73c161ed76cc37c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/categorias/route.ts": {
+    "mtime": 1784599802.803779,
+    "ast_hash": "fe91faac9f274050cc425ff6a742caf7",
+    "semantic_hash": "fe91faac9f274050cc425ff6a742caf7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/menu/route.ts": {
+    "mtime": 1783741222.3133936,
+    "ast_hash": "441b31f9974d5798a569d92cda3fa785",
+    "semantic_hash": "441b31f9974d5798a569d92cda3fa785"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/aprobar/route.ts": {
+    "mtime": 1784913635.44799,
+    "ast_hash": "4e6e799cfcbd1a5e6a06a6d2270dc180",
+    "semantic_hash": "4e6e799cfcbd1a5e6a06a6d2270dc180"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/cancelar/route.ts": {
+    "mtime": 1783741157.450074,
+    "ast_hash": "d82192ceaa1ae3cd0f1f4a899d6d78b1",
+    "semantic_hash": "d82192ceaa1ae3cd0f1f4a899d6d78b1"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/cobrar/route.ts": {
+    "mtime": 1783741167.4575598,
+    "ast_hash": "23757670b303960c329a7866bc707bd0",
+    "semantic_hash": "23757670b303960c329a7866bc707bd0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/entregar/route.ts": {
+    "mtime": 1783741137.6433563,
+    "ast_hash": "3e9c5080bf311a36b2b409f54cbc37b6",
+    "semantic_hash": "3e9c5080bf311a36b2b409f54cbc37b6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/enviar-cocina/route.ts": {
+    "mtime": 1783741131.6955004,
+    "ast_hash": "72941df718220f94a7a898a8343c0b6f",
+    "semantic_hash": "72941df718220f94a7a898a8343c0b6f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/historial/route.ts": {
+    "mtime": 1784912508.839746,
+    "ast_hash": "e4ffc3ff1c22ff9e5a7f0a67fada08d3",
+    "semantic_hash": "e4ffc3ff1c22ff9e5a7f0a67fada08d3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/iniciar/route.ts": {
+    "mtime": 1783741133.6418886,
+    "ast_hash": "c35d70fd1c3e3978adcb39dc900ca0ef",
+    "semantic_hash": "c35d70fd1c3e3978adcb39dc900ca0ef"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/items/[itemId]/route.ts": {
+    "mtime": 1784912228.1925504,
+    "ast_hash": "2c2db7378207667305fd425517580550",
+    "semantic_hash": "2c2db7378207667305fd425517580550"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/items/route.ts": {
+    "mtime": 1784912221.2324255,
+    "ast_hash": "2285ebe08eab27a394e70ca713cfe56d",
+    "semantic_hash": "2285ebe08eab27a394e70ca713cfe56d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/lista/route.ts": {
+    "mtime": 1783741136.2021763,
+    "ast_hash": "187e41a0b31c3b4d0f3a05992b0f3b64",
+    "semantic_hash": "187e41a0b31c3b4d0f3a05992b0f3b64"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/modificar/route.ts": {
+    "mtime": 1784602505.329679,
+    "ast_hash": "782f6ee9785945425269e0c304fb9395",
+    "semantic_hash": "782f6ee9785945425269e0c304fb9395"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/rechazar/route.ts": {
+    "mtime": 1784913642.9680228,
+    "ast_hash": "124d14d6b09ce9eab06ba66be0118abe",
+    "semantic_hash": "124d14d6b09ce9eab06ba66be0118abe"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/[id]/route.ts": {
+    "mtime": 1784601463.162713,
+    "ast_hash": "88d05d0062ead74f9aa010edebe44106",
+    "semantic_hash": "88d05d0062ead74f9aa010edebe44106"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/active/route.ts": {
+    "mtime": 1783741074.8172905,
+    "ast_hash": "66f4c2b38b870eea7e7b0629cc18170e",
+    "semantic_hash": "66f4c2b38b870eea7e7b0629cc18170e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/pendientes-aprobacion/route.ts": {
+    "mtime": 1784913628.1261258,
+    "ast_hash": "1556fd7cf1cea80c579385b3cae09c4f",
+    "semantic_hash": "1556fd7cf1cea80c579385b3cae09c4f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/route.ts": {
+    "mtime": 1784912295.2487395,
+    "ast_hash": "fe8448a554a277d6736d7598225abd92",
+    "semantic_hash": "fe8448a554a277d6736d7598225abd92"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/orders/solicitar-aprobacion/route.ts": {
+    "mtime": 1784913622.158541,
+    "ast_hash": "53ddc966a5eee0e07907ff852caf015d",
+    "semantic_hash": "53ddc966a5eee0e07907ff852caf015d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/users/[id]/route.ts": {
+    "mtime": 1783741300.1549714,
+    "ast_hash": "3bd5faf9ed31c389b49e045701753634",
+    "semantic_hash": "3bd5faf9ed31c389b49e045701753634"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/api/users/route.ts": {
+    "mtime": 1783741288.804346,
+    "ast_hash": "1d1eb8fe7fc06172a2ad72e72e9f51f9",
+    "semantic_hash": "1d1eb8fe7fc06172a2ad72e72e9f51f9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/caja/page.tsx": {
+    "mtime": 1783887058.282939,
+    "ast_hash": "a2728790313189447764c24c32deb1fb",
+    "semantic_hash": "a2728790313189447764c24c32deb1fb"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/cobrar/page.tsx": {
+    "mtime": 1783886518.125326,
+    "ast_hash": "c9822087ece7ab4defbd2fd607f327ee",
+    "semantic_hash": "c9822087ece7ab4defbd2fd607f327ee"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/kds/page.tsx": {
+    "mtime": 1783886176.928231,
+    "ast_hash": "7a01bf4c12adfcd17c4b6d0ce77351a1",
+    "semantic_hash": "7a01bf4c12adfcd17c4b6d0ce77351a1"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/layout.tsx": {
+    "mtime": 1783888541.4760416,
+    "ast_hash": "ee4a535992f3096cc5a4cea309088e4c",
+    "semantic_hash": "ee4a535992f3096cc5a4cea309088e4c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/login/page.tsx": {
+    "mtime": 1783888392.1973438,
+    "ast_hash": "5e1744d704ab17c328490b22f871b947",
+    "semantic_hash": "5e1744d704ab17c328490b22f871b947"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/orden/page.tsx": {
+    "mtime": 1783742284.995217,
+    "ast_hash": "2a0eacf3cc46be21b4489253cb740e8e",
+    "semantic_hash": "2a0eacf3cc46be21b4489253cb740e8e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/app/page.tsx": {
+    "mtime": 1784600726.3008993,
+    "ast_hash": "c17fc9fc2b843b032190476cb784cb4c",
+    "semantic_hash": "c17fc9fc2b843b032190476cb784cb4c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/AuditRepository.ts": {
+    "mtime": 1782179539.0529242,
+    "ast_hash": "43baa089f6bd130259225f4a0683fc8b",
+    "semantic_hash": "43baa089f6bd130259225f4a0683fc8b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/AuthService.ts": {
+    "mtime": 1782179544.4217758,
+    "ast_hash": "d8dbdd543201a50249e593da363dc954",
+    "semantic_hash": "d8dbdd543201a50249e593da363dc954"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/CajaRepository.ts": {
+    "mtime": 1782179532.5608575,
+    "ast_hash": "fe7cd01bf8eb7927d7c026afac11bea7",
+    "semantic_hash": "fe7cd01bf8eb7927d7c026afac11bea7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/CategoryRepository.ts": {
+    "mtime": 1784599637.896164,
+    "ast_hash": "5af5ad55294bc9b15c7898a6ddf19797",
+    "semantic_hash": "5af5ad55294bc9b15c7898a6ddf19797"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/Clock.ts": {
+    "mtime": 1782179552.4293673,
+    "ast_hash": "29d29707ba6205317cfe85c31a8b4be8",
+    "semantic_hash": "29d29707ba6205317cfe85c31a8b4be8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/IdGenerator.ts": {
+    "mtime": 1782181397.8088346,
+    "ast_hash": "ecaa2dc79bd0ef6ecbf98102cdc04ff5",
+    "semantic_hash": "ecaa2dc79bd0ef6ecbf98102cdc04ff5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/MenuRepository.ts": {
+    "mtime": 1784599642.510863,
+    "ast_hash": "fceb703ca1164e15d8aa9ffb56d26d10",
+    "semantic_hash": "fceb703ca1164e15d8aa9ffb56d26d10"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/OrdenEventoRepository.ts": {
+    "mtime": 1784911747.3692403,
+    "ast_hash": "175a639958069629e0a62c4b338d5b53",
+    "semantic_hash": "175a639958069629e0a62c4b338d5b53"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/OrderRepository.ts": {
+    "mtime": 1784913327.0848746,
+    "ast_hash": "f7039fb75e60d628bb30bfea6dbac7cd",
+    "semantic_hash": "f7039fb75e60d628bb30bfea6dbac7cd"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/RealtimeNotifier.ts": {
+    "mtime": 1782179550.4335687,
+    "ast_hash": "71b3fe6c8b76840ae07a85ac52681fd8",
+    "semantic_hash": "71b3fe6c8b76840ae07a85ac52681fd8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/StorageService.ts": {
+    "mtime": 1782179548.206098,
+    "ast_hash": "bb23feb36d8ff8202982a4bd6c7adf69",
+    "semantic_hash": "bb23feb36d8ff8202982a4bd6c7adf69"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/TransactionRunner.ts": {
+    "mtime": 1784911760.5536933,
+    "ast_hash": "7a679283a8f77c633c67421a4d17500f",
+    "semantic_hash": "7a679283a8f77c633c67421a4d17500f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/UserRepository.ts": {
+    "mtime": 1782179534.655557,
+    "ast_hash": "517ea76e48d9bb3f0a840371d95bfd35",
+    "semantic_hash": "517ea76e48d9bb3f0a840371d95bfd35"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/ports/index.ts": {
+    "mtime": 1784911755.4362726,
+    "ast_hash": "fe3e46033e30522d171f77efffaacf86",
+    "semantic_hash": "fe3e46033e30522d171f77efffaacf86"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/auth/GestionarUsuarios.test.ts": {
+    "mtime": 1782181352.7997963,
+    "ast_hash": "39e9b0158bbfb0e7ab363c1be01a0078",
+    "semantic_hash": "39e9b0158bbfb0e7ab363c1be01a0078"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/auth/GestionarUsuarios.ts": {
+    "mtime": 1782181301.9908128,
+    "ast_hash": "e5e49085f5c29d4ccfedc6e34cbb7218",
+    "semantic_hash": "e5e49085f5c29d4ccfedc6e34cbb7218"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/auth/Login.test.ts": {
+    "mtime": 1782181326.1138194,
+    "ast_hash": "1db4f184c8ebbc5a20ace69f4e7e042d",
+    "semantic_hash": "1db4f184c8ebbc5a20ace69f4e7e042d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/auth/Login.ts": {
+    "mtime": 1782181275.8148153,
+    "ast_hash": "f6eba114f2f05dd8e126d26220142c64",
+    "semantic_hash": "f6eba114f2f05dd8e126d26220142c64"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/AbrirCaja.test.ts": {
+    "mtime": 1782183749.6749656,
+    "ast_hash": "149b42547075ca35d3e487fa5b107f85",
+    "semantic_hash": "149b42547075ca35d3e487fa5b107f85"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/AbrirCaja.ts": {
+    "mtime": 1782181436.39253,
+    "ast_hash": "858dfb20dd1fbe0299e2a354c33117e3",
+    "semantic_hash": "858dfb20dd1fbe0299e2a354c33117e3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/CerrarCaja.test.ts": {
+    "mtime": 1783738878.6919162,
+    "ast_hash": "33253b08e0cb02df32796c65b6e868b7",
+    "semantic_hash": "33253b08e0cb02df32796c65b6e868b7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/CerrarCaja.ts": {
+    "mtime": 1783738819.1232984,
+    "ast_hash": "aa812c4c3871ffd03b1d99b2e5245dfa",
+    "semantic_hash": "aa812c4c3871ffd03b1d99b2e5245dfa"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/IngresoRetiroManual.ts": {
+    "mtime": 1782183687.9109645,
+    "ast_hash": "53af565d89b49f72afd43b449932062a",
+    "semantic_hash": "53af565d89b49f72afd43b449932062a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/MovimientosManuales.test.ts": {
+    "mtime": 1782183773.2290986,
+    "ast_hash": "653dafccafdd637e815b00edff2cedd6",
+    "semantic_hash": "653dafccafdd637e815b00edff2cedd6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/RegistrarCompraMenor.ts": {
+    "mtime": 1782181484.8114414,
+    "ast_hash": "fb511691d6c7998f354019e42a43a0cb",
+    "semantic_hash": "fb511691d6c7998f354019e42a43a0cb"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/RegistrarPagoProveedor.ts": {
+    "mtime": 1782181474.5253265,
+    "ast_hash": "83bfee07af62d8ddb431d142c8dcff13",
+    "semantic_hash": "83bfee07af62d8ddb431d142c8dcff13"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/registrarMovimientoEfectivo.ts": {
+    "mtime": 1782181464.9637506,
+    "ast_hash": "de8ea6646f6cfcf883928fecf2d09795",
+    "semantic_hash": "de8ea6646f6cfcf883928fecf2d09795"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/caja/testFakes.ts": {
+    "mtime": 1782183732.55325,
+    "ast_hash": "809f691f8a1ade151ba188066f10cce5",
+    "semantic_hash": "809f691f8a1ade151ba188066f10cce5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/AjustarStock.test.ts": {
+    "mtime": 1782184196.1847744,
+    "ast_hash": "8bf285724cc07a5c470bb953579f54e9",
+    "semantic_hash": "8bf285724cc07a5c470bb953579f54e9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/AjustarStock.ts": {
+    "mtime": 1782181420.0087476,
+    "ast_hash": "5cb34a4dc614bf4c696d25922d3f8850",
+    "semantic_hash": "5cb34a4dc614bf4c696d25922d3f8850"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/GestionarCategorias.test.ts": {
+    "mtime": 1784599734.3719935,
+    "ast_hash": "ce3685f65b338479f85b1aaafbabcf35",
+    "semantic_hash": "ce3685f65b338479f85b1aaafbabcf35"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/GestionarCategorias.ts": {
+    "mtime": 1784599712.5477624,
+    "ast_hash": "089a9f3ab92ee6c65f5c3c64d41f724e",
+    "semantic_hash": "089a9f3ab92ee6c65f5c3c64d41f724e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/GestionarMenu.test.ts": {
+    "mtime": 1782184167.130946,
+    "ast_hash": "e5d0493cc357360b5806588c41bf8bd2",
+    "semantic_hash": "e5d0493cc357360b5806588c41bf8bd2"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/menu/GestionarMenu.ts": {
+    "mtime": 1782181473.4623883,
+    "ast_hash": "f413a7d583db4b325962f420fbe6295c",
+    "semantic_hash": "f413a7d583db4b325962f420fbe6295c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/AgregarItemAOrden.ts": {
+    "mtime": 1784912119.7941573,
+    "ast_hash": "ffa4337104de9c03c7ee5c4c40f159d0",
+    "semantic_hash": "ffa4337104de9c03c7ee5c4c40f159d0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/AprobacionStock.test.ts": {
+    "mtime": 1784913980.611204,
+    "ast_hash": "db9a8ee8efe570688d4c34cf9e3b8b46",
+    "semantic_hash": "db9a8ee8efe570688d4c34cf9e3b8b46"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/AprobarOrdenSinStock.ts": {
+    "mtime": 1784913479.4754431,
+    "ast_hash": "7e31930ae3425de050c145d72979a4b8",
+    "semantic_hash": "7e31930ae3425de050c145d72979a4b8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CambiarItemDeOrden.test.ts": {
+    "mtime": 1784912416.980436,
+    "ast_hash": "dec2b91aa5cf08680a3d40ee35305819",
+    "semantic_hash": "dec2b91aa5cf08680a3d40ee35305819"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CambiarItemDeOrden.ts": {
+    "mtime": 1784912202.6061788,
+    "ast_hash": "26c707e1288aaa4b71c2c71145893fd8",
+    "semantic_hash": "26c707e1288aaa4b71c2c71145893fd8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CancelarOrden.test.ts": {
+    "mtime": 1782183270.7053356,
+    "ast_hash": "01bf25022b9e5dec3f4654828ff66c88",
+    "semantic_hash": "01bf25022b9e5dec3f4654828ff66c88"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CancelarOrden.ts": {
+    "mtime": 1784912344.703358,
+    "ast_hash": "be5266bbc63d4e5630cee3f0b5fc1aee",
+    "semantic_hash": "be5266bbc63d4e5630cee3f0b5fc1aee"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CobrarOrden.test.ts": {
+    "mtime": 1783738178.9804416,
+    "ast_hash": "60e4db8bd23648543e893389eca8f37e",
+    "semantic_hash": "60e4db8bd23648543e893389eca8f37e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CobrarOrden.ts": {
+    "mtime": 1784912327.8105137,
+    "ast_hash": "e23e96aa2b1a3032b662dc3ebab8fc28",
+    "semantic_hash": "e23e96aa2b1a3032b662dc3ebab8fc28"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CrearOrden.test.ts": {
+    "mtime": 1782183191.4298701,
+    "ast_hash": "1ddad43054b8a17225bd328e29944eaf",
+    "semantic_hash": "1ddad43054b8a17225bd328e29944eaf"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CrearOrden.ts": {
+    "mtime": 1782181436.3925302,
+    "ast_hash": "d24c9b1287eeda0047db54d836668a2d",
+    "semantic_hash": "d24c9b1287eeda0047db54d836668a2d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CrearOrdenConItems.test.ts": {
+    "mtime": 1784912309.252291,
+    "ast_hash": "a9ef1c17b683e8d2dcc72fb92b64c88a",
+    "semantic_hash": "a9ef1c17b683e8d2dcc72fb92b64c88a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/CrearOrdenConItems.ts": {
+    "mtime": 1784912283.9435618,
+    "ast_hash": "87e0387f2259adc9ba89e667cdc9f623",
+    "semantic_hash": "87e0387f2259adc9ba89e667cdc9f623"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/EntregarOrden.ts": {
+    "mtime": 1784912054.3220742,
+    "ast_hash": "25a01e7cb883c0b7336879d8fc84d9a5",
+    "semantic_hash": "25a01e7cb883c0b7336879d8fc84d9a5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/EnviarACocina.ts": {
+    "mtime": 1784912008.0222993,
+    "ast_hash": "8bdaecf43548e0dbf6868f77aa03f101",
+    "semantic_hash": "8bdaecf43548e0dbf6868f77aa03f101"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/EstablecerObservacionOrden.ts": {
+    "mtime": 1784601356.638793,
+    "ast_hash": "b2d0f2e4a545c320c23f7208238a088c",
+    "semantic_hash": "b2d0f2e4a545c320c23f7208238a088c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/IniciarPreparacion.ts": {
+    "mtime": 1784912027.2675197,
+    "ast_hash": "95a91ec93b1ba1d820b409456fe11782",
+    "semantic_hash": "95a91ec93b1ba1d820b409456fe11782"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/ItemsOrden.test.ts": {
+    "mtime": 1784912434.433261,
+    "ast_hash": "f830420d628a129ed6deef515cc8fcb5",
+    "semantic_hash": "f830420d628a129ed6deef515cc8fcb5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/MarcarOrdenLista.test.ts": {
+    "mtime": 1784912475.3198664,
+    "ast_hash": "bbf7e959ffd52cb09d2d467768b8b959",
+    "semantic_hash": "bbf7e959ffd52cb09d2d467768b8b959"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/MarcarOrdenLista.ts": {
+    "mtime": 1784912042.2640054,
+    "ast_hash": "be2995d1b806dd6ceaceb8149277fa0b",
+    "semantic_hash": "be2995d1b806dd6ceaceb8149277fa0b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/ModificarOrdenEnCocina.test.ts": {
+    "mtime": 1784602852.9364257,
+    "ast_hash": "86d135d1df175957ac5ab3ea330f3d64",
+    "semantic_hash": "86d135d1df175957ac5ab3ea330f3d64"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/ModificarOrdenEnCocina.ts": {
+    "mtime": 1784912370.4356627,
+    "ast_hash": "0327fccecd4870c2413e79b9d74104b0",
+    "semantic_hash": "0327fccecd4870c2413e79b9d74104b0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/QuitarItem.ts": {
+    "mtime": 1784912145.97881,
+    "ast_hash": "94cf1012cc0c9e372da2c6122d5724dd",
+    "semantic_hash": "94cf1012cc0c9e372da2c6122d5724dd"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/RechazarOrdenSinStock.ts": {
+    "mtime": 1784913498.8920238,
+    "ast_hash": "942d54a4fc1758c51ab56f28707f8ae9",
+    "semantic_hash": "942d54a4fc1758c51ab56f28707f8ae9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/SolicitarAprobacionStock.ts": {
+    "mtime": 1784913446.2132175,
+    "ast_hash": "97728715238dee8d6b88d86b04d9b264",
+    "semantic_hash": "97728715238dee8d6b88d86b04d9b264"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/historialEmision.test.ts": {
+    "mtime": 1784912729.584626,
+    "ast_hash": "92ad9e5cfea5f90153f364b40976565b",
+    "semantic_hash": "92ad9e5cfea5f90153f364b40976565b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/registrarEvento.ts": {
+    "mtime": 1784911776.1848168,
+    "ast_hash": "adcc1fd696b9c106cd9741ab86861d48",
+    "semantic_hash": "adcc1fd696b9c106cd9741ab86861d48"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/testFakes.ts": {
+    "mtime": 1784913392.7527936,
+    "ast_hash": "585880dcd209536aa8889819991b8feb",
+    "semantic_hash": "585880dcd209536aa8889819991b8feb"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/application/use-cases/orders/transicionarOrden.ts": {
+    "mtime": 1784911985.1323938,
+    "ast_hash": "53f6828cb8df54e68ac0b1e4629f2c6e",
+    "semantic_hash": "53f6828cb8df54e68ac0b1e4629f2c6e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/audit/AuditEntry.ts": {
+    "mtime": 1782179516.90563,
+    "ast_hash": "32077f7f71cc981b9df72e3befe444a0",
+    "semantic_hash": "32077f7f71cc981b9df72e3befe444a0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/CajaEstado.ts": {
+    "mtime": 1781131607.2922845,
+    "ast_hash": "7390011d922aa6dd8da35ce1a03b838c",
+    "semantic_hash": "7390011d922aa6dd8da35ce1a03b838c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/CajaSession.test.ts": {
+    "mtime": 1781131688.5406547,
+    "ast_hash": "a2265d1d5d402ec4d17512aba7c5b1d9",
+    "semantic_hash": "a2265d1d5d402ec4d17512aba7c5b1d9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/CajaSession.ts": {
+    "mtime": 1782181415.648534,
+    "ast_hash": "3486ef9d63b1129afa33741019cf36a8",
+    "semantic_hash": "3486ef9d63b1129afa33741019cf36a8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/Libro.ts": {
+    "mtime": 1781131596.1874897,
+    "ast_hash": "0a4e9f3bed28beecb06e4eec860a592f",
+    "semantic_hash": "0a4e9f3bed28beecb06e4eec860a592f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/MovimientoCaja.test.ts": {
+    "mtime": 1781131675.4879167,
+    "ast_hash": "4ceda4b27f34324b6950ca04b4f5b162",
+    "semantic_hash": "4ceda4b27f34324b6950ca04b4f5b162"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/MovimientoCaja.ts": {
+    "mtime": 1781131628.4382591,
+    "ast_hash": "77b79259b7fb6216c37b9e74a546a042",
+    "semantic_hash": "77b79259b7fb6216c37b9e74a546a042"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/TipoMovimiento.ts": {
+    "mtime": 1781131602.2520955,
+    "ast_hash": "5d6a608f585c9fb2a1ffd6ca96544f15",
+    "semantic_hash": "5d6a608f585c9fb2a1ffd6ca96544f15"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/cierre.test.ts": {
+    "mtime": 1781132102.907316,
+    "ast_hash": "25bd20d343ae77cc63ecd3a401519bfd",
+    "semantic_hash": "25bd20d343ae77cc63ecd3a401519bfd"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/caja/cierre.ts": {
+    "mtime": 1781132061.0071487,
+    "ast_hash": "7b045c324476d8729a78971f4b73044c",
+    "semantic_hash": "7b045c324476d8729a78971f4b73044c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/menu/Category.test.ts": {
+    "mtime": 1784599628.2819407,
+    "ast_hash": "d58b3c9433c4a4618ebb43c8c05cf2aa",
+    "semantic_hash": "d58b3c9433c4a4618ebb43c8c05cf2aa"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/menu/Category.ts": {
+    "mtime": 1784599682.850854,
+    "ast_hash": "12508f66fc0a721e0fc236d69408f476",
+    "semantic_hash": "12508f66fc0a721e0fc236d69408f476"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/menu/MenuItem.test.ts": {
+    "mtime": 1781130290.643208,
+    "ast_hash": "3f4e4641d6e9cac9bf70fa7dc6ff7a50",
+    "semantic_hash": "3f4e4641d6e9cac9bf70fa7dc6ff7a50"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/menu/MenuItem.ts": {
+    "mtime": 1781130265.4729955,
+    "ast_hash": "f9cc073b61c6db56ea92cf4365feb9ee",
+    "semantic_hash": "f9cc073b61c6db56ea92cf4365feb9ee"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/Faltante.ts": {
+    "mtime": 1784913221.373863,
+    "ast_hash": "14eedffeb39cf527ec315412123f6de1",
+    "semantic_hash": "14eedffeb39cf527ec315412123f6de1"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/MetodoPago.ts": {
+    "mtime": 1783737998.7133923,
+    "ast_hash": "4ed2b7b186ebe652c9c1292ca8b238c6",
+    "semantic_hash": "4ed2b7b186ebe652c9c1292ca8b238c6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/Money.test.ts": {
+    "mtime": 1781128848.3928285,
+    "ast_hash": "f9fc62f768bd158a5987156afe0dcf8f",
+    "semantic_hash": "f9fc62f768bd158a5987156afe0dcf8f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/Money.ts": {
+    "mtime": 1781129563.8508248,
+    "ast_hash": "450e01192f0d138cb20384ebb3b291ba",
+    "semantic_hash": "450e01192f0d138cb20384ebb3b291ba"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrdenEvento.test.ts": {
+    "mtime": 1784912701.8692486,
+    "ast_hash": "eeac4a6879accc4af163e6ef22c9f9d6",
+    "semantic_hash": "eeac4a6879accc4af163e6ef22c9f9d6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrdenEvento.ts": {
+    "mtime": 1784911739.441043,
+    "ast_hash": "5a9dd9fd273602959eab71f2547a1e9c",
+    "semantic_hash": "5a9dd9fd273602959eab71f2547a1e9c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrdenEventoTipo.ts": {
+    "mtime": 1784911720.407632,
+    "ast_hash": "d943768e26905e456138668e644b5733",
+    "semantic_hash": "d943768e26905e456138668e644b5733"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/Order.test.ts": {
+    "mtime": 1784914022.5175576,
+    "ast_hash": "83926f3445b14a5cb73bcc2e58d23828",
+    "semantic_hash": "83926f3445b14a5cb73bcc2e58d23828"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/Order.ts": {
+    "mtime": 1784913273.5463083,
+    "ast_hash": "265c0b510d3b725163950105d7815426",
+    "semantic_hash": "265c0b510d3b725163950105d7815426"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrderChannel.ts": {
+    "mtime": 1781130830.7198067,
+    "ast_hash": "5972519e5bc335580dd4c419d5e43424",
+    "semantic_hash": "5972519e5bc335580dd4c419d5e43424"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrderItem.test.ts": {
+    "mtime": 1784601553.524872,
+    "ast_hash": "882017c0bbee4a74b25561ae7e11d154",
+    "semantic_hash": "882017c0bbee4a74b25561ae7e11d154"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrderItem.ts": {
+    "mtime": 1784601615.020035,
+    "ast_hash": "4da757e1c69cac6bc5f3bdbeb562a238",
+    "semantic_hash": "4da757e1c69cac6bc5f3bdbeb562a238"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/order/OrderStatus.ts": {
+    "mtime": 1784913212.2057257,
+    "ast_hash": "c1364141022c077fd3d12dc6acdd4ba3",
+    "semantic_hash": "c1364141022c077fd3d12dc6acdd4ba3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/shared/DomainError.ts": {
+    "mtime": 1781128679.72188,
+    "ast_hash": "b89fd7df3a207de2132459be0fc828f4",
+    "semantic_hash": "b89fd7df3a207de2132459be0fc828f4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/shared/Result.ts": {
+    "mtime": 1781128688.0422654,
+    "ast_hash": "e6b52aa033b4839bd75c4674264b62b8",
+    "semantic_hash": "e6b52aa033b4839bd75c4674264b62b8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/user/Permiso.ts": {
+    "mtime": 1782179497.4486053,
+    "ast_hash": "7610141b9651374e056ef00bb38e968b",
+    "semantic_hash": "7610141b9651374e056ef00bb38e968b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/user/Role.ts": {
+    "mtime": 1782179495.7281132,
+    "ast_hash": "e0b8e58ae0f0f846a22dde097e37639d",
+    "semantic_hash": "e0b8e58ae0f0f846a22dde097e37639d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/domain/user/User.ts": {
+    "mtime": 1782179516.905638,
+    "ast_hash": "5afc0478b3652843170e7628efa1fea6",
+    "semantic_hash": "5afc0478b3652843170e7628efa1fea6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/auth/JwtAuthService.ts": {
+    "mtime": 1782180450.3158634,
+    "ast_hash": "fd3f8be13abf20d01f515180f731931b",
+    "semantic_hash": "fd3f8be13abf20d01f515180f731931b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/auth/session.ts": {
+    "mtime": 1783740640.906283,
+    "ast_hash": "dcc9c57d704af50d29df9b28180952a0",
+    "semantic_hash": "dcc9c57d704af50d29df9b28180952a0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/clock/SystemClock.ts": {
+    "mtime": 1782180480.3738313,
+    "ast_hash": "99f119fcb6620546b8a6f7851bd5eab3",
+    "semantic_hash": "99f119fcb6620546b8a6f7851bd5eab3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/PrismaTransactionRunner.ts": {
+    "mtime": 1782181412.6633768,
+    "ast_hash": "3efb3515826055eee7ddb2cdebc408ee",
+    "semantic_hash": "3efb3515826055eee7ddb2cdebc408ee"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/client.ts": {
+    "mtime": 1782180475.8774328,
+    "ast_hash": "ceda33c963370a6c988aac6772d2f8ff",
+    "semantic_hash": "ceda33c963370a6c988aac6772d2f8ff"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/mappers.ts": {
+    "mtime": 1784913386.3547316,
+    "ast_hash": "b9284c8384c6f460ecd1c7f37c97b61a",
+    "semantic_hash": "b9284c8384c6f460ecd1c7f37c97b61a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/prisma.ts": {
+    "mtime": 1781126616.360281,
+    "ast_hash": "71cdf63bb3cae2a794f3cda9223760f8",
+    "semantic_hash": "71cdf63bb3cae2a794f3cda9223760f8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaAuditRepository.ts": {
+    "mtime": 1782180599.4154844,
+    "ast_hash": "844ea1c3c466ee0794014d64bd629f33",
+    "semantic_hash": "844ea1c3c466ee0794014d64bd629f33"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaCajaRepository.ts": {
+    "mtime": 1782180574.051895,
+    "ast_hash": "f2fe550be2b7dff1ca0cce10344a47b8",
+    "semantic_hash": "f2fe550be2b7dff1ca0cce10344a47b8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaCategoryRepository.ts": {
+    "mtime": 1784599751.8559577,
+    "ast_hash": "f9aa590631d704fd90ffe68cfd93682c",
+    "semantic_hash": "f9aa590631d704fd90ffe68cfd93682c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaMenuRepository.ts": {
+    "mtime": 1784599759.0760274,
+    "ast_hash": "a8398b8cfffb007a9a82586a5b3391f7",
+    "semantic_hash": "a8398b8cfffb007a9a82586a5b3391f7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaOrdenEventoRepository.ts": {
+    "mtime": 1784911892.1933956,
+    "ast_hash": "063db54eed63ad8ca4e78d5cbb080ff3",
+    "semantic_hash": "063db54eed63ad8ca4e78d5cbb080ff3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaOrderRepository.ts": {
+    "mtime": 1784913360.495705,
+    "ast_hash": "6b9506ecc72806b3f751c14792b98dc9",
+    "semantic_hash": "6b9506ecc72806b3f751c14792b98dc9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/PrismaUserRepository.ts": {
+    "mtime": 1782180586.1733649,
+    "ast_hash": "b7374bac217b513a3bc127cdfaa50b54",
+    "semantic_hash": "b7374bac217b513a3bc127cdfaa50b54"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/repositories/index.ts": {
+    "mtime": 1784911910.7092068,
+    "ast_hash": "26fcb4101839b33e1a89e38934cdcd64",
+    "semantic_hash": "26fcb4101839b33e1a89e38934cdcd64"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/db/unitOfWork.ts": {
+    "mtime": 1784911904.1373665,
+    "ast_hash": "fc734ef97490ce2b8a613f99a023c52d",
+    "semantic_hash": "fc734ef97490ce2b8a613f99a023c52d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/di/container.ts": {
+    "mtime": 1784913517.428761,
+    "ast_hash": "1d5e488212e8c01e898b3b50311bfc2d",
+    "semantic_hash": "1d5e488212e8c01e898b3b50311bfc2d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/id/UuidGenerator.ts": {
+    "mtime": 1782181415.627909,
+    "ast_hash": "e47c611c4a856e9408fb0ab10c0dd626",
+    "semantic_hash": "e47c611c4a856e9408fb0ab10c0dd626"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/realtime/PollingNotifier.ts": {
+    "mtime": 1782180475.877465,
+    "ast_hash": "0df4d03a77154f5ef467a29bfe9eacb0",
+    "semantic_hash": "0df4d03a77154f5ef467a29bfe9eacb0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/infrastructure/storage/S3StorageService.ts": {
+    "mtime": 1782180465.2486386,
+    "ast_hash": "f871b9eda72bead2ba3a2f289d940a09",
+    "semantic_hash": "f871b9eda72bead2ba3a2f289d940a09"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/middleware.test.ts": {
+    "mtime": 1783740713.4949434,
+    "ast_hash": "afdd2012281f0923803b634fbb8d9bb7",
+    "semantic_hash": "afdd2012281f0923803b634fbb8d9bb7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/middleware.ts": {
+    "mtime": 1783888571.5097275,
+    "ast_hash": "8893e013db1e727944def09bce336afc",
+    "semantic_hash": "8893e013db1e727944def09bce336afc"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/audit.ts": {
+    "mtime": 1783887277.518664,
+    "ast_hash": "137a9d4171b0ee324c6a16714dcff34c",
+    "semantic_hash": "137a9d4171b0ee324c6a16714dcff34c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/auth.ts": {
+    "mtime": 1783888518.1185682,
+    "ast_hash": "1316167c8fade7894f1ffbf9314b9da4",
+    "semantic_hash": "1316167c8fade7894f1ffbf9314b9da4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/caja.ts": {
+    "mtime": 1783886903.494623,
+    "ast_hash": "d161526abe874b5678a0b9657799e059",
+    "semantic_hash": "d161526abe874b5678a0b9657799e059"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/client.ts": {
+    "mtime": 1783742144.7495043,
+    "ast_hash": "e5533dfa4b575103143af09744984504",
+    "semantic_hash": "e5533dfa4b575103143af09744984504"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/menu.ts": {
+    "mtime": 1784599862.3824594,
+    "ast_hash": "56004727a808391c066a3b179902e03b",
+    "semantic_hash": "56004727a808391c066a3b179902e03b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/orders.cycle.test.ts": {
+    "mtime": 1784599055.4914153,
+    "ast_hash": "9cc346d93a3e87698e0dd7bbeabd1ace",
+    "semantic_hash": "9cc346d93a3e87698e0dd7bbeabd1ace"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/orders.ts": {
+    "mtime": 1784913653.9931533,
+    "ast_hash": "658a33a075948f5cd2f11353a6f19fc8",
+    "semantic_hash": "658a33a075948f5cd2f11353a6f19fc8"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/api/users.ts": {
+    "mtime": 1783887268.727343,
+    "ast_hash": "643e04276c408eb6d837b25d903b9302",
+    "semantic_hash": "643e04276c408eb6d837b25d903b9302"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/AdminGate.tsx": {
+    "mtime": 1783887447.9924717,
+    "ast_hash": "3016f2ea900bd413ae5bdf259c683800",
+    "semantic_hash": "3016f2ea900bd413ae5bdf259c683800"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/AprobacionesContainer.tsx": {
+    "mtime": 1784913857.6390965,
+    "ast_hash": "f124c734d59777e1dfdb0771ea5d9fdc",
+    "semantic_hash": "f124c734d59777e1dfdb0771ea5d9fdc"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/AuditoriaContainer.tsx": {
+    "mtime": 1783887540.6967955,
+    "ast_hash": "3def30d418ea62e57e2155812a08af28",
+    "semantic_hash": "3def30d418ea62e57e2155812a08af28"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/CajaContainer.tsx": {
+    "mtime": 1783887053.0983448,
+    "ast_hash": "87fa9c8ba4ec3dcb9c88a59438c53f3c",
+    "semantic_hash": "87fa9c8ba4ec3dcb9c88a59438c53f3c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/CobroContainer.tsx": {
+    "mtime": 1783886514.3294017,
+    "ast_hash": "4167a75169053e26af10964b7c7ea098",
+    "semantic_hash": "4167a75169053e26af10964b7c7ea098"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/HistorialOrdenContainer.tsx": {
+    "mtime": 1784912624.9691339,
+    "ast_hash": "c592cf436449a2ccbb6d3fbce4f21cc2",
+    "semantic_hash": "c592cf436449a2ccbb6d3fbce4f21cc2"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/KdsContainer.tsx": {
+    "mtime": 1783886172.8756676,
+    "ast_hash": "727052760f107b797947425a9fa4ba3a",
+    "semantic_hash": "727052760f107b797947425a9fa4ba3a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/LoginContainer.tsx": {
+    "mtime": 1783897097.2102447,
+    "ast_hash": "a8c5658078ab871c6a8e5dd653de1750",
+    "semantic_hash": "a8c5658078ab871c6a8e5dd653de1750"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/MenuAdminContainer.tsx": {
+    "mtime": 1784599967.0786781,
+    "ast_hash": "14d550f5037b4bb8a5b126163f7f67e9",
+    "semantic_hash": "14d550f5037b4bb8a5b126163f7f67e9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/OrderTakingContainer.tsx": {
+    "mtime": 1784913800.0542333,
+    "ast_hash": "5ace1db5b2263422e0ca9d23150e6596",
+    "semantic_hash": "5ace1db5b2263422e0ca9d23150e6596"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/SessionBar.tsx": {
+    "mtime": 1783897081.0360937,
+    "ast_hash": "261a57a83f5e6b884478d185172568be",
+    "semantic_hash": "261a57a83f5e6b884478d185172568be"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/UsuariosContainer.tsx": {
+    "mtime": 1783887503.8979905,
+    "ast_hash": "3d1b17ab3bafafd5cbef3e2c7063a8eb",
+    "semantic_hash": "3d1b17ab3bafafd5cbef3e2c7063a8eb"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/stepperCantidad.test.tsx": {
+    "mtime": 1784913565.406767,
+    "ast_hash": "8aab8b60fcdc1ca6c2d794eb64255928",
+    "semantic_hash": "8aab8b60fcdc1ca6c2d794eb64255928"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/containers/transiciones.contract.test.tsx": {
+    "mtime": 1784913925.4707983,
+    "ast_hash": "1f8e8f025298b9b41c7a28213871b8f1",
+    "semantic_hash": "1f8e8f025298b9b41c7a28213871b8f1"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/AprobacionesPanel.tsx": {
+    "mtime": 1784913840.310754,
+    "ast_hash": "70fb064fa3513554eef2a682da4f57ee",
+    "semantic_hash": "70fb064fa3513554eef2a682da4f57ee"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/AuditFiltroBar.tsx": {
+    "mtime": 1783887517.7570808,
+    "ast_hash": "2312125ecdbb4aa98def3c864c53cb37",
+    "semantic_hash": "2312125ecdbb4aa98def3c864c53cb37"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/AuditTable.tsx": {
+    "mtime": 1783887525.793562,
+    "ast_hash": "74206639c1d60bcf07cd51899eab15e4",
+    "semantic_hash": "74206639c1d60bcf07cd51899eab15e4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/CategoriasPanel.tsx": {
+    "mtime": 1784600940.599423,
+    "ast_hash": "1deabd195483d43e9fe97701774edc34",
+    "semantic_hash": "1deabd195483d43e9fe97701774edc34"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/HistorialTimeline.test.tsx": {
+    "mtime": 1784912683.5849435,
+    "ast_hash": "4011764cdad80bd6f0e785caaa118202",
+    "semantic_hash": "4011764cdad80bd6f0e785caaa118202"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/HistorialTimeline.tsx": {
+    "mtime": 1784912598.8845952,
+    "ast_hash": "b2d4247327743bdde1102ddb9a0d44c9",
+    "semantic_hash": "b2d4247327743bdde1102ddb9a0d44c9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/MenuAdminTable.tsx": {
+    "mtime": 1784599913.502363,
+    "ast_hash": "335f002589573b4dd52392e7b126c59b",
+    "semantic_hash": "335f002589573b4dd52392e7b126c59b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/PlatoForm.tsx": {
+    "mtime": 1784599898.9255476,
+    "ast_hash": "20708d07fc4c28b7b7fc4a3517bc0fe9",
+    "semantic_hash": "20708d07fc4c28b7b7fc4a3517bc0fe9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/UsuarioForm.tsx": {
+    "mtime": 1783887465.9411654,
+    "ast_hash": "78f321789df0d7a25d78e3200b78399e",
+    "semantic_hash": "78f321789df0d7a25d78e3200b78399e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/UsuariosTable.tsx": {
+    "mtime": 1783887481.961033,
+    "ast_hash": "3dc956ecf491de7f6f5406ed7c15dd5e",
+    "semantic_hash": "3dc956ecf491de7f6f5406ed7c15dd5e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/auditoria.test.ts": {
+    "mtime": 1783887362.0291889,
+    "ast_hash": "fecbfc786b9d14258cedfae619f87ec7",
+    "semantic_hash": "fecbfc786b9d14258cedfae619f87ec7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/auditoria.ts": {
+    "mtime": 1783887327.0150552,
+    "ast_hash": "629040ed6aaecb442bf5cba0010f6648",
+    "semantic_hash": "629040ed6aaecb442bf5cba0010f6648"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/historial.test.ts": {
+    "mtime": 1784912670.372084,
+    "ast_hash": "695e4abb55cef4f2109d7e8bc2790037",
+    "semantic_hash": "695e4abb55cef4f2109d7e8bc2790037"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/historial.ts": {
+    "mtime": 1784913553.98454,
+    "ast_hash": "9e9cfbe1ffe1f37674c32cdf1f00da95",
+    "semantic_hash": "9e9cfbe1ffe1f37674c32cdf1f00da95"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/menu.test.ts": {
+    "mtime": 1784599993.6706617,
+    "ast_hash": "52b4a293588365da155bc1c9e5b1bc8d",
+    "semantic_hash": "52b4a293588365da155bc1c9e5b1bc8d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/menu.ts": {
+    "mtime": 1784599881.8281138,
+    "ast_hash": "8d5bb18c0094afbad12cb9f789d60a07",
+    "semantic_hash": "8d5bb18c0094afbad12cb9f789d60a07"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/usuarios.test.ts": {
+    "mtime": 1783887353.7019963,
+    "ast_hash": "6a9fd82e2c6a454588cfbcbf63faac56",
+    "semantic_hash": "6a9fd82e2c6a454588cfbcbf63faac56"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/admin/usuarios.ts": {
+    "mtime": 1783887314.4920807,
+    "ast_hash": "b146d2bd155eb081de19d17295321379",
+    "semantic_hash": "b146d2bd155eb081de19d17295321379"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/auth/LoginForm.tsx": {
+    "mtime": 1783888364.2772741,
+    "ast_hash": "ffc28eddc76d920b86d9a5219f055ebd",
+    "semantic_hash": "ffc28eddc76d920b86d9a5219f055ebd"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/auth/login.test.ts": {
+    "mtime": 1783888353.0179825,
+    "ast_hash": "e7048ba2f0bed362a2e5273ccbdfe03c",
+    "semantic_hash": "e7048ba2f0bed362a2e5273ccbdfe03c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/auth/login.ts": {
+    "mtime": 1783888344.586025,
+    "ast_hash": "f4adbc04519819b01a52c18762b3522f",
+    "semantic_hash": "f4adbc04519819b01a52c18762b3522f"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/caja/AperturaCaja.tsx": {
+    "mtime": 1783886958.0772111,
+    "ast_hash": "cca53b4dafa9bfe649fa1f1fe0aef240",
+    "semantic_hash": "cca53b4dafa9bfe649fa1f1fe0aef240"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/caja/CierrePanel.tsx": {
+    "mtime": 1783886992.6137426,
+    "ast_hash": "80f1b835eef6eee569c61c5a3370e642",
+    "semantic_hash": "80f1b835eef6eee569c61c5a3370e642"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/caja/MovimientosPanel.tsx": {
+    "mtime": 1783886978.01593,
+    "ast_hash": "a6dd1549e996cbbb704f5cee925b711a",
+    "semantic_hash": "a6dd1549e996cbbb704f5cee925b711a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/caja/caja.test.ts": {
+    "mtime": 1783886945.2554095,
+    "ast_hash": "45d924f06f71a0d3321077bec7fe6459",
+    "semantic_hash": "45d924f06f71a0d3321077bec7fe6459"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/caja/caja.ts": {
+    "mtime": 1783887089.9230149,
+    "ast_hash": "d288059d0c7c0c92a50dc85e68aba576",
+    "semantic_hash": "d288059d0c7c0c92a50dc85e68aba576"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/cobro/CobroPanel.tsx": {
+    "mtime": 1783886491.2151446,
+    "ast_hash": "ac455f418edc4e3afb1c89e1cf453a39",
+    "semantic_hash": "ac455f418edc4e3afb1c89e1cf453a39"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/cobro/OrdenesCobrablesList.tsx": {
+    "mtime": 1783886474.9195821,
+    "ast_hash": "b36f0d20ca64505c11c946c1b60f56cd",
+    "semantic_hash": "b36f0d20ca64505c11c946c1b60f56cd"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/cobro/cobro.test.ts": {
+    "mtime": 1784913565.4168713,
+    "ast_hash": "ba8bbb75e9066777897efc8ea6ee130b",
+    "semantic_hash": "ba8bbb75e9066777897efc8ea6ee130b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/cobro/cobro.ts": {
+    "mtime": 1783886448.9287183,
+    "ast_hash": "07b0a2e70c1d0fb02f6e895f99815747",
+    "semantic_hash": "07b0a2e70c1d0fb02f6e895f99815747"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/kds/KdsBoard.tsx": {
+    "mtime": 1783886149.3808439,
+    "ast_hash": "5cf44e58b28a9d47594e416f155969e0",
+    "semantic_hash": "5cf44e58b28a9d47594e416f155969e0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/kds/OrderCard.test.tsx": {
+    "mtime": 1784914030.2673974,
+    "ast_hash": "f81115a5077ad048a698366a4b170506",
+    "semantic_hash": "f81115a5077ad048a698366a4b170506"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/kds/OrderCard.tsx": {
+    "mtime": 1784913810.2464309,
+    "ast_hash": "e46a101d0b13c5baae7ba51745ae3b01",
+    "semantic_hash": "e46a101d0b13c5baae7ba51745ae3b01"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/kds/kds.test.ts": {
+    "mtime": 1784913565.4216912,
+    "ast_hash": "20099eb517a55bdd75d32726c717a252",
+    "semantic_hash": "20099eb517a55bdd75d32726c717a252"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/kds/kds.ts": {
+    "mtime": 1783886076.5877798,
+    "ast_hash": "0dddb1d6efe17e9838c09ff9421b05a1",
+    "semantic_hash": "0dddb1d6efe17e9838c09ff9421b05a1"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/nav/nav.test.ts": {
+    "mtime": 1784600735.4807308,
+    "ast_hash": "c3c4b337f06970ffeb5897f8b3d316e4",
+    "semantic_hash": "c3c4b337f06970ffeb5897f8b3d316e4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/nav/nav.ts": {
+    "mtime": 1783897052.592787,
+    "ast_hash": "0fc9016426eda7287fb607525d6a6d70",
+    "semantic_hash": "0fc9016426eda7287fb607525d6a6d70"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/Cart.tsx": {
+    "mtime": 1784602638.7132456,
+    "ast_hash": "1299e36ab03836c99446b24cca133459",
+    "semantic_hash": "1299e36ab03836c99446b24cca133459"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/ChannelForm.tsx": {
+    "mtime": 1783899046.0204842,
+    "ast_hash": "c089f9b12719d1c0e51693e9bdd8b1c5",
+    "semantic_hash": "c089f9b12719d1c0e51693e9bdd8b1c5"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/EstadoBadge.tsx": {
+    "mtime": 1784600674.182199,
+    "ast_hash": "42b73c8a2959dde8bb131f2a41b9c6c2",
+    "semantic_hash": "42b73c8a2959dde8bb131f2a41b9c6c2"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/FaltantesModal.tsx": {
+    "mtime": 1784913739.2978134,
+    "ast_hash": "6c96bf3a54ebda819acc1345f3fbed87",
+    "semantic_hash": "6c96bf3a54ebda819acc1345f3fbed87"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/MenuGrid.tsx": {
+    "mtime": 1784913717.6919065,
+    "ast_hash": "46059e7ac5686e31e4b9922d5ec5d48e",
+    "semantic_hash": "46059e7ac5686e31e4b9922d5ec5d48e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/ModificarOrdenModal.tsx": {
+    "mtime": 1784602613.3479078,
+    "ast_hash": "86cee5962d782805ebc1749165552863",
+    "semantic_hash": "86cee5962d782805ebc1749165552863"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/ObservacionOrden.tsx": {
+    "mtime": 1784601748.9646015,
+    "ast_hash": "d220069e542f9c13f80e9de612563e0e",
+    "semantic_hash": "d220069e542f9c13f80e9de612563e0e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/OrdenesActivasList.tsx": {
+    "mtime": 1784600681.504279,
+    "ast_hash": "f9c24ea85d6485e6de83a3258270e697",
+    "semantic_hash": "f9c24ea85d6485e6de83a3258270e697"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/estadoOrden.test.ts": {
+    "mtime": 1784600706.9039927,
+    "ast_hash": "696122476e895b7fdfb0e6c0145aa009",
+    "semantic_hash": "696122476e895b7fdfb0e6c0145aa009"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/estadoOrden.ts": {
+    "mtime": 1784913549.1939206,
+    "ast_hash": "20acdb3754aef84199e6c5daa9d022b0",
+    "semantic_hash": "20acdb3754aef84199e6c5daa9d022b0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/modificacion.test.ts": {
+    "mtime": 1784913565.4313185,
+    "ast_hash": "d5e710451d210099c9b2ffdb1fcce951",
+    "semantic_hash": "d5e710451d210099c9b2ffdb1fcce951"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/modificacion.ts": {
+    "mtime": 1784602561.8431075,
+    "ast_hash": "0742589923610e71a7d0667a8b44a20c",
+    "semantic_hash": "0742589923610e71a7d0667a8b44a20c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/orderTaking.test.ts": {
+    "mtime": 1784914010.2659655,
+    "ast_hash": "bd7b918746fc8bd072093e3336092795",
+    "semantic_hash": "bd7b918746fc8bd072093e3336092795"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/presenters/order/orderTaking.ts": {
+    "mtime": 1784913691.9290788,
+    "ast_hash": "d53c0e7c3c78b6c90a8958898ff53d5a",
+    "semantic_hash": "d53c0e7c3c78b6c90a8958898ff53d5a"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/Modal.tsx": {
+    "mtime": 1783741645.4191682,
+    "ast_hash": "ee77c62d8daf829e6e9664974d8e9b11",
+    "semantic_hash": "ee77c62d8daf829e6e9664974d8e9b11"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/Toast.tsx": {
+    "mtime": 1783741651.7452738,
+    "ast_hash": "1d462a76316c182da506aa7c782edcd3",
+    "semantic_hash": "1d462a76316c182da506aa7c782edcd3"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/UIProvider.tsx": {
+    "mtime": 1783741665.5684268,
+    "ast_hash": "dfbed6d7c7bd8425736fd66ff3c63b43",
+    "semantic_hash": "dfbed6d7c7bd8425736fd66ff3c63b43"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/index.ts": {
+    "mtime": 1783741681.7774553,
+    "ast_hash": "497f8255f1369a049c562564444959a6",
+    "semantic_hash": "497f8255f1369a049c562564444959a6"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/toastState.test.ts": {
+    "mtime": 1783741678.2603128,
+    "ast_hash": "6a608f2f3ff94ac73773cb636ba5b769",
+    "semantic_hash": "6a608f2f3ff94ac73773cb636ba5b769"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/toastState.ts": {
+    "mtime": 1783741628.0771484,
+    "ast_hash": "b80cbf3ae1c5d93c6741664b3c0727ca",
+    "semantic_hash": "b80cbf3ae1c5d93c6741664b3c0727ca"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/components/ui/utils.ts": {
+    "mtime": 1781126272.3836076,
+    "ast_hash": "9e35625ff589115843117fdf5cc5d44d",
+    "semantic_hash": "9e35625ff589115843117fdf5cc5d44d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/hooks/useAdminGuard.ts": {
+    "mtime": 1783887412.9715457,
+    "ast_hash": "d5529f694a435596f6610fa187de9b50",
+    "semantic_hash": "d5529f694a435596f6610fa187de9b50"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/hooks/useAudioUnlock.ts": {
+    "mtime": 1783886120.1360633,
+    "ast_hash": "a8efe7ed0ee8a3e281946035b43d0a8b",
+    "semantic_hash": "a8efe7ed0ee8a3e281946035b43d0a8b"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/hooks/usePollingOrders.ts": {
+    "mtime": 1783886111.723003,
+    "ast_hash": "2de728d56869bdac914338f072d03959",
+    "semantic_hash": "2de728d56869bdac914338f072d03959"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/hooks/useWakeLock.ts": {
+    "mtime": 1783886127.775369,
+    "ast_hash": "29b3d5302643c42f9ac9bc07d1390f02",
+    "semantic_hash": "29b3d5302643c42f9ac9bc07d1390f02"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/apiError.test.ts": {
+    "mtime": 1783741360.3557823,
+    "ast_hash": "9c54c090d0231076fd5db5cac3144e8c",
+    "semantic_hash": "9c54c090d0231076fd5db5cac3144e8c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/apiError.ts": {
+    "mtime": 1783741019.519391,
+    "ast_hash": "c1d5a14dd951fa8f0af0ada1a19158c4",
+    "semantic_hash": "c1d5a14dd951fa8f0af0ada1a19158c4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/apiSession.ts": {
+    "mtime": 1783741034.1058362,
+    "ast_hash": "3b17eec29a09c727e920ede1ec95694d",
+    "semantic_hash": "3b17eec29a09c727e920ede1ec95694d"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/dto.ts": {
+    "mtime": 1784912502.0443106,
+    "ast_hash": "40345e276c0a9ea406feda5c527dc701",
+    "semantic_hash": "40345e276c0a9ea406feda5c527dc701"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/orderTransition.ts": {
+    "mtime": 1784912066.515065,
+    "ast_hash": "7c15d1fa984ac148bbf4a132f55a9b79",
+    "semantic_hash": "7c15d1fa984ac148bbf4a132f55a9b79"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/respond.ts": {
+    "mtime": 1783741064.5213826,
+    "ast_hash": "c17e6757b0db26d5362133807de5db42",
+    "semantic_hash": "c17e6757b0db26d5362133807de5db42"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/http/serializers.ts": {
+    "mtime": 1784913397.858141,
+    "ast_hash": "65cc040b52b5421947dbf947921a33d9",
+    "semantic_hash": "65cc040b52b5421947dbf947921a33d9"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/smoke.test.ts": {
+    "mtime": 1781126629.496454,
+    "ast_hash": "2bb74b3a8efd101c7e604e28b459f065",
+    "semantic_hash": "2bb74b3a8efd101c7e604e28b459f065"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/tailwind.config.ts": {
+    "mtime": 1781126197.2184591,
+    "ast_hash": "469d8e5fbd1798618c46c3dd38ddb912",
+    "semantic_hash": "469d8e5fbd1798618c46c3dd38ddb912"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/tests/setup/testingLibrary.ts": {
+    "mtime": 1784600282.4230747,
+    "ast_hash": "3e66ae2dd577882227376cfa41ac2b8c",
+    "semantic_hash": "3e66ae2dd577882227376cfa41ac2b8c"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/tsconfig.json": {
+    "mtime": 1781126176.104126,
+    "ast_hash": "18112bdefb77a8cd8f5b163a9118c614",
+    "semantic_hash": "18112bdefb77a8cd8f5b163a9118c614"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/vitest.config.mts": {
+    "mtime": 1784600274.6077085,
+    "ast_hash": "5775bea8c3f703c881499a4bff428ff7",
+    "semantic_hash": "5775bea8c3f703c881499a4bff428ff7"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.github/workflows/ci.yml": {
+    "mtime": 1784600745.4733136,
+    "ast_hash": "7878997403d6bc0d99f6d5acca4894c4",
+    "semantic_hash": "7878997403d6bc0d99f6d5acca4894c4"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/skills/graphify/SKILL.md": {
+    "mtime": 1784913704.4400203,
+    "ast_hash": "3d92d652ba3e4bba18e83a7e68d5b596",
+    "semantic_hash": "3d92d652ba3e4bba18e83a7e68d5b596"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/specs/restaurant-pos/design.md": {
+    "mtime": 1783741387.9055846,
+    "ast_hash": "803c1897f27ecdf296ed3a4409993ec0",
+    "semantic_hash": "803c1897f27ecdf296ed3a4409993ec0"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/specs/restaurant-pos/plan-v2.md": {
+    "mtime": 1785159783.361122,
+    "ast_hash": "3812172b3cf8c2a7bf1fd5bcfb7bb019",
+    "semantic_hash": "3812172b3cf8c2a7bf1fd5bcfb7bb019"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/specs/restaurant-pos/requirements.md": {
+    "mtime": 1784597836.7977054,
+    "ast_hash": "afb04a94924ee01f95609081d13d30ba",
+    "semantic_hash": "afb04a94924ee01f95609081d13d30ba"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/specs/restaurant-pos/tasks.md": {
+    "mtime": 1783887969.017258,
+    "ast_hash": "8c093a5f21a572e1bda4c1b9452c7c79",
+    "semantic_hash": "8c093a5f21a572e1bda4c1b9452c7c79"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/.kiro/steering/graphify.md": {
+    "mtime": 1783899942.0030212,
+    "ast_hash": "35d9fdc12ba2c629adaaa0d71f51bd22",
+    "semantic_hash": "35d9fdc12ba2c629adaaa0d71f51bd22"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/sistema-ordenes-camarones-louisiana-spec.md": {
+    "mtime": 1781124448.314789,
+    "ast_hash": "01b4d6da22df91e31df785172914606e",
+    "semantic_hash": "01b4d6da22df91e31df785172914606e"
+  },
+  "/Users/mauriciopesantezg/restaurant-pos/src/presentation/README.md": {
+    "mtime": 1781126283.9952781,
+    "ast_hash": "eafaad7d80b961b2f6a5154e4d4751db",
+    "semantic_hash": "eafaad7d80b961b2f6a5154e4d4751db"
+  }
+}

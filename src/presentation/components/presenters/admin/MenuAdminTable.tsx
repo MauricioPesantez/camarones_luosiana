@@ -1,11 +1,13 @@
 "use client";
 
-import type { MenuItemDTO } from "@/presentation/http/dto";
+import type { CategoryDTO, MenuItemDTO } from "@/presentation/http/dto";
 
-import { etiquetaDisponibilidad, formatMoney } from "./menu";
+import { etiquetaDisponibilidad, formatMoney, nombreDeCategoria } from "./menu";
 
 export interface MenuAdminTableProps {
   readonly items: readonly MenuItemDTO[];
+  /** Para mostrar el nombre de la categoría en vez de su identificador. */
+  readonly categorias: readonly CategoryDTO[];
   readonly onEditar: (item: MenuItemDTO) => void;
   readonly onEliminar: (item: MenuItemDTO) => void;
   readonly onToggleDisponible: (item: MenuItemDTO) => void;
@@ -20,6 +22,7 @@ export interface MenuAdminTableProps {
  */
 export function MenuAdminTable({
   items,
+  categorias,
   onEditar,
   onEliminar,
   onToggleDisponible,
@@ -43,7 +46,8 @@ export function MenuAdminTable({
           <div className="min-w-[8rem] flex-1">
             <p className="font-medium text-foreground">{item.nombre}</p>
             <p className="text-xs text-muted-foreground">
-              {item.categoriaId} · {formatMoney(item.precio)} ·{" "}
+              {nombreDeCategoria(categorias, item.categoriaId)} ·{" "}
+              {formatMoney(item.precio)} ·{" "}
               {etiquetaDisponibilidad(item)}
             </p>
           </div>

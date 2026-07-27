@@ -5,6 +5,7 @@ import type {
   Category as CategoryRow,
   MenuItem as MenuItemRow,
   MovimientoCaja as MovimientoCajaRow,
+  OrdenEvento as OrdenEventoRow,
   Order as OrderRow,
   OrderItem as OrderItemRow,
   User as UserRow,
@@ -18,8 +19,11 @@ import { MovimientoCaja } from "@/domain/caja/MovimientoCaja";
 import { TipoMovimiento } from "@/domain/caja/TipoMovimiento";
 import { Category } from "@/domain/menu/Category";
 import { MenuItem } from "@/domain/menu/MenuItem";
+import type { Faltante } from "@/domain/order/Faltante";
 import { MetodoPago } from "@/domain/order/MetodoPago";
 import { Money } from "@/domain/order/Money";
+import { OrdenEvento } from "@/domain/order/OrdenEvento";
+import { OrdenEventoTipo } from "@/domain/order/OrdenEventoTipo";
 import { Order } from "@/domain/order/Order";
 import { OrderChannel } from "@/domain/order/OrderChannel";
 import { OrderItem } from "@/domain/order/OrderItem";
@@ -66,7 +70,7 @@ export function moneyToDecimalOrNull(money: Money | null): string | null {
 /* -------------------------------------------------------------------------- */
 
 export function toCategoryDomain(row: CategoryRow): Category {
-  return Category.crear({ id: row.id, nombre: row.nombre });
+  return Category.crear({ id: row.id, nombre: row.nombre, orden: row.orden });
 }
 
 export function toMenuItemDomain(row: MenuItemRow): MenuItem {
@@ -92,6 +96,7 @@ export function toOrderItemDomain(row: OrderItemRow): OrderItem {
     nombrePlato: row.nombrePlato,
     precioUnit: decimalToMoney(row.precioUnit),
     cantidad: row.cantidad,
+    observacion: row.observacion,
   });
 }
 
@@ -114,6 +119,10 @@ export function toOrderDomain(row: OrderRowWithItems): Order {
     total: decimalToMoney(row.total),
     metodoPago: (row.metodoPago as MetodoPago | null) ?? null,
     comprobanteUrl: row.comprobanteUrl,
+    observacion: row.observacion,
+    modificada: row.modificada,
+    aprobadaSinStock: row.aprobadaSinStock,
+    faltantes: (row.faltantes as Faltante[] | null) ?? [],
     items: row.items.map(toOrderItemDomain),
     creadoPorId: row.creadoPorId,
   });
@@ -180,6 +189,28 @@ export function toAuditEntryDomain(row: AuditEntryRow): AuditEntry {
     entidadTipo: row.entidadTipo,
     entidadId: row.entidadId,
     detalle: row.detalle as Record<string, unknown> | null,
+    timestamp: row.timestamp,
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Historial de la orden (R23)                                                */
+/* -------------------------------------------------------------------------- */
+
+export function toOrdenEventoDomain(row: OrdenEventoRow): OrdenEvento {
+  return OrdenEvento.crear({
+    id: row.id,
+    orderId: row.orderId,
+    // La columna es texto libre en la base; el enum es la autoridad en dominio.
+    tipo: row.tipo as OrdenEventoTipo,
+    usuarioId: row.usuarioId,
+    rol: row.rol,
+    descripcion: row.descripcion,
+    itemAfectado: row.itemAfectado,
+    antes: row.antes,
+    despues: row.despues,
+    razon: row.razon,
+    impacto: decimalToMoneyOrNull(row.impacto),
     timestamp: row.timestamp,
   });
 }

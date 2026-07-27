@@ -1,3 +1,5 @@
+import type { SessionUser } from "@/application/ports/AuthService";
+import type { Clock } from "@/application/ports/Clock";
 import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { Order } from "@/domain/order/Order";
@@ -6,18 +8,31 @@ import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
-/** Estados en los que se permite agregar ítems (R5.1, R5.5: running tab). */
+import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
+
+/**
+ * Estados en los que se permite agregar ítems **sin razón** (R5.1, R5.5).
+ *
+ * `ABIERTA` es antes de cocina y `ENTREGADA` es la cuenta abierta (running tab),
+ * que R22.1 deja fuera de su alcance. Los tres estados intermedios
+ * (`ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`) van por
+ * `ModificarOrdenEnCocina`, que exige razón y deja rastro (R22.2): si se
+ * admitieran también aquí, cualquiera esquivaría la razón usando este endpoint.
+ */
 const ESTADOS_PERMITEN_AGREGAR: readonly OrderStatus[] = [
   OrderStatus.ABIERTA,
-  OrderStatus.EN_PREPARACION,
   OrderStatus.ENTREGADA,
 ];
 
 /** Datos de entrada para agregar un ítem a una orden. */
 export interface AgregarItemInput {
   orderId: string;
+  /** Autor, de la sesión firmada; queda en el historial (R23.6). */
+  actor: SessionUser;
   menuItemId: string;
   cantidad: number;
+  /** Indicación de preparación de la línea (R19.1). */
+  observacion?: string | null;
 }
 
 /**
@@ -29,18 +44,22 @@ export interface AgregarItemInput {
  * confirma o se revierte junto (Property 7): no se decrementa stock sin guardar
  * la orden.
  *
- * Permitido en `ABIERTA`, `EN_PREPARACION` y `ENTREGADA` (cuenta abierta /
- * running tab). En cualquier otro estado se rechaza.
+ * Permitido en `ABIERTA` y `ENTREGADA` (cuenta abierta / running tab). Una vez
+ * la orden salió a cocina, agregar pasa por `ModificarOrdenEnCocina` (R22).
+ *
+ * Si la orden ya tiene una línea del mismo plato con la misma observación, el
+ * dominio incrementa esa línea en vez de duplicarla (R5.7).
  */
 export class AgregarItemAOrden {
   constructor(
     private readonly tx: TransactionRunner,
     private readonly ids: IdGenerator,
+    private readonly clock: Clock,
   ) {}
 
   async ejecutar(input: AgregarItemInput): Promise<Result<Order>> {
     try {
-      const order = await this.tx.run(async ({ orders, menu }) => {
+      const order = await this.tx.run(async ({ orders, menu, historial }) => {
         const order = await orders.obtener(input.orderId);
         if (!order) {
           throw new DomainError(
@@ -80,11 +99,32 @@ export class AgregarItemAOrden {
           nombrePlato: plato.nombre,
           precioUnit: plato.precio,
           cantidad: input.cantidad,
+          observacion: input.observacion,
         });
-        order.agregarItem(item);
+        // `agregarItem` fusiona con una línea igual (R5.7): la cantidad final de
+        // la línea resultante es la que se registra, no siempre `input.cantidad`.
+        const linea = order.agregarItem(item);
         order.recalcular();
 
         await orders.guardar(order);
+
+        await registrarEvento(
+          {
+            historial,
+            ids: this.ids,
+            orderId: order.id,
+            actor: input.actor,
+            timestamp: this.clock.now(),
+          },
+          {
+            tipo: OrdenEventoTipo.ITEM_AGREGADO,
+            descripcion: `Agregó ${input.cantidad}× ${plato.nombre}`,
+            itemAfectado: plato.nombre,
+            despues: String(linea.cantidad),
+            impacto: plato.precio.multiplica(input.cantidad),
+          },
+        );
+
         return order;
       });
 

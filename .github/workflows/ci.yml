@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# Una ejecución por rama: un push nuevo cancela la anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: Tipos, pruebas y build
+    runs-on: ubuntu-latest
+
+    env:
+      # Valores falsos, no secretos. El cliente Prisma se instancia al importar
+      # el módulo y `next build` importa el contenedor de dependencias, así que
+      # estas variables tienen que existir; la build no abre ninguna conexión.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
+      JWT_SECRET: valor-solo-para-ci-no-es-un-secreto
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Los tipos del cliente Prisma son generados: sin esto `tsc` no compila.
+      - name: Generar cliente Prisma
+        run: npx prisma generate
+
+      - name: Comprobar tipos
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      # La migración es la única parte que no se puede comprobar sin base de
+      # datos. Al menos se valida que el esquema y las migraciones no divergen.
+      - name: Comprobar formato del esquema Prisma
+        run: npx prisma validate

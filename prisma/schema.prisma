@@ -26,6 +26,7 @@ enum OrderChannel {
 
 enum OrderStatus {
   ABIERTA
+  PENDIENTE_APROBACION
   ENVIADA_A_COCINA
   EN_PREPARACION
   LISTA
@@ -74,12 +75,17 @@ model User {
   ordenes     Order[]
   movimientos MovimientoCaja[]
   auditorias  AuditEntry[]
+  eventos     OrdenEvento[]
 }
 
 model Category {
   id     String     @id @default(cuid())
   nombre String     @unique
+  /// Posición de presentación (R3.8). Menor primero; empates por nombre.
+  orden  Int        @default(0)
   items  MenuItem[]
+
+  @@index([orden])
 }
 
 model MenuItem {
@@ -109,14 +115,46 @@ model Order {
   total            Decimal          @default(0) @db.Decimal(10, 2)
   metodoPago       MetodoPago?
   comprobanteUrl   String?
+  /// Indicación de preparación para la orden completa, máx. 200 (R19.2, R19.6).
+  observacion      String?
+  /// Alterada después de salir a cocina; el KDS la destaca (R22.4, R22.5).
+  modificada       Boolean          @default(false)
+  /// Aprobada para producirse pese a faltar stock; el KDS lo marca (R21.4, R21.7).
+  aprobadaSinStock Boolean          @default(false)
+  /// Snapshot de platos faltantes al pedir la aprobación (R21.2), como JSON.
+  faltantes        Json?
   creadoPorId      String
   creadoPor        User             @relation(fields: [creadoPorId], references: [id])
   items            OrderItem[]
   movimientos      MovimientoCaja[]
+  eventos          OrdenEvento[]
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
   @@index([estado])
+}
+
+/// Asiento inmutable de la línea de tiempo de una orden (R23). Nunca se
+/// actualiza ni se borra; solo se inserta y se lee.
+model OrdenEvento {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  tipo         String
+  usuarioId    String
+  usuario      User     @relation(fields: [usuarioId], references: [id])
+  /// Rol del autor al momento del evento, ya legible (p. ej. "ADMIN").
+  rol          String
+  descripcion  String
+  itemAfectado String?
+  antes        String?
+  despues      String?
+  razon        String?
+  /// Impacto económico del evento cuando aplica (R23.2).
+  impacto      Decimal? @db.Decimal(10, 2)
+  timestamp    DateTime @default(now())
+
+  @@index([orderId, timestamp])
 }
 
 model OrderItem {
@@ -128,6 +166,8 @@ model OrderItem {
   nombrePlato String // snapshot del nombre al momento del pedido
   precioUnit  Decimal  @db.Decimal(10, 2) // snapshot del precio
   cantidad    Int
+  /// Indicación de preparación de la línea, máx. 200 (R19.1, R19.6).
+  observacion String?
 }
 
 model CajaSession {

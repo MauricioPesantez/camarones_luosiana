@@ -1,4 +1,10 @@
-import type { MenuItemDTO, OrderDTO } from "@/presentation/http/dto";
+import type { AccionModificacion } from "@/application/use-cases/orders/ModificarOrdenEnCocina";
+import type {
+  MenuItemDTO,
+  ModificacionOrdenDTO,
+  OrdenEventoDTO,
+  OrderDTO,
+} from "@/presentation/http/dto";
 import type { MetodoPago } from "@/domain/order/MetodoPago";
 import type { OrderChannel } from "@/domain/order/OrderChannel";
 
@@ -8,6 +14,8 @@ import { apiFetch } from "./client";
 export interface CrearOrdenItemPayload {
   menuItemId: string;
   cantidad: number;
+  /** Indicación de preparación de la línea (R19.1). */
+  observacion?: string | null;
 }
 
 export interface CrearOrdenPayload {
@@ -19,6 +27,8 @@ export interface CrearOrdenPayload {
   envio?: number;
   /** Ítems del carrito. Se crean junto con la orden en una sola operación. */
   items?: CrearOrdenItemPayload[];
+  /** Indicación de preparación para la orden completa (R19.2). */
+  observacion?: string | null;
 }
 
 /** `GET /api/menu` — platos con disponibilidad y stock. */
@@ -50,6 +60,29 @@ export function marcarLista(orderId: string): Promise<OrderDTO> {
   });
 }
 
+/**
+ * `POST /api/orders/[id]/modificar` — aplica el diff completo sobre una orden ya
+ * enviada a cocina, con razón obligatoria (R22). Una sola petición: el ajuste de
+ * stock, los cambios y la auditoría van en la misma transacción (R22.8).
+ */
+export function modificarOrden(
+  orderId: string,
+  razon: string,
+  acciones: readonly AccionModificacion[],
+): Promise<ModificacionOrdenDTO> {
+  return apiFetch<ModificacionOrdenDTO>(`/api/orders/${orderId}/modificar`, {
+    method: "POST",
+    body: JSON.stringify({ razon, acciones }),
+  });
+}
+
+/** `POST /api/orders/[id]/entregar` — despacha la orden al cliente (R6.4, R6.9). */
+export function entregarOrden(orderId: string): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}/entregar`, {
+    method: "POST",
+  });
+}
+
 /** `POST /api/orders` — crea una orden `ABIERTA` por canal, con sus ítems (R4, R5.1). */
 export function crearOrden(payload: CrearOrdenPayload): Promise<OrderDTO> {
   return apiFetch<OrderDTO>("/api/orders", {
@@ -67,6 +100,35 @@ export function agregarItem(
   return apiFetch<OrderDTO>(`/api/orders/${orderId}/items`, {
     method: "POST",
     body: JSON.stringify({ menuItemId, cantidad }),
+  });
+}
+
+/**
+ * `PATCH /api/orders/[id]/items/[itemId]` — cambia cantidad y/o observación de
+ * una línea (R5.6, R19.1).
+ *
+ * `cantidad` es **absoluta**, no un incremento: por eso el stepper puede
+ * agrupar varios toques en una sola petición sin descontar stock de más.
+ */
+export function cambiarItem(
+  orderId: string,
+  itemId: string,
+  cambios: { cantidad?: number; observacion?: string | null },
+): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}/items/${itemId}`, {
+    method: "PATCH",
+    body: JSON.stringify(cambios),
+  });
+}
+
+/** `PATCH /api/orders/[id]` — observación de preparación de la orden (R19.2). */
+export function establecerObservacion(
+  orderId: string,
+  observacion: string | null,
+): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ observacion }),
   });
 }
 
@@ -119,5 +181,52 @@ export function cancelarOrden(
   return apiFetch<OrderDTO>(`/api/orders/${orderId}/cancelar`, {
     method: "POST",
     body: JSON.stringify(motivo ? { motivo } : {}),
+  });
+}
+
+/** `GET /api/orders/[id]/historial` — línea de tiempo de la orden (R23, admin). */
+export async function listarHistorial(
+  orderId: string,
+): Promise<OrdenEventoDTO[]> {
+  const { eventos } = await apiFetch<{ eventos: OrdenEventoDTO[] }>(
+    `/api/orders/${orderId}/historial`,
+  );
+  return eventos;
+}
+
+/**
+ * `POST /api/orders/solicitar-aprobacion` — crea una orden pendiente cuando el
+ * carrito excede el stock (R21.1, R21.2). Mismo payload que `crearOrden`.
+ */
+export function solicitarAprobacion(
+  payload: CrearOrdenPayload,
+): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>("/api/orders/solicitar-aprobacion", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** `GET /api/orders/pendientes-aprobacion` — órdenes por aprobar (R21.3, admin). */
+export async function pendientesAprobacion(): Promise<OrderDTO[]> {
+  const { orders } = await apiFetch<{ orders: OrderDTO[] }>(
+    "/api/orders/pendientes-aprobacion",
+  );
+  return orders;
+}
+
+/** `POST /api/orders/[id]/aprobar` — aprueba una orden sin stock (R21.4, admin). */
+export function aprobarOrden(orderId: string, razon: string): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}/aprobar`, {
+    method: "POST",
+    body: JSON.stringify({ razon }),
+  });
+}
+
+/** `POST /api/orders/[id]/rechazar` — rechaza una orden sin stock (R21.5, admin). */
+export function rechazarOrden(orderId: string, razon: string): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}/rechazar`, {
+    method: "POST",
+    body: JSON.stringify({ razon }),
   });
 }

@@ -1,6 +1,11 @@
 "use client";
 
+import { MAX_OBSERVACION } from "@/domain/order/OrderItem";
+
 const money = (n: number) => `$${n.toFixed(2)}`;
+
+const BOTON_PASO =
+  "min-h-[44px] min-w-[44px] rounded-md border border-input text-lg font-medium text-foreground hover:bg-muted disabled:opacity-40";
 
 /** Línea mostrada en el carrito (orden persistida o borrador). */
 export interface CartLine {
@@ -9,6 +14,8 @@ export interface CartLine {
   nombrePlato: string;
   precioUnit: number;
   cantidad: number;
+  /** Indicación de preparación de la línea, o `null` si no tiene (R19.1). */
+  observacion?: string | null;
 }
 
 /**
@@ -26,17 +33,39 @@ export interface CartView {
 
 export interface CartProps {
   readonly view: CartView;
-  readonly onQuitar: (id: string) => void;
-  /** Si false, oculta los botones de quitar (orden no editable). */
+  /**
+   * Elimina la línea. Ausente cuando el estado de la orden no lo admite: la ✕
+   * no se pinta en vez de pintarse para fallar (p. ej. en `ENTREGADA`, donde la
+   * cuenta abierta solo acumula).
+   */
+  readonly onQuitar?: (id: string) => void;
+  /**
+   * Fija la cantidad de una línea (R5.6). Recibe el valor **absoluto**, no un
+   * incremento, igual que el endpoint.
+   */
+  readonly onCantidad?: (id: string, cantidad: number) => void;
+  /** Registra la indicación de preparación de la línea (R19.1). */
+  readonly onObservacion?: (id: string, observacion: string) => void;
+  /** Si false, oculta los controles de edición (orden no editable). */
   readonly editable?: boolean;
 }
 
 /**
  * Carrito de la orden: ítems, cantidades y totales (subtotal, envases, envío,
- * total). Presentacional puro; emite `onQuitar` por ítem. Los montos ya vienen
- * calculados (por el dominio en el DTO o por `resumenBorrador` en el borrador).
+ * total). Presentacional puro; emite `onQuitar`, `onCantidad` y `onObservacion`.
+ * Los montos ya vienen calculados (por el dominio en el DTO o por
+ * `resumenBorrador` en el borrador).
+ *
+ * El `−` se deshabilita en 1: bajar a cero no elimina la línea (R5.6), para eso
+ * está la ✕, que además restaura el stock completo.
  */
-export function Cart({ view, onQuitar, editable = true }: CartProps) {
+export function Cart({
+  view,
+  onQuitar,
+  onCantidad,
+  onObservacion,
+  editable = true,
+}: CartProps) {
   if (view.items.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
@@ -49,23 +78,75 @@ export function Cart({ view, onQuitar, editable = true }: CartProps) {
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col divide-y divide-border">
         {view.items.map((item) => (
-          <li key={item.id} className="flex items-center gap-3 py-3">
-            <span className="w-8 text-sm font-medium text-muted-foreground">
-              {item.cantidad}×
-            </span>
-            <span className="flex-1 text-foreground">{item.nombrePlato}</span>
-            <span className="text-sm text-muted-foreground">
-              {money(item.precioUnit * item.cantidad)}
-            </span>
-            {editable && (
-              <button
-                type="button"
-                onClick={() => onQuitar(item.id)}
-                aria-label={`Quitar ${item.nombrePlato}`}
-                className="min-h-[44px] min-w-[44px] rounded-md text-destructive hover:bg-muted"
-              >
-                ✕
-              </button>
+          <li key={item.id} className="flex flex-col gap-2 py-3">
+            <div className="flex items-center gap-2">
+              {editable && onCantidad ? (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onCantidad(item.id, item.cantidad - 1)}
+                    disabled={item.cantidad <= 1}
+                    aria-label={`Quitar una unidad de ${item.nombrePlato}`}
+                    className={BOTON_PASO}
+                  >
+                    −
+                  </button>
+                  {/* `<output>` y no `<span>`: tiene rol implícito, así que su
+                      `aria-label` sí se expone y el lector anuncia la nueva
+                      cantidad al pulsar −/+. Un `span` sin rol no lo garantiza. */}
+                  <output
+                    aria-label={`Cantidad de ${item.nombrePlato}`}
+                    className="w-8 text-center text-sm font-medium text-foreground"
+                  >
+                    {item.cantidad}
+                  </output>
+                  <button
+                    type="button"
+                    onClick={() => onCantidad(item.id, item.cantidad + 1)}
+                    aria-label={`Agregar una unidad de ${item.nombrePlato}`}
+                    className={BOTON_PASO}
+                  >
+                    +
+                  </button>
+                </div>
+              ) : (
+                <span className="w-8 text-sm font-medium text-muted-foreground">
+                  {item.cantidad}×
+                </span>
+              )}
+
+              <span className="flex-1 text-foreground">{item.nombrePlato}</span>
+              <span className="text-sm text-muted-foreground">
+                {money(item.precioUnit * item.cantidad)}
+              </span>
+              {editable && onQuitar && (
+                <button
+                  type="button"
+                  onClick={() => onQuitar(item.id)}
+                  aria-label={`Quitar ${item.nombrePlato}`}
+                  className="min-h-[44px] min-w-[44px] rounded-md text-destructive hover:bg-muted"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {editable && onObservacion ? (
+              <input
+                type="text"
+                value={item.observacion ?? ""}
+                onChange={(e) => onObservacion(item.id, e.target.value)}
+                maxLength={MAX_OBSERVACION}
+                placeholder="Indicación para cocina (opcional)"
+                aria-label={`Indicación de preparación de ${item.nombrePlato}`}
+                className="min-h-[44px] rounded-md border border-input bg-background px-3 text-sm text-foreground"
+              />
+            ) : (
+              item.observacion && (
+                <p className="text-sm text-muted-foreground">
+                  {item.observacion}
+                </p>
+              )
             )}
           </li>
         ))}

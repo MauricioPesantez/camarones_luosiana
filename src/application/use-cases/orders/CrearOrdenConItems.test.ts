@@ -1,18 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import type { SessionUser } from "@/application/ports/AuthService";
 import { MenuItem } from "@/domain/menu/MenuItem";
 import { Money } from "@/domain/order/Money";
 import { OrderChannel } from "@/domain/order/OrderChannel";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { isErr, isOk } from "@/domain/shared/Result";
+import { Role } from "@/domain/user/Role";
 
 import { CrearOrdenConItems } from "./CrearOrdenConItems";
 import {
+  FakeClock,
   FakeIdGenerator,
   FakeMenuRepository,
   FakeOrderRepository,
   FakeTransactionRunner,
 } from "./testFakes";
+
+const ACTOR: SessionUser = {
+  id: "user-1",
+  usuario: "ana",
+  nombre: "Ana",
+  roles: [Role.MESERO],
+  puedeCobrar: false,
+};
 
 function crearPlato(id: string, stock: number, precio = 5): MenuItem {
   return MenuItem.crear({
@@ -35,7 +46,7 @@ describe("CrearOrdenConItems", () => {
     orders = new FakeOrderRepository();
     menu = new FakeMenuRepository();
     tx = new FakeTransactionRunner(orders, menu);
-    crear = new CrearOrdenConItems(tx, new FakeIdGenerator());
+    crear = new CrearOrdenConItems(tx, new FakeIdGenerator(), new FakeClock());
   });
 
   it("crea la orden ABIERTA con sus ítems y descuenta el stock (R4, R5.1, R8.1)", async () => {
@@ -44,7 +55,7 @@ describe("CrearOrdenConItems", () => {
 
     const resultado = await crear.ejecutar({
       canal: OrderChannel.SALON,
-      creadoPorId: "user-1",
+      actor: ACTOR,
       mesa: 4,
       items: [
         { menuItemId: "menu-1", cantidad: 2 },
@@ -69,7 +80,7 @@ describe("CrearOrdenConItems", () => {
 
     const resultado = await crear.ejecutar({
       canal: OrderChannel.SALON,
-      creadoPorId: "user-1",
+      actor: ACTOR,
       mesa: 4,
       items: [
         { menuItemId: "menu-1", cantidad: 2 },
@@ -88,7 +99,7 @@ describe("CrearOrdenConItems", () => {
   it("rechaza una orden de salón sin mesa (R4.4)", async () => {
     const resultado = await crear.ejecutar({
       canal: OrderChannel.SALON,
-      creadoPorId: "user-1",
+      actor: ACTOR,
       items: [],
     });
 
@@ -101,7 +112,7 @@ describe("CrearOrdenConItems", () => {
   it("rechaza una orden de delivery sin dirección (R4.5)", async () => {
     const resultado = await crear.ejecutar({
       canal: OrderChannel.DELIVERY,
-      creadoPorId: "user-1",
+      actor: ACTOR,
       items: [],
     });
 
@@ -116,7 +127,7 @@ describe("CrearOrdenConItems", () => {
 
     const resultado = await crear.ejecutar({
       canal: OrderChannel.DELIVERY,
-      creadoPorId: "user-1",
+      actor: ACTOR,
       clienteDireccion: "Av. Siempre Viva 123",
       envio: Money.de(2),
       items: [{ menuItemId: "menu-1", cantidad: 2 }],

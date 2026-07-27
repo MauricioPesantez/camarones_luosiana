@@ -1,4 +1,5 @@
 import { DomainError } from "../shared/DomainError";
+import type { Faltante } from "./Faltante";
 import { MetodoPago } from "./MetodoPago";
 import { Money } from "./Money";
 import { OrderChannel } from "./OrderChannel";
@@ -33,6 +34,14 @@ export interface OrderProps {
   /** URL del comprobante de transferencia asociado a la orden (R9.3). */
   comprobanteUrl?: string | null;
   items?: OrderItem[];
+  /** Indicación de preparación para la orden completa (R19.2). */
+  observacion?: string | null;
+  /** ¿Fue alterada después de salir a cocina? (R22.4, R22.5). */
+  modificada?: boolean;
+  /** ¿Se aprobó su producción pese a faltar stock? (R21.4, R21.7). */
+  aprobadaSinStock?: boolean;
+  /** Snapshot de platos faltantes al pedir la aprobación (R21.2). */
+  faltantes?: readonly Faltante[];
   /** Id del usuario que creó la orden. */
   creadoPorId: string;
 }
@@ -69,6 +78,10 @@ export class Order {
     private _total: Money,
     private _metodoPago: MetodoPago | null,
     private _comprobanteUrl: string | null,
+    private _observacion: string | null,
+    private _modificada: boolean,
+    private _aprobadaSinStock: boolean,
+    private readonly _faltantes: readonly Faltante[],
     private readonly _items: OrderItem[],
   ) {}
 
@@ -115,6 +128,10 @@ export class Order {
       props.total ?? Money.cero(),
       props.metodoPago ?? null,
       props.comprobanteUrl ?? null,
+      OrderItem.normalizarObservacion(props.observacion),
+      props.modificada ?? false,
+      props.aprobadaSinStock ?? false,
+      props.faltantes ? [...props.faltantes] : [],
       props.items ? [...props.items] : [],
     );
   }
@@ -132,9 +149,12 @@ export class Order {
    * vacía y por tanto rechazan toda transición (R6.7).
    *
    * - ABIERTA → ENVIADA_A_COCINA (R6.1) | CANCELADA (R6.8)
+   * - PENDIENTE_APROBACION → ENVIADA_A_COCINA (aprobar, R21.4) | CANCELADA
+   *   (rechazar, solo admin, R21.5/R21.6)
    * - ENVIADA_A_COCINA → EN_PREPARACION (R6.2) | CANCELADA (solo admin, R7.1/R7.2)
    * - EN_PREPARACION → LISTA (R6.3) | CANCELADA (solo admin, R7.1/R7.2)
-   * - LISTA → ENTREGADA (R6.4)
+   * - LISTA → ENTREGADA (R6.4) | EN_PREPARACION (R6.10, R22.4: la orden recibió
+   *   ítems nuevos y vuelve a la cola de cocina)
    * - ENTREGADA → ENTREGADA (cuenta abierta) | COBRADA (R6.5)
    * - COBRADA → CERRADA (R6.6) | CANCELADA (solo admin, R7.2)
    * - CERRADA → (terminal)
@@ -144,12 +164,16 @@ export class Order {
     Record<OrderStatus, readonly OrderStatus[]>
   > = {
     [OrderStatus.ABIERTA]: [OrderStatus.ENVIADA_A_COCINA, OrderStatus.CANCELADA],
+    [OrderStatus.PENDIENTE_APROBACION]: [
+      OrderStatus.ENVIADA_A_COCINA,
+      OrderStatus.CANCELADA,
+    ],
     [OrderStatus.ENVIADA_A_COCINA]: [
       OrderStatus.EN_PREPARACION,
       OrderStatus.CANCELADA,
     ],
     [OrderStatus.EN_PREPARACION]: [OrderStatus.LISTA, OrderStatus.CANCELADA],
-    [OrderStatus.LISTA]: [OrderStatus.ENTREGADA],
+    [OrderStatus.LISTA]: [OrderStatus.ENTREGADA, OrderStatus.EN_PREPARACION],
     [OrderStatus.ENTREGADA]: [OrderStatus.ENTREGADA, OrderStatus.COBRADA],
     [OrderStatus.COBRADA]: [OrderStatus.CERRADA, OrderStatus.CANCELADA],
     [OrderStatus.CERRADA]: [],
@@ -162,10 +186,23 @@ export class Order {
    * (R6.8).
    */
   private static readonly CANCELACION_REQUIERE_ADMIN: readonly OrderStatus[] = [
+    OrderStatus.PENDIENTE_APROBACION,
     OrderStatus.ENVIADA_A_COCINA,
     OrderStatus.EN_PREPARACION,
     OrderStatus.COBRADA,
   ];
+
+  /**
+   * Estados alcanzables desde `estado`, en solo lectura (R6).
+   *
+   * Único acceso público a la tabla de transiciones. Existe para que la prueba
+   * de contrato de la interfaz derive del dominio las aristas que debe cubrir,
+   * en vez de mantener una copia que puede desincronizarse: si aquí aparece una
+   * arista nueva, esa prueba falla hasta que se clasifique (Property 10).
+   */
+  static transicionesDesde(estado: OrderStatus): readonly OrderStatus[] {
+    return Order.TRANSICIONES[estado];
+  }
 
   /** Indica si el estado actual es terminal (no admite más transiciones). */
   esTerminal(): boolean {
@@ -302,13 +339,83 @@ export class Order {
     return [...this._items];
   }
 
+  /** Indicación de preparación de la orden completa, o `null` (R19.2). */
+  get observacion(): string | null {
+    return this._observacion;
+  }
+
+  /** Registra o borra la indicación de preparación de la orden (R19.2). */
+  cambiarObservacion(observacion: string | null): void {
+    this._observacion = OrderItem.normalizarObservacion(observacion);
+  }
+
   /**
-   * Agrega un ítem a la orden (gestión trivial del arreglo). El recálculo de
-   * totales tras agregar lo realiza `recalcular()` (Tarea 4.2), invocado por el
-   * caso de uso `AgregarItemAOrden`.
+   * ¿La orden fue alterada después de salir a cocina? (R22.5).
+   *
+   * Cocina lo necesita para no servir una comanda desactualizada: la tarjeta del
+   * KDS destaca las órdenes modificadas (R22.4).
    */
-  agregarItem(item: OrderItem): void {
+  get modificada(): boolean {
+    return this._modificada;
+  }
+
+  /**
+   * Marca la orden como modificada (R22.5). Es un pestillo: una vez encendido no
+   * se apaga, porque la señal es "esta comanda ya no es la que imprimimos" y eso
+   * sigue siendo cierto tras cualquier cambio posterior.
+   */
+  marcarModificada(): void {
+    this._modificada = true;
+  }
+
+  /** ¿Se aprobó su producción pese a faltar stock? (R21.7). */
+  get aprobadaSinStock(): boolean {
+    return this._aprobadaSinStock;
+  }
+
+  /**
+   * Snapshot de los platos faltantes al pedir la aprobación (R21.2). Copia
+   * defensiva: es evidencia congelada, no se muta después.
+   */
+  get faltantes(): readonly Faltante[] {
+    return [...this._faltantes];
+  }
+
+  /**
+   * Marca la orden como producida con aprobación pese a faltar stock (R21.4).
+   * El KDS lo muestra (R21.7). Pestillo: refleja un hecho histórico que no se
+   * revierte.
+   */
+  marcarAprobadaSinStock(): void {
+    this._aprobadaSinStock = true;
+  }
+
+  /** Busca una línea por su id, o `null` si no está en la orden. */
+  itemPorId(itemId: string): OrderItem | null {
+    return this._items.find((it) => it.id === itemId) ?? null;
+  }
+
+  /**
+   * Agrega un ítem a la orden y devuelve la línea resultante.
+   *
+   * Si ya existe una línea del mismo plato **y con la misma observación**, se
+   * incrementa su cantidad en vez de crear una línea duplicada (R5.7); el
+   * `item` recibido se descarta y se devuelve la línea existente. Con
+   * observaciones distintas no se fusiona: para cocina son platos diferentes.
+   *
+   * El recálculo de totales lo realiza `recalcular()`, invocado por el caso de
+   * uso.
+   */
+  agregarItem(item: OrderItem): OrderItem {
+    const fusionable = this._items.find((it) =>
+      it.fusionableCon(item.menuItemId, item.observacion),
+    );
+    if (fusionable) {
+      fusionable.cambiarCantidad(fusionable.cantidad + item.cantidad);
+      return fusionable;
+    }
     this._items.push(item);
+    return item;
   }
 
   /**

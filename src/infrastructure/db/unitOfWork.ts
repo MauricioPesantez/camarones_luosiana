@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { PrismaAuditRepository } from "./repositories/PrismaAuditRepository";
 import { PrismaCajaRepository } from "./repositories/PrismaCajaRepository";
 import { PrismaMenuRepository } from "./repositories/PrismaMenuRepository";
+import { PrismaOrdenEventoRepository } from "./repositories/PrismaOrdenEventoRepository";
 import { PrismaOrderRepository } from "./repositories/PrismaOrderRepository";
 import { PrismaUserRepository } from "./repositories/PrismaUserRepository";
 
@@ -21,6 +22,7 @@ export interface UnitOfWork {
   caja: PrismaCajaRepository;
   users: PrismaUserRepository;
   audit: PrismaAuditRepository;
+  historial: PrismaOrdenEventoRepository;
 }
 
 /** Construye los repositorios atados al cliente Prisma indicado. */
@@ -31,6 +33,7 @@ export function buildRepositories(db: PrismaClientLike): UnitOfWork {
     caja: new PrismaCajaRepository(db),
     users: new PrismaUserRepository(db),
     audit: new PrismaAuditRepository(db),
+    historial: new PrismaOrdenEventoRepository(db),
   };
 }
 
