@@ -58,6 +58,7 @@ function orden(estado: OrderStatus, overrides: Partial<OrderDTO> = {}): OrderDTO
     envases: 0,
     envio: 0,
     total: 10,
+    creadoPorNombre: "María",
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,

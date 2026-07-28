@@ -33,6 +33,7 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     envases: 0.5,
     envio: 2,
     total: 17.5,
+    creadoPorNombre: "María",
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,

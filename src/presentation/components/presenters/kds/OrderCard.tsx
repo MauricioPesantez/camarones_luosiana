@@ -7,9 +7,11 @@ import {
   anchoBarra,
   clasesBarraUrgencia,
   clasesUrgencia,
+  etiquetaCanal,
   etiquetaUrgencia,
   puedeIniciar,
   puedeMarcarLista,
+  referenciaOrden,
   sinAtender,
   urgenciaDe,
 } from "./kds";
@@ -21,12 +23,6 @@ export interface OrderCardProps {
   readonly onIniciar: (order: OrderDTO) => void;
   readonly onMarcarLista: (order: OrderDTO) => void;
 }
-
-const REFERENCIA_CANAL = (o: OrderDTO): string => {
-  if (o.canal === "SALON") return o.mesa ? `Mesa ${o.mesa}` : "Salón";
-  if (o.canal === "DELIVERY") return "Delivery";
-  return "Retirar";
-};
 
 /**
  * Tarjeta de una orden en el KDS. Presentacional puro: pinta ítems, el semáforo
@@ -46,24 +42,49 @@ export function OrderCard({
     <article
       className={
         destacada
-          ? "flex flex-col gap-3 rounded-lg border-2 border-primary bg-primary/5 p-4"
-          : "flex flex-col gap-3 rounded-lg border border-border p-4"
+          ? "flex flex-col gap-4 rounded-lg border-2 border-primary bg-primary/5 p-5 shadow-sm"
+          : "flex flex-col gap-4 rounded-lg border-2 border-border bg-card p-5 shadow-sm"
       }
     >
-      <header className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-foreground">#{order.numero}</h2>
-        {destacada ? (
-          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
-            Nueva
-          </span>
-        ) : order.estado === OrderStatus.LISTA ? (
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            Lista
-          </span>
-        ) : null}
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="rounded-full bg-secondary px-3 py-1 text-base font-bold uppercase tracking-wide text-secondary-foreground"
+              data-testid="canal"
+            >
+              {etiquetaCanal(order.canal)}
+            </span>
+            {destacada ? (
+              <span className="rounded-full bg-primary px-3 py-1 text-base font-bold text-primary-foreground">
+                Nueva
+              </span>
+            ) : order.estado === OrderStatus.LISTA ? (
+              <span className="rounded-full bg-muted px-3 py-1 text-base font-bold text-muted-foreground">
+                Lista
+              </span>
+            ) : null}
+          </div>
+          <h2
+            className="truncate text-3xl font-bold leading-tight text-foreground"
+            data-testid="referencia-orden"
+          >
+            {referenciaOrden(order)}
+          </h2>
+          <p
+            className="text-lg font-semibold text-muted-foreground"
+            data-testid="mesero"
+          >
+            Mesero: {order.creadoPorNombre || "Sin identificar"}
+          </p>
+        </div>
+        <span
+          className="shrink-0 text-2xl font-bold tabular-nums text-foreground"
+          aria-label={`Orden número ${order.numero}`}
+        >
+          #{order.numero}
+        </span>
       </header>
-
-      <p className="text-sm text-muted-foreground">{REFERENCIA_CANAL(order)}</p>
 
       {/* R24.3/R24.4: minutos transcurridos, barra de progreso y nivel. La
           etiqueta acompaña al color para que el nivel no dependa solo del tono
@@ -118,7 +139,7 @@ export function OrderCard({
           Va arriba de los ítems porque es la advertencia de leerlos de nuevo. */}
       {order.modificada && (
         <p
-          className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive"
+          className="rounded-md border-2 border-destructive bg-destructive/10 px-4 py-3 text-lg font-bold text-destructive"
           data-testid="orden-modificada"
         >
           Modificada · revisa los ítems
@@ -129,7 +150,7 @@ export function OrderCard({
           alcance. Se distingue de "modificada" en texto y en tono. */}
       {order.aprobadaSinStock && (
         <p
-          className="rounded-md border border-primary bg-primary/10 px-3 py-2 text-sm font-semibold text-foreground"
+          className="rounded-md border-2 border-primary bg-primary/10 px-4 py-3 text-lg font-bold text-foreground"
           data-testid="orden-aprobada-sin-stock"
         >
           Aprobada sin stock · prepara lo disponible
@@ -137,26 +158,38 @@ export function OrderCard({
       )}
 
       {order.observacion && (
-        <p
-          className="rounded-md border-l-4 border-primary bg-muted px-3 py-2 text-sm font-semibold text-foreground"
+        <div
+          className="rounded-md border-l-8 border-primary bg-muted px-4 py-3 text-foreground"
           data-testid="observacion-orden"
         >
-          {order.observacion}
-        </p>
+          <p className="text-base font-bold uppercase tracking-wide">
+            Observación general
+          </p>
+          <p className="text-2xl font-bold leading-snug">{order.observacion}</p>
+        </div>
       )}
 
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-3">
         {order.items.map((item) => (
-          <li key={item.id} className="flex flex-col text-foreground">
-            <span className="flex gap-2">
-              <span className="font-semibold">{item.cantidad}×</span>
+          <li
+            key={item.id}
+            className="flex flex-col gap-1 rounded-md bg-muted/60 px-4 py-3 text-foreground"
+            data-testid="orden-item"
+          >
+            <span className="flex items-baseline gap-3 text-2xl font-bold leading-tight">
+              <span className="shrink-0 text-3xl tabular-nums">
+                {item.cantidad}×
+              </span>
               <span>{item.nombrePlato}</span>
             </span>
             {/* R19.3: la indicación va pegada a su ítem y se distingue del
                 nombre del plato para que no se lea como parte del pedido. */}
             {item.observacion && (
-              <span className="ml-6 border-l-2 border-primary pl-2 text-sm font-medium text-muted-foreground">
-                {item.observacion}
+              <span
+                className="ml-10 border-l-4 border-primary pl-3 text-xl font-semibold leading-snug text-foreground"
+                data-testid="observacion-item"
+              >
+                Nota: {item.observacion}
               </span>
             )}
           </li>
@@ -167,7 +200,7 @@ export function OrderCard({
         <button
           type="button"
           onClick={() => onIniciar(order)}
-          className="min-h-[44px] rounded-md bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/90"
+          className="min-h-[52px] rounded-md bg-primary px-4 text-lg font-bold text-primary-foreground hover:bg-primary/90"
         >
           Iniciar preparación
         </button>
@@ -176,7 +209,7 @@ export function OrderCard({
         <button
           type="button"
           onClick={() => onMarcarLista(order)}
-          className="min-h-[44px] rounded-md bg-primary px-4 font-medium text-primary-foreground hover:bg-primary/90"
+          className="min-h-[52px] rounded-md bg-primary px-4 text-lg font-bold text-primary-foreground hover:bg-primary/90"
         >
           Marcar lista
         </button>

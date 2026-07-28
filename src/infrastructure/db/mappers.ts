@@ -101,8 +101,15 @@ export function toOrderItemDomain(row: OrderItemRow): OrderItem {
   });
 }
 
-/** Fila de `Order` con sus ítems incluidos (resultado de `include: { items }`). */
-export type OrderRowWithItems = OrderRow & { items: OrderItemRow[] };
+/**
+ * Fila de `Order` con sus ítems y, cuando la consulta lo incluye, el nombre del
+ * usuario creador. La relación es opcional para conservar la reutilización del
+ * mapper en pruebas y adaptadores que solo necesitan reconstruir el agregado.
+ */
+export type OrderRowWithItems = OrderRow & {
+  items: OrderItemRow[];
+  creadoPor?: { nombre: string };
+};
 
 export function toOrderDomain(row: OrderRowWithItems): Order {
   return Order.crear({
@@ -128,6 +135,7 @@ export function toOrderDomain(row: OrderRowWithItems): Order {
     enviadaACocinaEn: row.enviadaACocinaEn,
     items: row.items.map(toOrderItemDomain),
     creadoPorId: row.creadoPorId,
+    creadoPorNombre: row.creadoPor?.nombre ?? null,
   });
 }
 

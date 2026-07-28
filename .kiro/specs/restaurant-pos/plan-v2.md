@@ -182,11 +182,16 @@ F0 Desbloquear ──▶ F1 Operación real ──▶ F2 Impresión ──▶ F5
   - **Verificado:** `tsc --noEmit`, `next lint`, `prisma validate`, `next build` y 529 pruebas en verde (28 en `kds.test.ts`, 14 en `OrderCard.test.tsx`, 7 en `EnviarACocina.test.ts`, 18 de contraste, 4 de `PlatoForm`)
   - **Queda abierto:** `--destructive` en tema oscuro da 3.88:1 con su foreground y no llega a AA. Es preexistente y afecta a toda la aplicación (botones de borrar, textos de error), no al semáforo, que ya no lo usa. Corresponde a F3
 
-- [ ] **1.6 KDS legible a distancia**
+- [x] **1.6 KDS legible a distancia**
   - Recuperar de producción lo que funcionaba: ítems en tipografía grande, badge de canal, mesa o cliente, mesero, observaciones destacadas, marca de orden modificada
   - Cocina lee la pantalla a más de un metro; hoy la tarjeta usa el mismo tamaño de texto que un formulario
+  - **Hecho:** la tarjeta recupera la jerarquía que funcionaba en producción sin copiar su modelo inseguro ni sus colores literales: badge exhaustivo de Canal, mesa o nombre de cliente como título de `text-3xl`, número de orden separado, mesero, cantidades en `text-3xl`, platos y observaciones generales en `text-2xl`, notas por ítem en `text-xl`, y acciones de 52 px con texto grande. Las marcas `Nueva`, `Lista`, `Modificada` y `Aprobada sin stock` conservan texto además del tono
+  - **El nombre del mesero cruza las capas sin duplicarse en la base.** `Order` conserva `creadoPorId` como identidad y admite `creadoPorNombre` como enriquecimiento de solo lectura; `PrismaOrderRepository` incluye `creadoPor.nombre` junto con los ítems en todas sus lecturas y `toOrderDTO` lo expone. La fuente de verdad sigue siendo `User.nombre`, no se añadió columna ni migración, React no consulta infraestructura y no aparece un N+1 por tarjeta
+  - **View-model puro y exhaustivo:** `etiquetaCanal` es un `Record<OrderChannel, string>` —un canal nuevo no compila hasta tener rótulo— y `referenciaOrden` decide mesa/cliente con fallbacks legibles para órdenes históricas incompletas. `OrderCard` solo pinta el DTO; `KdsContainer` conserva polling, reloj y acciones
+  - **Densidad deliberada:** el tablero pasa de cuatro a tres columnas en escritorio y de `sm` a `md` para la segunda columna. Así cada tarjeta conserva ancho para la tipografía de cocina; comprobado en navegador real a 1366×900 (tres columnas) y 768×1024 (dos columnas), sin overflow horizontal ni recortes en los elementos operativos
+  - **Verificado:** `tsc --noEmit`, `next lint`, `prisma validate`, `next build` y 538 pruebas en verde. El trinquete incluye 31 pruebas puras de KDS, 17 de render de `OrderCard` y 2 del mapper Prisma para el enriquecimiento del creador
 
-- [ ] **1.7 Máquina de estados dependiente del canal (R4.6, R9.6, R9.7, R24)** *(ampliada: era solo "cobro anticipado por canal")*
+- [~] **1.7 Máquina de estados dependiente del canal (R4.6, R9.6, R9.7, R24)** *(ampliada: era solo "cobro anticipado por canal")*
   - Esta tarea es lo que reemplaza al rol `digital` de producción: la capacidad pasa a ser del Canal, no del rol
   - `CobrarOrden` acepta Órdenes `DELIVERY` y `RETIRAR` desde `ENVIADA_A_COCINA` en adelante
   - Una Orden cobrada antes de estar lista **permanece en la cola del KDS** hasta marcarse `LISTA` (R9.7): el cobro deja de ser sinónimo del fin del ciclo

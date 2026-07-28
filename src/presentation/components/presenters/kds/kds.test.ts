@@ -12,6 +12,7 @@ import {
   clasesBarraUrgencia,
   clasesUrgencia,
   colaCocina,
+  etiquetaCanal,
   etiquetaUrgencia,
   mensajeConfirmarLista,
   mensajeOrdenLista,
@@ -20,6 +21,7 @@ import {
   porcentajeConsumido,
   puedeIniciar,
   puedeMarcarLista,
+  referenciaOrden,
   sinAtender,
   urgenciaDe,
   type NivelUrgencia,
@@ -50,6 +52,7 @@ function orden(
     envases: 0,
     envio: 0,
     total: 0,
+    creadoPorNombre: "María",
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,
@@ -138,6 +141,60 @@ describe("colaCocina", () => {
       AHORA,
     );
     expect(cola.map((o) => o.numero)).toEqual([5, 10, 20, 8]);
+  });
+});
+
+describe("identidad operativa de la orden", () => {
+  it("da una etiqueta legible y exhaustiva a cada canal", () => {
+    expect(etiquetaCanal(OrderChannel.SALON)).toBe("Salón");
+    expect(etiquetaCanal(OrderChannel.RETIRAR)).toBe("Retirar");
+    expect(etiquetaCanal(OrderChannel.DELIVERY)).toBe("Delivery");
+  });
+
+  it("usa la mesa como referencia principal en salón", () => {
+    expect(
+      referenciaOrden(orden(OrderStatus.EN_PREPARACION, 1, { mesa: 12 })),
+    ).toBe("Mesa 12");
+  });
+
+  it("usa el nombre del cliente para retirar y delivery", () => {
+    expect(
+      referenciaOrden(
+        orden(OrderStatus.EN_PREPARACION, 1, {
+          canal: OrderChannel.RETIRAR,
+          mesa: null,
+          clienteNombre: "Ana",
+        }),
+      ),
+    ).toBe("Ana");
+    expect(
+      referenciaOrden(
+        orden(OrderStatus.EN_PREPARACION, 2, {
+          canal: OrderChannel.DELIVERY,
+          mesa: null,
+          clienteNombre: "Luis",
+        }),
+      ),
+    ).toBe("Luis");
+  });
+
+  it("degrada a una referencia legible para órdenes históricas incompletas", () => {
+    expect(
+      referenciaOrden(
+        orden(OrderStatus.EN_PREPARACION, 1, {
+          canal: OrderChannel.RETIRAR,
+          mesa: null,
+        }),
+      ),
+    ).toBe("Cliente por retirar");
+    expect(
+      referenciaOrden(
+        orden(OrderStatus.EN_PREPARACION, 2, {
+          canal: OrderChannel.DELIVERY,
+          mesa: null,
+        }),
+      ),
+    ).toBe("Cliente delivery");
   });
 });
 

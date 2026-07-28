@@ -54,6 +54,12 @@ export interface OrderProps {
   enviadaACocinaEn?: Date | null;
   /** Id del usuario que creó la orden. */
   creadoPorId: string;
+  /**
+   * Nombre legible del usuario creador, enriquecido por el repositorio para
+   * superficies operativas como el KDS. No participa en invariantes ni se
+   * persiste en `Order`: la fuente de verdad sigue siendo `User.nombre`.
+   */
+  creadoPorNombre?: string | null;
 }
 
 /**
@@ -77,6 +83,7 @@ export class Order {
     readonly numero: number,
     readonly canal: OrderChannel,
     readonly creadoPorId: string,
+    readonly creadoPorNombre: string | null,
     private _estado: OrderStatus,
     private _mesa: number | null,
     private _clienteNombre: string | null,
@@ -129,6 +136,7 @@ export class Order {
       props.numero,
       props.canal,
       creadoPorId,
+      props.creadoPorNombre?.trim() || null,
       props.estado ?? OrderStatus.ABIERTA,
       props.mesa ?? null,
       props.clienteNombre ?? null,

@@ -77,7 +77,7 @@ export function KdsContainer() {
   return (
     <section className="p-4">
       <header className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-bold text-foreground">Cocina</h1>
+        <h1 className="text-2xl font-bold text-foreground">Cocina</h1>
         <div className="flex items-center gap-3">
           {error && (
             <span className="text-sm text-destructive" role="status">
@@ -88,7 +88,7 @@ export function KdsContainer() {
             <button
               type="button"
               onClick={activar}
-              className="min-h-[44px] rounded-md border border-input px-4 text-sm font-medium text-foreground hover:bg-muted"
+              className="min-h-[44px] rounded-md border border-input px-4 text-base font-semibold text-foreground hover:bg-muted"
             >
               Activar sonido
             </button>

@@ -47,6 +47,8 @@ export function toOrderDTO(order: Order) {
     envases: order.envases.toDecimal(),
     envio: order.envio.toDecimal(),
     total: order.total.toDecimal(),
+    /** Nombre actual del creador, resuelto por el repositorio desde `User`. */
+    creadoPorNombre: order.creadoPorNombre,
     observacion: order.observacion,
     modificada: order.modificada,
     aprobadaSinStock: order.aprobadaSinStock,

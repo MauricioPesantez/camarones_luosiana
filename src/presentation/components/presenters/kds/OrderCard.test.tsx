@@ -38,6 +38,7 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     envases: 0,
     envio: 0,
     total: 10,
+    creadoPorNombre: "María",
     observacion: null,
     modificada: false,
     aprobadaSinStock: false,
@@ -70,12 +71,40 @@ function pintar(order: OrderDTO) {
 }
 
 describe("OrderCard del KDS", () => {
+  it("muestra canal, mesa y mesero con jerarquía legible a distancia", () => {
+    pintar(orden({ mesa: 8, creadoPorNombre: "María" }));
+
+    expect(screen.getByTestId("canal").textContent).toBe("Salón");
+    expect(screen.getByTestId("referencia-orden").textContent).toBe("Mesa 8");
+    expect(screen.getByTestId("mesero").textContent).toBe("Mesero: María");
+    expect(screen.getByTestId("referencia-orden").className).toContain("text-3xl");
+  });
+
+  it("muestra el cliente como referencia en pedidos externos", () => {
+    pintar(
+      orden({
+        canal: OrderChannel.DELIVERY,
+        mesa: null,
+        clienteNombre: "Ana",
+      }),
+    );
+
+    expect(screen.getByTestId("canal").textContent).toBe("Delivery");
+    expect(screen.getByTestId("referencia-orden").textContent).toBe("Ana");
+  });
+
+  it("mantiene los ítems en tipografía grande", () => {
+    pintar(orden());
+    expect(screen.getByTestId("orden-item").textContent).toMatch(/2×Ceviche/);
+    expect(screen.getByTestId("orden-item").innerHTML).toContain("text-2xl");
+  });
+
   it("muestra la indicación de toda la orden (R19.2, R19.4)", () => {
     pintar(orden({ observacion: "Todo sin picante" }));
 
-    expect(screen.getByTestId("observacion-orden").textContent).toBe(
-      "Todo sin picante",
-    );
+    const observacion = screen.getByTestId("observacion-orden");
+    expect(observacion.textContent).toContain("Todo sin picante");
+    expect(observacion.innerHTML).toContain("text-2xl");
   });
 
   it("muestra la indicación de cada línea junto a su plato (R19.1, R19.3)", () => {
@@ -94,7 +123,9 @@ describe("OrderCard del KDS", () => {
       }),
     );
 
-    expect(screen.getByText("Sin cebolla")).not.toBeNull();
+    const nota = screen.getByTestId("observacion-item");
+    expect(nota.textContent).toBe("Nota: Sin cebolla");
+    expect(nota.className).toContain("text-xl");
   });
 
   it("no pinta bloques vacíos cuando no hay indicaciones", () => {
@@ -105,9 +136,9 @@ describe("OrderCard del KDS", () => {
   it("destaca una orden modificada para que cocina relea los ítems (R22.4)", () => {
     pintar(orden({ modificada: true }));
 
-    expect(screen.getByTestId("orden-modificada").textContent).toMatch(
-      /Modificada/i,
-    );
+    const marca = screen.getByTestId("orden-modificada");
+    expect(marca.textContent).toMatch(/Modificada/i);
+    expect(marca.className).toContain("text-lg");
   });
 
   it("una orden intacta no lleva la marca de modificada", () => {

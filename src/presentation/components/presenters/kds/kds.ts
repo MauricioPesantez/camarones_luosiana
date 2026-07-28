@@ -1,3 +1,4 @@
+import { OrderChannel } from "@/domain/order/OrderChannel";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import type { OrderDTO } from "@/presentation/http/dto";
 
@@ -46,6 +47,44 @@ const ESTADOS_POR_COCINAR: readonly OrderStatus[] = [
 /** Una orden sin atender es la que llegó a cocina y aún no se inicia (R14.3). */
 export function sinAtender(order: OrderDTO): boolean {
   return order.estado === OrderStatus.ENVIADA_A_COCINA;
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Identidad operativa de la orden                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Etiquetas cortas y exhaustivas para el badge de canal. Se mantienen en la
+ * lógica de vista pura para que agregar un canal rompa la compilación hasta que
+ * cocina reciba un nombre legible (R17.9).
+ */
+const ETIQUETAS_CANAL: Record<OrderChannel, string> = {
+  [OrderChannel.SALON]: "Salón",
+  [OrderChannel.RETIRAR]: "Retirar",
+  [OrderChannel.DELIVERY]: "Delivery",
+};
+
+/** Etiqueta legible del canal para el badge de la tarjeta. */
+export function etiquetaCanal(canal: OrderChannel): string {
+  return ETIQUETAS_CANAL[canal];
+}
+
+/**
+ * Referencia principal que cocina necesita para despachar: mesa en salón y
+ * cliente en pedidos externos. Los fallbacks siguen siendo legibles si una
+ * orden histórica antecede a la validación obligatoria de esos datos.
+ */
+export function referenciaOrden(order: OrderDTO): string {
+  if (order.canal === OrderChannel.SALON) {
+    return order.mesa ? `Mesa ${order.mesa}` : "Salón";
+  }
+  const cliente = order.clienteNombre?.trim();
+  if (cliente) {
+    return cliente;
+  }
+  return order.canal === OrderChannel.DELIVERY
+    ? "Cliente delivery"
+    : "Cliente por retirar";
 }
 
 /* -------------------------------------------------------------------------- */

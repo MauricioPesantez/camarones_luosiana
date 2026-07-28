@@ -9,6 +9,12 @@ import { PrismaClientLike } from "../client";
 import { moneyToDecimal, toOrderDomain } from "../mappers";
 import { prisma } from "../prisma";
 
+/** Relaciones necesarias para reconstruir una orden y presentarla sin N+1. */
+const ORDER_INCLUDE = {
+  items: true,
+  creadoPor: { select: { nombre: true } },
+} as const;
+
 /** Serializa el snapshot de faltantes a JSON de Prisma (o `JsonNull`). */
 function faltantesToJson(
   faltantes: readonly Faltante[],
@@ -77,7 +83,7 @@ export class PrismaOrderRepository implements OrderRepository {
           })),
         },
       },
-      include: { items: true },
+      include: ORDER_INCLUDE,
     });
     return toOrderDomain(row);
   }
@@ -85,7 +91,7 @@ export class PrismaOrderRepository implements OrderRepository {
   async obtener(id: string): Promise<Order | null> {
     const row = await this.db.order.findUnique({
       where: { id },
-      include: { items: true },
+      include: ORDER_INCLUDE,
     });
     return row ? toOrderDomain(row) : null;
   }
@@ -93,7 +99,7 @@ export class PrismaOrderRepository implements OrderRepository {
   async activas(): Promise<Order[]> {
     const rows = await this.db.order.findMany({
       where: { estado: { notIn: ESTADOS_NO_ACTIVOS } },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: { createdAt: "asc" },
     });
     return rows.map(toOrderDomain);
@@ -102,7 +108,7 @@ export class PrismaOrderRepository implements OrderRepository {
   async pendientesAprobacion(): Promise<Order[]> {
     const rows = await this.db.order.findMany({
       where: { estado: OrderStatus.PENDIENTE_APROBACION },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: { createdAt: "asc" },
     });
     return rows.map(toOrderDomain);
@@ -116,7 +122,7 @@ export class PrismaOrderRepository implements OrderRepository {
   async cobradas(): Promise<Order[]> {
     const rows = await this.db.order.findMany({
       where: { estado: OrderStatus.COBRADA },
-      include: { items: true },
+      include: ORDER_INCLUDE,
       orderBy: { createdAt: "asc" },
     });
     return rows.map(toOrderDomain);
