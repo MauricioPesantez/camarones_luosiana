@@ -1,6 +1,8 @@
 import { OrdenEventoTipo } from "@/domain/order/OrdenEventoTipo";
-import { OrderStatus } from "@/domain/order/OrderStatus";
+import { esOrderStatus } from "@/domain/order/OrderStatus";
 import type { OrdenEventoDTO } from "@/presentation/http/dto";
+
+import { etiquetaEstado } from "../order/estadoOrden";
 
 /**
  * Lógica de vista pura del historial de la orden (R23). Sin React ni fetching:
@@ -45,18 +47,6 @@ const TONOS: Record<OrdenEventoTipo, TonoEvento> = {
   [OrdenEventoTipo.APROBACION_RECHAZADA]: "alerta",
 };
 
-/** Etiquetas legibles de estado, para no mostrar el enum crudo en `antes/después`. */
-const ESTADOS: Record<OrderStatus, string> = {
-  [OrderStatus.ABIERTA]: "Abierta",
-  [OrderStatus.PENDIENTE_APROBACION]: "Por aprobar",
-  [OrderStatus.ENVIADA_A_COCINA]: "En cocina",
-  [OrderStatus.EN_PREPARACION]: "Preparando",
-  [OrderStatus.LISTA]: "Lista",
-  [OrderStatus.ENTREGADA]: "Entregada",
-  [OrderStatus.COBRADA]: "Cobrada",
-  [OrderStatus.CERRADA]: "Cerrada",
-  [OrderStatus.CANCELADA]: "Cancelada",
-};
 
 export function etiquetaTipo(tipo: OrdenEventoDTO["tipo"]): string {
   return ETIQUETAS[tipo as OrdenEventoTipo] ?? tipo;
@@ -69,7 +59,7 @@ export function tonoDe(tipo: OrdenEventoDTO["tipo"]): TonoEvento {
 /** Traduce un valor de `antes`/`después`: si es un estado, su etiqueta legible. */
 export function etiquetaValor(valor: string | null): string | null {
   if (valor === null) return null;
-  return ESTADOS[valor as OrderStatus] ?? valor;
+  return esOrderStatus(valor) ? etiquetaEstado(valor) : valor;
 }
 
 /** "En cocina → Preparando" cuando hay ambos; solo uno si falta el otro. */

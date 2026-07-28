@@ -65,8 +65,8 @@ function crearOrdenConItem(estado: OrderStatus, cantidad = 2): Order {
     order.transicionarA(OrderStatus.EN_PREPARACION);
   }
   if (estado === OrderStatus.COBRADA) {
+    // En salón el cobro es el paso siguiente a `LISTA`: no hay entrega (R6.4).
     order.transicionarA(OrderStatus.LISTA);
-    order.transicionarA(OrderStatus.ENTREGADA);
     order.transicionarA(OrderStatus.COBRADA);
   }
   return order;

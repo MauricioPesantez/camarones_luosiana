@@ -30,6 +30,7 @@ function filaOrden(
     faltantes: null,
     minutosEstimados: 20,
     enviadaACocinaEn: new Date("2026-07-27T19:00:00.000Z"),
+    listaEn: null,
     creadoPorId: "u1",
     createdAt: new Date("2026-07-27T18:59:00.000Z"),
     updatedAt: new Date("2026-07-27T19:00:00.000Z"),

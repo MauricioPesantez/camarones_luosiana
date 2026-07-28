@@ -12,6 +12,7 @@ describe("etiquetaEstado (R17.9)", () => {
     expect(etiquetaEstado(OrderStatus.ENVIADA_A_COCINA)).toBe("En cocina");
     expect(etiquetaEstado(OrderStatus.EN_PREPARACION)).toBe("Preparando");
     expect(etiquetaEstado(OrderStatus.LISTA)).toBe("Lista");
+    expect(etiquetaEstado(OrderStatus.EN_CAMINO)).toBe("En camino");
     expect(etiquetaEstado(OrderStatus.ENTREGADA)).toBe("Entregada");
     expect(etiquetaEstado(OrderStatus.COBRADA)).toBe("Cobrada");
     expect(etiquetaEstado(OrderStatus.CERRADA)).toBe("Cerrada");
@@ -36,6 +37,14 @@ describe("etiquetaEstado (R17.9)", () => {
 });
 
 describe("tonoEstado", () => {
+  it("EN_CAMINO tiene tono propio, fuera del semáforo de urgencia (R6.4)", () => {
+    // Ni `cerrado` —falta lo más importante para el cliente— ni `atencion`:
+    // nadie en el local puede hacer nada por el pedido mientras va en la moto.
+    expect(tonoEstado(OrderStatus.EN_CAMINO)).toBe("transito");
+    expect(clasesTono("transito")).toContain("bg-transito");
+    expect(clasesTono("transito")).toContain("text-transito-foreground");
+  });
+
   it("marca como atención los estados que esperan una acción", () => {
     expect(tonoEstado(OrderStatus.ENVIADA_A_COCINA)).toBe("atencion");
     expect(tonoEstado(OrderStatus.LISTA)).toBe("atencion");

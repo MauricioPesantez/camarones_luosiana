@@ -57,6 +57,23 @@
     --urgent-foreground: 210 40% 98%;
     --overdue: 0 74% 38%;
     --overdue-foreground: 210 40% 98%;
+
+    /*
+     * Tránsito (R6.4): el pedido salió del restaurante y todavía no llegó
+     * (`EN_CAMINO`). Es un estado, no un nivel de urgencia, así que se queda
+     * fuera de la rampa verde→ámbar→naranja→rojo de arriba: azul es el único
+     * hueco de la paleta y no puede leerse como un paso del semáforo.
+     *
+     * No reutiliza `primary` —que ya significa "nueva", "tiene nota" y
+     * "aprobada sin stock"— ni `warning`, que en la misma sesión de trabajo
+     * significa "por salir" en el KDS.
+     *
+     * Cumple las mismas dos exigencias que la escala de urgencia: relleno con
+     * texto encima (AA 1.4.3, 4.5:1) y relleno sobre la pista `--muted`
+     * (AA 1.4.11, 3:1). Medido (texto / pista): 7.73 / 7.39.
+     */
+    --transito: 214 90% 34%;
+    --transito-foreground: 210 40% 98%;
   }
 
   .dark {
@@ -96,6 +113,11 @@
     --urgent-foreground: 222.2 47.4% 11.2%;
     --overdue: 0 84% 60%;
     --overdue-foreground: 222.2 47.4% 11.2%;
+
+    /* Tránsito, invertido como el resto: relleno claro, texto oscuro encima.
+       Medido (texto / pista): 6.51 / 5.32. */
+    --transito: 214 90% 66%;
+    --transito-foreground: 222.2 47.4% 11.2%;
   }
 }
 

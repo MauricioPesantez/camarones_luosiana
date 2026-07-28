@@ -57,6 +57,17 @@ export function toOrderDTO(order: Order) {
     // que el reloj avance entre polls, no solo cada 4 segundos.
     minutosEstimados: order.minutosEstimados,
     enviadaACocinaEn: order.enviadaACocinaEn?.toISOString() ?? null,
+    /**
+     * "Lista desde" (R6.3): el mesero de salón ya no marca la entrega, así que
+     * la lista de activas le muestra cuánto lleva la orden esperando en el pase.
+     */
+    listaEn: order.listaEn?.toISOString() ?? null,
+    /**
+     * ¿Ya entró el dinero? (R9.6, R9.7). Ortogonal al estado: una orden de
+     * delivery puede estar pagada y seguir en la cola de cocina. El KDS lo marca
+     * para que cocina no la retenga y el cobro no la vuelva a ofrecer.
+     */
+    pagada: order.pagada,
     faltantes: order.faltantes.map((f) => ({
       menuItemId: f.menuItemId,
       nombre: f.nombre,

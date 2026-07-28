@@ -68,6 +68,7 @@ import { CrearOrden } from "@/application/use-cases/orders/CrearOrden";
 import { CrearOrdenConItems } from "@/application/use-cases/orders/CrearOrdenConItems";
 import { EnviarACocina } from "@/application/use-cases/orders/EnviarACocina";
 import { EstablecerObservacionOrden } from "@/application/use-cases/orders/EstablecerObservacionOrden";
+import { DespacharOrden } from "@/application/use-cases/orders/DespacharOrden";
 import { EntregarOrden } from "@/application/use-cases/orders/EntregarOrden";
 import { IniciarPreparacion } from "@/application/use-cases/orders/IniciarPreparacion";
 import { MarcarOrdenLista } from "@/application/use-cases/orders/MarcarOrdenLista";
@@ -370,6 +371,16 @@ export function getIniciarPreparacion(): IniciarPreparacion {
 /** Caso de uso de entrega de orden (R6.4, historial + notifica al KDS). */
 export function getEntregarOrden(): EntregarOrden {
   return new EntregarOrden(
+    getTransactionRunner(),
+    getIdGenerator(),
+    getClock(),
+    getRealtimeNotifier(),
+  );
+}
+
+/** Caso de uso de salida a reparto (R6.4: `LISTA → EN_CAMINO`, solo DELIVERY). */
+export function getDespacharOrden(): DespacharOrden {
+  return new DespacharOrden(
     getTransactionRunner(),
     getIdGenerator(),
     getClock(),

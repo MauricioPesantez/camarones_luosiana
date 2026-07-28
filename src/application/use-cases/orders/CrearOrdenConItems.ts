@@ -9,6 +9,8 @@ import { OrderItem } from "@/domain/order/OrderItem";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { validarDatosDeCanal } from "./datosDeCanal";
+
 import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
 
 /** Línea del carrito enviada al crear la orden. */
@@ -67,7 +69,7 @@ export class CrearOrdenConItems {
 
   async ejecutar(input: CrearOrdenConItemsInput): Promise<Result<Order>> {
     try {
-      this.validarDatosDeCanal(input);
+      validarDatosDeCanal(input);
 
       const creada = await this.tx.run(async ({ orders, menu, historial }) => {
         const order = Order.crear({
@@ -150,37 +152,6 @@ export class CrearOrdenConItems {
     }
   }
 
-  /**
-   * Reglas de datos requeridos por canal (R4.4, R4.5):
-   * - `SALON` exige un número de mesa entero positivo.
-   * - `DELIVERY` exige la dirección del cliente.
-   */
-  private validarDatosDeCanal(input: CrearOrdenConItemsInput): void {
-    if (input.canal === OrderChannel.SALON) {
-      if (input.mesa === undefined || input.mesa === null) {
-        throw new DomainError(
-          "Una orden de salón requiere el número de mesa",
-          "ORDER_SALON_SIN_MESA",
-        );
-      }
-      if (!Number.isInteger(input.mesa) || input.mesa <= 0) {
-        throw new DomainError(
-          "El número de mesa debe ser un entero positivo",
-          "ORDER_MESA_INVALIDA",
-        );
-      }
-    }
-
-    if (input.canal === OrderChannel.DELIVERY) {
-      const direccion = input.clienteDireccion?.trim();
-      if (!direccion) {
-        throw new DomainError(
-          "Una orden de delivery requiere la dirección del cliente",
-          "ORDER_DELIVERY_SIN_DIRECCION",
-        );
-      }
-    }
-  }
 }
 
 /** Texto de creación para el historial: canal, referencia y número de ítems. */

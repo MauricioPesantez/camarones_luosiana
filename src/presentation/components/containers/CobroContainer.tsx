@@ -9,12 +9,16 @@ import { sesionActual } from "@/presentation/api/auth";
 import { cobrarOrden } from "@/presentation/api/orders";
 import { useUI } from "@/presentation/components/ui";
 import { CobroPanel } from "@/presentation/components/presenters/cobro/CobroPanel";
-import { OrdenesCobrablesList } from "@/presentation/components/presenters/cobro/OrdenesCobrablesList";
+import {
+  OrdenesCobrablesList,
+  OrdenesPagadasList,
+} from "@/presentation/components/presenters/cobro/OrdenesCobrablesList";
 import {
   MENSAJE_COMPROBANTE_CARGADO,
   mensajeCobroRegistrado,
   mensajeConfirmarCobro,
   ordenesCobrables,
+  ordenesPagadasEnProduccion,
   puedeRegistrarCobro,
 } from "@/presentation/components/presenters/cobro/cobro";
 import { usePollingOrders } from "@/presentation/hooks/usePollingOrders";
@@ -44,6 +48,9 @@ export function CobroContainer() {
   }, []);
 
   const cobrables = useMemo(() => ordenesCobrables(orders), [orders]);
+  // R9.7: cobradas por anticipado y todavía en producción. No se pueden cobrar
+  // otra vez, pero el cajero necesita verlas para no darlas por perdidas.
+  const pagadas = useMemo(() => ordenesPagadasEnProduccion(orders), [orders]);
   const seleccionada = useMemo<OrderDTO | null>(
     () => cobrables.find((o) => o.id === selectedId) ?? null,
     [cobrables, selectedId],
@@ -105,6 +112,7 @@ export function CobroContainer() {
           selectedId={selectedId}
           onSelect={seleccionar}
         />
+        <OrdenesPagadasList orders={pagadas} />
       </div>
 
       {seleccionada ? (

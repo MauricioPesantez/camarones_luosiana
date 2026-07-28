@@ -9,19 +9,17 @@ import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { permiteAgregarSinRazon } from "./AgregarItemAOrden";
 import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
 
-/**
- * Estados en los que se permite editar líneas **sin razón** (R5.1, R5.5).
- *
- * Mismo corte que `AgregarItemAOrden`: una vez la orden salió a cocina, cambiar
+/*
+ * Qué órdenes admiten editar líneas **sin razón** (R5.1, R5.5) es exactamente el
+ * mismo corte que para agregarlas —`ABIERTA` y el running tab de `SALON` en
+ * `LISTA`—, así que se reutiliza `permiteAgregarSinRazon` en vez de mantener dos
+ * listas que pueden divergir. Una vez la orden salió a cocina, cambiar
  * cantidades es una modificación auditada y pasa por `ModificarOrdenEnCocina`
  * (R22.1, R22.2).
  */
-const ESTADOS_PERMITEN_EDITAR: readonly OrderStatus[] = [
-  OrderStatus.ABIERTA,
-  OrderStatus.ENTREGADA,
-];
 
 /**
  * Cambios a aplicar sobre una línea. Cada campo es opcional: se aplica solo el
@@ -85,9 +83,9 @@ export class CambiarItemDeOrden {
           );
         }
 
-        if (!ESTADOS_PERMITEN_EDITAR.includes(order.estado)) {
+        if (!permiteAgregarSinRazon(order)) {
           throw new DomainError(
-            `No se pueden editar los ítems de una orden en estado ${order.estado}`,
+            `No se pueden editar los ítems de una orden de canal ${order.canal} en estado ${order.estado}`,
             "ORDER_ESTADO_NO_PERMITE_EDITAR",
           );
         }
@@ -113,6 +111,21 @@ export class CambiarItemDeOrden {
             "ORDER_ITEM_CANTIDAD_INVALIDA",
           );
         }
+        // R22.3 × R5.5: en el running tab de `LISTA` la cantidad solo puede
+        // subir. La comida ya está hecha; bajarla aquí sería ofrecer por la
+        // puerta de atrás justo lo que la modificación auditada niega, y sin
+        // dejar motivo.
+        if (
+          order.estado === OrderStatus.LISTA &&
+          input.cantidad !== undefined &&
+          input.cantidad < item.cantidad
+        ) {
+          throw new DomainError(
+            "Con la orden lista la cantidad solo puede aumentar; reducirla es una modificación con motivo",
+            "ORDER_LISTA_NO_REDUCE",
+          );
+        }
+
         const observacion =
           input.observacion === undefined
             ? undefined
@@ -138,18 +151,38 @@ export class CambiarItemDeOrden {
         }
 
         order.recalcular();
+
+        // R6.10: unidades nuevas sobre una orden ya lista la devuelven a la
+        // cola de cocina, igual que agregar una línea. Solo puede subir (arriba
+        // se rechaza lo contrario), así que basta con detectar el cambio.
+        const estadoPrevio = order.estado;
+        if (estadoPrevio === OrderStatus.LISTA && item.cantidad > cantidadAntes) {
+          order.transicionarA(OrderStatus.EN_PREPARACION);
+        }
+
         await orders.guardar(order);
 
+        const contexto = {
+          historial,
+          ids: this.ids,
+          orderId: order.id,
+          actor: input.actor,
+          timestamp: this.clock.now(),
+        };
+
         await registrarEvento(
-          {
-            historial,
-            ids: this.ids,
-            orderId: order.id,
-            actor: input.actor,
-            timestamp: this.clock.now(),
-          },
+          contexto,
           eventoDeCambio(item, cantidadAntes, importeAntes, input),
         );
+
+        if (order.estado !== estadoPrevio) {
+          await registrarEvento(contexto, {
+            tipo: OrdenEventoTipo.CAMBIO_ESTADO,
+            descripcion: "Devuelta a cocina por unidades nuevas",
+            antes: estadoPrevio,
+            despues: order.estado,
+          });
+        }
 
         return order;
       });

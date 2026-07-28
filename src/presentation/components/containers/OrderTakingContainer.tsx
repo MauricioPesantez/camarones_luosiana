@@ -9,6 +9,7 @@ import {
   cambiarItem,
   cancelarOrden,
   crearOrden,
+  despacharOrden,
   enviarACocina,
   entregarOrden,
   establecerObservacion,
@@ -19,6 +20,7 @@ import {
   solicitarAprobacion,
 } from "@/presentation/api/orders";
 import { useUI } from "@/presentation/components/ui";
+import { useAhora } from "@/presentation/hooks/useAhora";
 
 import { Cart } from "@/presentation/components/presenters/order/Cart";
 import { EstadoBadge } from "@/presentation/components/presenters/order/EstadoBadge";
@@ -43,8 +45,10 @@ import {
   cambiarObservacionBorrador,
   borradorInicial,
   mensajeAgregado,
+  mensajeConfirmarDespacho,
   mensajeConfirmarEntrega,
   mensajeConfirmarEnvio,
+  mensajeOrdenEnCamino,
   mensajeOrdenEntregada,
   mensajeOrdenEnviada,
   mensajeQuitado,
@@ -52,6 +56,7 @@ import {
   menuConStockLocal,
   permiteEditarItems,
   permiteQuitarItems,
+  permiteReducirItems,
   puedeCrearBorrador,
   puedeEnviarACocina,
   MAX_OBSERVACION,
@@ -87,6 +92,9 @@ export function OrderTakingContainer() {
   const [errorBorrador, setErrorBorrador] = useState<string | null>(null);
   const [mostrarActivas, setMostrarActivas] = useState(false);
   const [activas, setActivas] = useState<OrderDTO[]>([]);
+  // Reloj local para el "Lista hace N min" de las órdenes de salón: el tiempo
+  // en el pase avanza aunque la lista no se vuelva a pedir al servidor.
+  const ahora = useAhora();
 
   // Carga el menú una sola vez al abrir la pantalla (no por cada ítem).
   const cargarMenu = useCallback(() => {
@@ -435,22 +443,44 @@ export function OrderTakingContainer() {
     await refrescarActivas();
   }, [refrescarActivas]);
 
-  // Despacho al cliente (R6.4): única arista que habilita el cobro posterior.
+  // Entrega al cliente (R6.4). El estado de partida depende del canal: en
+  // `RETIRAR` la orden viene de `LISTA`; en `DELIVERY`, de `EN_CAMINO`. Si ya
+  // venía pagada, el servidor cierra el ciclo en la misma transacción (R9.6).
   const entregar = useCallback(
     async (o: OrderDTO) => {
       const ok = await confirm({
         title: "Entregar orden",
-        message: mensajeConfirmarEntrega(o.numero),
+        message: mensajeConfirmarEntrega(o.numero, o.canal),
         confirmLabel: "Entregar",
       });
       if (!ok) return;
       try {
         await entregarOrden(o.id);
-        toast(mensajeOrdenEntregada);
+        toast(mensajeOrdenEntregada(o.canal));
       } catch (e) {
         toast(mensajeError(e));
       }
       // Refresca siempre: si otro terminal ya la despachó, la lista lo refleja.
+      await refrescarActivas();
+    },
+    [confirm, toast, refrescarActivas],
+  );
+
+  // Salida a reparto (R6.4): `LISTA → EN_CAMINO`, solo en delivery.
+  const despachar = useCallback(
+    async (o: OrderDTO) => {
+      const ok = await confirm({
+        title: "Marcar en camino",
+        message: mensajeConfirmarDespacho(o.numero),
+        confirmLabel: "Marcar en camino",
+      });
+      if (!ok) return;
+      try {
+        await despacharOrden(o.id);
+        toast(mensajeOrdenEnCamino);
+      } catch (e) {
+        toast(mensajeError(e));
+      }
       await refrescarActivas();
     },
     [confirm, toast, refrescarActivas],
@@ -487,6 +517,8 @@ export function OrderTakingContainer() {
           orders={activas}
           onReabrir={reabrir}
           onEntregar={entregar}
+          onDespachar={despachar}
+          ahora={ahora}
         />
       </section>
     );
@@ -572,7 +604,7 @@ export function OrderTakingContainer() {
   }
 
   // Fase 2: editar la orden
-  const editable = permiteEditarItems(order.estado);
+  const editable = permiteEditarItems(order);
   const modificable = permiteModificar(order.estado);
   const puedeCancelar = order.estado === OrderStatus.ABIERTA;
 
@@ -602,6 +634,7 @@ export function OrderTakingContainer() {
           onCantidad={editable ? cambiarCantidad : undefined}
           onObservacion={editable ? cambiarObservacionItem : undefined}
           editable={editable}
+          permiteReducir={permiteReducirItems(order)}
         />
 
         {editable && (

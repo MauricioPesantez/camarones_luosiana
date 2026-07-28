@@ -39,6 +39,8 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     aprobadaSinStock: false,
     minutosEstimados: null,
     enviadaACocinaEn: null,
+    listaEn: null,
+    pagada: false,
     faltantes: [],
     items: [
       {

@@ -52,6 +52,11 @@ export interface OrderProps {
    * (R24.7). `null` mientras la orden no haya salido a cocina.
    */
   enviadaACocinaEn?: Date | null;
+  /**
+   * Momento en que cocina la marcó `LISTA` (R6.3). `null` mientras no lo esté.
+   * Alimenta el "Lista hace N min" de la lista de órdenes activas.
+   */
+  listaEn?: Date | null;
   /** Id del usuario que creó la orden. */
   creadoPorId: string;
   /**
@@ -101,6 +106,7 @@ export class Order {
     private readonly _faltantes: readonly Faltante[],
     private _minutosEstimados: number | null,
     private _enviadaACocinaEn: Date | null,
+    private _listaEn: Date | null,
     private readonly _items: OrderItem[],
   ) {}
 
@@ -154,6 +160,7 @@ export class Order {
       props.faltantes ? [...props.faltantes] : [],
       props.minutosEstimados ?? null,
       props.enviadaACocinaEn ?? null,
+      props.listaEn ?? null,
       props.items ? [...props.items] : [],
     );
   }
@@ -163,27 +170,27 @@ export class Order {
   }
 
   /**
-   * Tabla de transiciones permitidas de la máquina de estados (R6).
-   *
-   * Mapea cada estado de origen al conjunto de estados destino alcanzables.
-   * Es data-driven y pura: la lógica de `transicionarA` solo consulta este
-   * mapa. Los estados terminales (`CERRADA`, `CANCELADA`) tienen una lista
-   * vacía y por tanto rechazan toda transición (R6.7).
+   * Tronco de la máquina de estados: las transiciones que son iguales en los
+   * tres canales (R6).
    *
    * - ABIERTA → ENVIADA_A_COCINA (R6.1) | CANCELADA (R6.8)
    * - PENDIENTE_APROBACION → ENVIADA_A_COCINA (aprobar, R21.4) | CANCELADA
    *   (rechazar, solo admin, R21.5/R21.6)
    * - ENVIADA_A_COCINA → EN_PREPARACION (R6.2) | CANCELADA (solo admin, R7.1/R7.2)
    * - EN_PREPARACION → LISTA (R6.3) | CANCELADA (solo admin, R7.1/R7.2)
-   * - LISTA → ENTREGADA (R6.4) | EN_PREPARACION (R6.10, R22.4: la orden recibió
-   *   ítems nuevos y vuelve a la cola de cocina)
-   * - ENTREGADA → ENTREGADA (cuenta abierta) | COBRADA (R6.5)
    * - COBRADA → CERRADA (R6.6) | CANCELADA (solo admin, R7.2)
-   * - CERRADA → (terminal)
-   * - CANCELADA → (terminal)
+   * - CERRADA, CANCELADA → (terminales, R6.7)
    */
-  private static readonly TRANSICIONES: Readonly<
-    Record<OrderStatus, readonly OrderStatus[]>
+  private static readonly TRONCO: Readonly<
+    Record<
+      Exclude<
+        OrderStatus,
+        | typeof OrderStatus.LISTA
+        | typeof OrderStatus.EN_CAMINO
+        | typeof OrderStatus.ENTREGADA
+      >,
+      readonly OrderStatus[]
+    >
   > = {
     [OrderStatus.ABIERTA]: [OrderStatus.ENVIADA_A_COCINA, OrderStatus.CANCELADA],
     [OrderStatus.PENDIENTE_APROBACION]: [
@@ -195,11 +202,115 @@ export class Order {
       OrderStatus.CANCELADA,
     ],
     [OrderStatus.EN_PREPARACION]: [OrderStatus.LISTA, OrderStatus.CANCELADA],
-    [OrderStatus.LISTA]: [OrderStatus.ENTREGADA, OrderStatus.EN_PREPARACION],
-    [OrderStatus.ENTREGADA]: [OrderStatus.ENTREGADA, OrderStatus.COBRADA],
     [OrderStatus.COBRADA]: [OrderStatus.CERRADA, OrderStatus.CANCELADA],
     [OrderStatus.CERRADA]: [],
     [OrderStatus.CANCELADA]: [],
+  };
+
+  /**
+   * Ruta de entrega: lo único que cambia entre canales (R6.4).
+   *
+   * "Entregar" son tres acciones físicas distintas y compartían estado y botón:
+   *
+   * ```
+   * SALON     LISTA ──▶ COBRADA                              (no hay paso de entrega)
+   * RETIRAR   LISTA ──▶ ENTREGADA ──▶ COBRADA
+   * DELIVERY  LISTA ──▶ EN_CAMINO ──▶ ENTREGADA ──▶ COBRADA
+   * ```
+   *
+   * `SALON` pierde `ENTREGADA` por decisión del negocio: el mesero sirve y cobra,
+   * y marcar "servido en mesa" era un clic por orden que nadie iba a dar de forma
+   * fiable. Los estados inalcanzables en un canal quedan con lista vacía en vez
+   * de omitirse, para que el `Record` exhaustivo obligue a decidir qué hace cada
+   * estado en cada canal.
+   *
+   * `LISTA → EN_PREPARACION` está en los tres (R6.10, R22.4: la orden recibió
+   * ítems nuevos y vuelve a la cola), pero solo en `SALON` se llega ahí sin razón
+   * obligatoria: es el running tab (R5.5), que antes vivía en el autolazo muerto
+   * `ENTREGADA → ENTREGADA`.
+   */
+  private static readonly RUTA_ENTREGA: Readonly<
+    Record<
+      OrderChannel,
+      Readonly<
+        Record<
+          | typeof OrderStatus.LISTA
+          | typeof OrderStatus.EN_CAMINO
+          | typeof OrderStatus.ENTREGADA,
+          readonly OrderStatus[]
+        >
+      >
+    >
+  > = {
+    [OrderChannel.SALON]: {
+      [OrderStatus.LISTA]: [OrderStatus.COBRADA, OrderStatus.EN_PREPARACION],
+      [OrderStatus.EN_CAMINO]: [],
+      [OrderStatus.ENTREGADA]: [],
+    },
+    [OrderChannel.RETIRAR]: {
+      [OrderStatus.LISTA]: [OrderStatus.ENTREGADA, OrderStatus.EN_PREPARACION],
+      [OrderStatus.EN_CAMINO]: [],
+      [OrderStatus.ENTREGADA]: [OrderStatus.COBRADA],
+    },
+    [OrderChannel.DELIVERY]: {
+      [OrderStatus.LISTA]: [OrderStatus.EN_CAMINO, OrderStatus.EN_PREPARACION],
+      [OrderStatus.EN_CAMINO]: [OrderStatus.ENTREGADA],
+      [OrderStatus.ENTREGADA]: [OrderStatus.COBRADA],
+    },
+  };
+
+  /**
+   * Tabla de transiciones permitidas por canal (R6, R6.4).
+   *
+   * Es data-driven y pura: la lógica de `transicionarA` solo consulta este mapa.
+   * Un estado sin salidas rechaza toda transición (R6.7), sea porque es terminal
+   * (`CERRADA`, `CANCELADA`) o porque su canal no lo alcanza nunca.
+   */
+  private static readonly TRANSICIONES: Readonly<
+    Record<OrderChannel, Readonly<Record<OrderStatus, readonly OrderStatus[]>>>
+  > = {
+    [OrderChannel.SALON]: {
+      ...Order.TRONCO,
+      ...Order.RUTA_ENTREGA[OrderChannel.SALON],
+    },
+    [OrderChannel.RETIRAR]: {
+      ...Order.TRONCO,
+      ...Order.RUTA_ENTREGA[OrderChannel.RETIRAR],
+    },
+    [OrderChannel.DELIVERY]: {
+      ...Order.TRONCO,
+      ...Order.RUTA_ENTREGA[OrderChannel.DELIVERY],
+    },
+  };
+
+  /**
+   * Estados desde los que se puede registrar el cobro, por canal.
+   *
+   * `DELIVERY` y `RETIRAR` cobran desde `ENVIADA_A_COCINA` en adelante (R9.6):
+   * es el cobro anticipado que producción resolvía con el rol `digital`, y aquí
+   * es una propiedad del Canal. `SALON` cobra en `LISTA`, que es su último paso
+   * antes de `COBRADA` (R9.2).
+   *
+   * `PENDIENTE_APROBACION` no es cobrable en ningún canal: esa orden todavía no
+   * comprometió stock y puede ser rechazada (R21).
+   */
+  private static readonly ESTADOS_COBRABLES: Readonly<
+    Record<OrderChannel, readonly OrderStatus[]>
+  > = {
+    [OrderChannel.SALON]: [OrderStatus.LISTA],
+    [OrderChannel.RETIRAR]: [
+      OrderStatus.ENVIADA_A_COCINA,
+      OrderStatus.EN_PREPARACION,
+      OrderStatus.LISTA,
+      OrderStatus.ENTREGADA,
+    ],
+    [OrderChannel.DELIVERY]: [
+      OrderStatus.ENVIADA_A_COCINA,
+      OrderStatus.EN_PREPARACION,
+      OrderStatus.LISTA,
+      OrderStatus.EN_CAMINO,
+      OrderStatus.ENTREGADA,
+    ],
   };
 
   /**
@@ -215,20 +326,29 @@ export class Order {
   ];
 
   /**
-   * Estados alcanzables desde `estado`, en solo lectura (R6).
+   * Estados alcanzables desde `estado` en un `canal` dado, en solo lectura (R6).
    *
    * Único acceso público a la tabla de transiciones. Existe para que la prueba
    * de contrato de la interfaz derive del dominio las aristas que debe cubrir,
    * en vez de mantener una copia que puede desincronizarse: si aquí aparece una
-   * arista nueva, esa prueba falla hasta que se clasifique (Property 10).
+   * arista nueva, esa prueba falla hasta que se clasifique (Property 10). Desde
+   * 1.7 itera aristas **por canal**, porque una misma arista puede existir en un
+   * canal y no en otro.
    */
-  static transicionesDesde(estado: OrderStatus): readonly OrderStatus[] {
-    return Order.TRANSICIONES[estado];
+  static transicionesDesde(
+    canal: OrderChannel,
+    estado: OrderStatus,
+  ): readonly OrderStatus[] {
+    return Order.TRANSICIONES[canal][estado];
   }
 
-  /** Indica si el estado actual es terminal (no admite más transiciones). */
+  /**
+   * Indica si el estado actual no admite más transiciones **en este canal**: o
+   * es terminal (`CERRADA`, `CANCELADA`), o es un estado que el canal no
+   * alcanza y del que, por tanto, tampoco sale.
+   */
   esTerminal(): boolean {
-    return Order.TRANSICIONES[this._estado].length === 0;
+    return Order.TRANSICIONES[this.canal][this._estado].length === 0;
   }
 
   /**
@@ -240,7 +360,8 @@ export class Order {
     nuevoEstado: OrderStatus,
     contexto?: { esAdmin?: boolean },
   ): boolean {
-    const permitido = Order.TRANSICIONES[this._estado].includes(nuevoEstado);
+    const permitido =
+      Order.TRANSICIONES[this.canal][this._estado].includes(nuevoEstado);
     if (!permitido) {
       return false;
     }
@@ -274,10 +395,10 @@ export class Order {
     nuevoEstado: OrderStatus,
     contexto?: { esAdmin?: boolean },
   ): void {
-    const permitidos = Order.TRANSICIONES[this._estado];
+    const permitidos = Order.TRANSICIONES[this.canal][this._estado];
     if (!permitidos.includes(nuevoEstado)) {
       throw new DomainError(
-        `Transición no permitida de ${this._estado} a ${nuevoEstado}`,
+        `Transición no permitida de ${this._estado} a ${nuevoEstado} en canal ${this.canal}`,
         "ORDER_TRANSICION_INVALIDA",
       );
     }
@@ -297,21 +418,76 @@ export class Order {
   }
 
   /**
-   * Registra el cobro de la orden (R6.5, R9.2, R9.3): transiciona el estado de
-   * `ENTREGADA` a `COBRADA` (haciendo cumplir la máquina de estados) y asienta
-   * el `metodoPago` y, cuando aplica, la `comprobanteUrl` del comprobante de
-   * transferencia asociado.
+   * ¿Ya entró el dinero de esta orden? (R9.6, R9.7).
    *
-   * Delega en `transicionarA` la validación de estado: si la orden no está en
-   * `ENTREGADA` lanza `ORDER_TRANSICION_INVALIDA` sin mutar el método de pago
-   * (idempotencia: una orden ya `COBRADA` no admite un segundo cobro). Los
-   * efectos sobre la caja (movimientos) los orquesta el caso de uso
+   * El pago es un hecho **ortogonal al estado**: una orden `DELIVERY` puede
+   * estar pagada y seguir en la plancha. Se deriva de `metodoPago`, que es
+   * `null` hasta el cobro y no vuelve a serlo; un booleano aparte sería estado
+   * redundante que se puede desincronizar del método y del `MovimientoCaja`.
+   */
+  get pagada(): boolean {
+    return this._metodoPago !== null;
+  }
+
+  /**
+   * ¿Se puede registrar el cobro de esta orden ahora mismo? (R9.2, R9.6).
+   *
+   * Depende del **canal** y del estado, no solo del estado: `DELIVERY` y
+   * `RETIRAR` cobran desde `ENVIADA_A_COCINA` en adelante —el cliente paga por
+   * transferencia antes de que el pedido salga— y `SALON` cobra en `LISTA`.
+   */
+  esCobrable(): boolean {
+    return (
+      !this.pagada &&
+      Order.ESTADOS_COBRABLES[this.canal].includes(this._estado)
+    );
+  }
+
+  /**
+   * Registra el pago de la orden (R9.1, R9.3, R9.6) y, **solo si el canal ya lo
+   * permite**, cierra el ciclo pasándola a `COBRADA` (R6.5).
+   *
+   * El cobro dejó de ser sinónimo del fin del ciclo. Cuando el pago llega en el
+   * último paso del canal (`SALON` en `LISTA`, `RETIRAR`/`DELIVERY` en
+   * `ENTREGADA`) los dos hechos ocurren en el mismo acto, como siempre. Cuando
+   * llega antes, la orden queda **pagada y en producción**: sigue en la cola del
+   * KDS hasta marcarse `LISTA` (R9.7) y el cierre del ciclo lo hará la entrega.
+   *
+   * Rechaza el cobro que el canal no admite todavía (o el segundo cobro de una
+   * orden ya pagada) sin mutar nada: los efectos sobre la caja los orquesta
    * `CobrarOrden` dentro de la misma transacción.
    */
-  registrarCobro(metodoPago: MetodoPago, comprobanteUrl?: string | null): void {
-    this.transicionarA(OrderStatus.COBRADA);
+  registrarPago(metodoPago: MetodoPago, comprobanteUrl?: string | null): void {
+    if (!this.esCobrable()) {
+      throw new DomainError(
+        `Una orden de canal ${this.canal} en estado ${this._estado} no admite cobro`,
+        "ORDER_NO_COBRABLE",
+      );
+    }
     this._metodoPago = metodoPago;
     this._comprobanteUrl = comprobanteUrl ?? null;
+    if (this.puedeTransicionarA(OrderStatus.COBRADA)) {
+      this.transicionarA(OrderStatus.COBRADA);
+    }
+  }
+
+  /**
+   * Cierra el ciclo de una orden que ya venía pagada (R9.6): la lleva a
+   * `COBRADA` cuando la entrega la deja en el último paso de su canal.
+   *
+   * Sin esto, una orden de delivery pagada por anticipado se quedaría en
+   * `ENTREGADA` para siempre: el cierre de caja solo recoge órdenes `COBRADA`,
+   * así que nunca cerraría, y seguiría figurando entre las activas y entre las
+   * cobrables como si debiera dinero.
+   */
+  cerrarCicloPagado(): void {
+    if (!this.pagada) {
+      throw new DomainError(
+        "No se puede cerrar el ciclo de una orden que no está pagada",
+        "ORDER_CIERRE_SIN_PAGO",
+      );
+    }
+    this.transicionarA(OrderStatus.COBRADA);
   }
 
   get mesa(): number | null {
@@ -453,6 +629,28 @@ export class Order {
     this.transicionarA(OrderStatus.ENVIADA_A_COCINA);
     this._minutosEstimados = minutosEstimados;
     this._enviadaACocinaEn = cuando;
+  }
+
+  /**
+   * Momento en que cocina marcó la orden `LISTA` (R6.3), o `null` si todavía no
+   * lo está. Se re-estampa si la orden vuelve a cocina y sale de nuevo: mide
+   * "lista desde", no "lista por primera vez".
+   */
+  get listaEn(): Date | null {
+    return this._listaEn;
+  }
+
+  /**
+   * Registra que cocina terminó la orden (R6.3): transiciona a `LISTA` y, solo
+   * si la transición se acepta, estampa el momento.
+   *
+   * Espejo de `registrarEnvioACocina`. El sello alimenta el "Lista hace N min"
+   * de la lista de órdenes activas, que es lo que compensa a salón por perder el
+   * estado `ENTREGADA`: sin clic no hay dato, pero sí hay tiempo.
+   */
+  registrarListo(cuando: Date): void {
+    this.transicionarA(OrderStatus.LISTA);
+    this._listaEn = cuando;
   }
 
   /**

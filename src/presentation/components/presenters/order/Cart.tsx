@@ -48,6 +48,13 @@ export interface CartProps {
   readonly onObservacion?: (id: string, observacion: string) => void;
   /** Si false, oculta los controles de edición (orden no editable). */
   readonly editable?: boolean;
+  /**
+   * Si false, la cantidad solo puede subir. Es el running tab de `LISTA` (R5.5):
+   * la comida ya está hecha, así que bajar la cantidad sería descontar trabajo
+   * terminado y R22.3 lo prohíbe. El `−` se deshabilita en vez de esconderse,
+   * para que la fila siga leyéndose igual en los dos casos.
+   */
+  readonly permiteReducir?: boolean;
 }
 
 /**
@@ -65,6 +72,7 @@ export function Cart({
   onCantidad,
   onObservacion,
   editable = true,
+  permiteReducir = true,
 }: CartProps) {
   if (view.items.length === 0) {
     return (
@@ -85,7 +93,7 @@ export function Cart({
                   <button
                     type="button"
                     onClick={() => onCantidad(item.id, item.cantidad - 1)}
-                    disabled={item.cantidad <= 1}
+                    disabled={item.cantidad <= 1 || !permiteReducir}
                     aria-label={`Quitar una unidad de ${item.nombrePlato}`}
                     className={BOTON_PASO}
                   >

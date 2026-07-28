@@ -31,7 +31,10 @@ const ACTOR: SessionUser = {
 const STOCK_INICIAL = 10;
 const CANTIDAD_INICIAL = 3;
 
-function montar(estado: OrderStatus = OrderStatus.ABIERTA) {
+function montar(
+  estado: OrderStatus = OrderStatus.ABIERTA,
+  canal: OrderChannel = OrderChannel.DELIVERY,
+) {
   const orders = new FakeOrderRepository();
   const menu = new FakeMenuRepository();
 
@@ -50,10 +53,12 @@ function montar(estado: OrderStatus = OrderStatus.ABIERTA) {
   const order = Order.crear({
     id: "o1",
     numero: 1,
-    canal: OrderChannel.DELIVERY,
+    canal,
     creadoPorId: "u1",
     estado,
-    clienteDireccion: "Av. 1",
+    mesa: canal === OrderChannel.SALON ? 1 : null,
+    clienteNombre: canal === OrderChannel.SALON ? null : "Ana",
+    clienteDireccion: canal === OrderChannel.DELIVERY ? "Av. 1" : null,
     items: [
       OrderItem.crear({
         id: "oi-1",
@@ -64,7 +69,9 @@ function montar(estado: OrderStatus = OrderStatus.ABIERTA) {
       }),
     ],
   });
-  order.establecerEnvio(Money.de(2));
+  if (canal === OrderChannel.DELIVERY) {
+    order.establecerEnvio(Money.de(2));
+  }
   order.recalcular();
   orders.agregar(order);
 
@@ -322,6 +329,57 @@ describe("CambiarItemDeOrden (R5.6, R5.8, R19.1)", () => {
         "ORDER_ESTADO_NO_PERMITE_EDITAR",
       );
       expect(await stockDe(menu)).toBe(STOCK_INICIAL);
+    });
+  });
+  describe("running tab de salón en LISTA (R5.5, R6.10, R22.3)", () => {
+    it("subir la cantidad devuelve la orden a cocina", async () => {
+      const { uc, orders } = montar(OrderStatus.LISTA, OrderChannel.SALON);
+
+      const resultado = await uc.ejecutar({
+        orderId: "o1",
+        actor: ACTOR,
+        orderItemId: "oi-1",
+        cantidad: CANTIDAD_INICIAL + 1,
+      });
+
+      expect(isOk(resultado)).toBe(true);
+      expect((await orders.obtener("o1"))?.estado).toBe(
+        OrderStatus.EN_PREPARACION,
+      );
+    });
+
+    it("bajar la cantidad se rechaza: la comida ya está hecha (R22.3)", async () => {
+      // Sin este corte, el stepper ofrecería por la puerta de atrás justo lo
+      // que la modificación auditada niega, y encima sin dejar motivo.
+      const { uc, menu, orders } = montar(OrderStatus.LISTA, OrderChannel.SALON);
+
+      const resultado = await uc.ejecutar({
+        orderId: "o1",
+        actor: ACTOR,
+        orderItemId: "oi-1",
+        cantidad: CANTIDAD_INICIAL - 1,
+      });
+
+      expect(isErr(resultado) && resultado.error.code).toBe(
+        "ORDER_LISTA_NO_REDUCE",
+      );
+      expect(await stockDe(menu)).toBe(STOCK_INICIAL);
+      expect((await orders.obtener("o1"))?.estado).toBe(OrderStatus.LISTA);
+    });
+
+    it("una orden LISTA de delivery no admite el running tab", async () => {
+      const { uc } = montar(OrderStatus.LISTA, OrderChannel.DELIVERY);
+
+      const resultado = await uc.ejecutar({
+        orderId: "o1",
+        actor: ACTOR,
+        orderItemId: "oi-1",
+        cantidad: CANTIDAD_INICIAL + 1,
+      });
+
+      expect(isErr(resultado) && resultado.error.code).toBe(
+        "ORDER_ESTADO_NO_PERMITE_EDITAR",
+      );
     });
   });
 });

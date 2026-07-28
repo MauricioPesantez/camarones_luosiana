@@ -133,6 +133,7 @@ export function toOrderDomain(row: OrderRowWithItems): Order {
     faltantes: (row.faltantes as Faltante[] | null) ?? [],
     minutosEstimados: row.minutosEstimados,
     enviadaACocinaEn: row.enviadaACocinaEn,
+    listaEn: row.listaEn,
     items: row.items.map(toOrderItemDomain),
     creadoPorId: row.creadoPorId,
     creadoPorNombre: row.creadoPor?.nombre ?? null,

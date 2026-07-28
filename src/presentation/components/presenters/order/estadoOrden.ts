@@ -23,6 +23,7 @@ export type TonoEstado =
   | "pendiente"
   | "atencion"
   | "curso"
+  | "transito"
   | "cerrado"
   | "anulado";
 
@@ -33,6 +34,7 @@ const ETIQUETAS: Record<OrderStatus, string> = {
   [OrderStatus.ENVIADA_A_COCINA]: "En cocina",
   [OrderStatus.EN_PREPARACION]: "Preparando",
   [OrderStatus.LISTA]: "Lista",
+  [OrderStatus.EN_CAMINO]: "En camino",
   [OrderStatus.ENTREGADA]: "Entregada",
   [OrderStatus.COBRADA]: "Cobrada",
   [OrderStatus.CERRADA]: "Cerrada",
@@ -40,8 +42,13 @@ const ETIQUETAS: Record<OrderStatus, string> = {
 };
 
 /**
- * Tono de cada estado. `atencion` marca los dos momentos en que alguien tiene
- * que hacer algo: la orden espera en cocina, o espera a que la lleven a la mesa.
+ * Tono de cada estado. `atencion` marca los momentos en que alguien tiene que
+ * hacer algo: la orden espera en cocina, o espera a que la despachen.
+ *
+ * `transito` es el pedido que ya salió pero todavía no llegó (`EN_CAMINO`,
+ * R6.4). No es `cerrado` —falta lo más importante para el cliente— ni `atencion`
+ * —nadie en el local puede hacer nada por él ahora mismo—: es un estado propio y
+ * lleva token propio.
  */
 const TONOS: Record<OrderStatus, TonoEstado> = {
   [OrderStatus.ABIERTA]: "pendiente",
@@ -49,6 +56,7 @@ const TONOS: Record<OrderStatus, TonoEstado> = {
   [OrderStatus.ENVIADA_A_COCINA]: "atencion",
   [OrderStatus.EN_PREPARACION]: "curso",
   [OrderStatus.LISTA]: "atencion",
+  [OrderStatus.EN_CAMINO]: "transito",
   [OrderStatus.ENTREGADA]: "cerrado",
   [OrderStatus.COBRADA]: "cerrado",
   [OrderStatus.CERRADA]: "cerrado",
@@ -59,12 +67,14 @@ const TONOS: Record<OrderStatus, TonoEstado> = {
  * Clases del badge por tono. Solo tokens (R17.8), sin valores literales de
  * color. Con la paleta actual `secondary`, `accent` y `muted` son el mismo
  * color, así que la distinción se apoya en relleno vs. contorno vs. opacidad;
- * F3 introducirá tokens semánticos y solo cambiará este mapa.
+ * F3 introducirá tokens semánticos y solo cambiará este mapa. `transito` ya
+ * tiene el suyo (`--transito`), con su prueba de contraste.
  */
 const CLASES_TONO: Record<TonoEstado, string> = {
   pendiente: "border border-input text-muted-foreground",
   atencion: "bg-primary text-primary-foreground",
   curso: "border border-primary/40 bg-muted text-foreground",
+  transito: "bg-transito text-transito-foreground",
   cerrado: "bg-muted text-muted-foreground",
   anulado: "bg-destructive/10 text-destructive",
 };

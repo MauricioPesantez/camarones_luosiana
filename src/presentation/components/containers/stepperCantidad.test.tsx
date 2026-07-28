@@ -38,6 +38,8 @@ const ORDEN: OrderDTO = {
   aprobadaSinStock: false,
   minutosEstimados: null,
   enviadaACocinaEn: null,
+  listaEn: null,
+  pagada: false,
   faltantes: [],
   items: [
     {

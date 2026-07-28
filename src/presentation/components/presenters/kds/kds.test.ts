@@ -58,6 +58,8 @@ function orden(
     aprobadaSinStock: false,
     minutosEstimados: null,
     enviadaACocinaEn: null,
+    listaEn: null,
+    pagada: false,
     faltantes: [],
     items: [],
     ...overrides,

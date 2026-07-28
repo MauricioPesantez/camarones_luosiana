@@ -61,7 +61,9 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 - **Plato**: Entrada del menú (`MenuItem`) con nombre, categoría, precio, foto, `stockDelDia`, `stockMinimo`, `minutosPreparacion` y `disponible`.
 - **Categoria**: Agrupación del menú (`Category`) con nombre y orden de presentación; organiza los platos en la pantalla de toma de orden.
 - **Canal**: Modalidad de la orden: `SALON`, `DELIVERY` o `RETIRAR`.
-- **Estado_Orden**: Uno de `PENDIENTE_APROBACION`, `ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`, `ENTREGADA`, `COBRADA`, `CERRADA`, `CANCELADA`. `ENVIADA_A_COCINA` y `PENDIENTE_APROBACION` son los dos estados iniciales posibles: la Orden nace en el primero, o en el segundo si sus ítems exceden el stock (R21).
+- **Estado_Orden**: Uno de `PENDIENTE_APROBACION`, `ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`, `EN_CAMINO`, `ENTREGADA`, `COBRADA`, `CERRADA`, `CANCELADA`. `ENVIADA_A_COCINA` y `PENDIENTE_APROBACION` son los dos estados iniciales posibles: la Orden nace en el primero, o en el segundo si sus ítems exceden el stock (R21). Las transiciones **dependen del Canal**: `EN_CAMINO` solo existe en `DELIVERY` y `ENTREGADA` no es alcanzable en `SALON` (R6.4).
+- **Ruta_Entrega**: Secuencia de Estados_Orden entre `LISTA` y `COBRADA`, propia de cada Canal: `SALON` cobra directamente, `RETIRAR` pasa por `ENTREGADA` y `DELIVERY` por `EN_CAMINO` y `ENTREGADA` (R6.4).
+- **Cobro_Anticipado**: Registro del pago de una Orden antes de que esté lista, disponible en los Canales `DELIVERY` y `RETIRAR` (R9.6). El pago es un hecho independiente del Estado_Orden: la Orden pagada sigue en producción hasta que su Ruta_Entrega termina.
 - **Ventana_Cancelacion**: Lapso desde la creación de una Orden durante el cual su creador puede cancelarla sin rol `admin`. Se mide con el reloj del servidor (R4.12, R4.13).
 - **Running_Tab**: Cuenta abierta de una orden que continúa acumulando ítems hasta un único cobro final.
 - **Observacion_Preparacion**: Texto libre dirigido a cocina, asociado a un Item_Orden ("sin cebolla") o a la Orden completa ("para llevar en dos fundas").
@@ -156,7 +158,7 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 2. WHEN un usuario quita un Item_Orden que había decrementado stock, THE Gestor_Menu SHALL incrementar el `stockDelDia` del Plato en la cantidad correspondiente.
 3. WHEN un usuario agrega un Item_Orden, THE Proveedor_UI SHALL mostrar un toast con el texto "{plato} agregado".
 4. WHEN un usuario quita un Item_Orden, THE Proveedor_UI SHALL mostrar un toast sutil con el texto "{plato} quitado".
-5. WHERE una Orden está en estado `ENTREGADA`, THE Gestor_Ordenes SHALL permitir agregar Items_Orden manteniendo la misma Orden abierta como Running_Tab hasta el cobro.
+5. WHERE una Orden de canal `SALON` está en estado `LISTA`, THE Gestor_Ordenes SHALL permitir agregar Items_Orden y aumentar cantidades sin exigir motivo, manteniendo la misma Orden abierta como Running_Tab hasta el cobro, y SHALL devolver el Estado_Orden a `EN_PREPARACION` (R6.10); THE Gestor_Ordenes SHALL NOT permitir reducir cantidades por esta vía (R22.3). *(Cambiado en V2: el Running_Tab vivía en `ENTREGADA`, un estado que `SALON` ya no alcanza, y su autolazo era una arista muerta —agregar ítems nunca fue un cambio de estado—.)*
 6. THE Gestor_Ordenes SHALL permitir modificar la cantidad de un Item_Orden existente sin eliminar la línea, ajustando el `stockDelDia` por la diferencia. *(Nuevo en V2: la V1 solo permitía eliminar la línea completa, obligando a rehacer el ítem.)*
 7. WHEN un usuario agrega un Plato que ya está en la Orden, THE Gestor_Ordenes SHALL incrementar la cantidad de la línea existente en lugar de crear una línea duplicada.
 8. THE Gestor_Ordenes SHALL recalcular el `total` de la Orden tras cualquier alta, baja o cambio de cantidad, conservando el Recargo_Envases y el Envio. *(Nuevo en V2: en producción editar una orden borraba silenciosamente el recargo y el envío del total.)*
@@ -170,7 +172,9 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 1. WHEN un usuario autorizado crea una Orden, THE Gestor_Ordenes SHALL registrarla directamente en Estado_Orden `ENVIADA_A_COCINA` (R4.10); WHEN un administrador aprueba una Orden en estado `PENDIENTE_APROBACION`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENVIADA_A_COCINA`. *(Cambiado en V2: eran dos pasos —crear y enviar— y el segundo se olvidaba. Éstas son ahora las dos únicas puertas de entrada a cocina.)*
 2. WHEN cocina inicia la preparación de una Orden en estado `ENVIADA_A_COCINA`, THE Gestor_Cocina SHALL cambiar el Estado_Orden a `EN_PREPARACION`.
 3. WHEN cocina marca lista una Orden en estado `EN_PREPARACION`, THE Gestor_Cocina SHALL cambiar el Estado_Orden a `LISTA`.
-4. WHEN un usuario autorizado entrega o despacha una Orden en estado `LISTA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENTREGADA`.
+4. WHEN un usuario autorizado despacha una Orden en estado `LISTA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden según la Ruta_Entrega de su Canal: `SALON` a `COBRADA` (el mesero sirve y cobra, sin paso de entrega), `RETIRAR` a `ENTREGADA` y `DELIVERY` a `EN_CAMINO`. *(Cambiado en V2: los tres Canales compartían estado y control, y "entregar" son tres acciones físicas distintas.)*
+4a. WHEN un usuario autorizado marca como entregada una Orden de canal `DELIVERY` en estado `EN_CAMINO`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `ENTREGADA`. *(Nuevo en V2: `ENTREGADA` aplastaba dos momentos que el cliente vive como distintos —la moto salió y la moto llegó—, de modo que el seguimiento decía "entregado" con el pedido todavía en la avenida.)*
+4b. THE Gestor_Ordenes SHALL NOT permitir alcanzar los estados `ENTREGADA` ni `EN_CAMINO` en una Orden de canal `SALON`, ni el estado `EN_CAMINO` en una de canal `RETIRAR`.
 5. WHEN se registra el cobro de una Orden, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `COBRADA`.
 6. WHEN se ejecuta el cierre de una Orden en estado `COBRADA`, THE Gestor_Ordenes SHALL cambiar el Estado_Orden a `CERRADA`.
 7. IF un usuario solicita una transición de estado no contemplada por la máquina de estados, THEN THE Gestor_Ordenes SHALL rechazar la transición y conservar el Estado_Orden actual.
@@ -210,12 +214,13 @@ Microservicios; integración con WhatsApp Business API; pagos con tarjeta; factu
 #### Criterios de Aceptación
 
 1. THE Gestor_Pagos SHALL aceptar como método de pago únicamente `EFECTIVO` o `TRANSFERENCIA`.
-2. WHEN un usuario con Permiso_Cobrar registra el cobro de una Orden de canal `SALON` en estado `ENTREGADA`, THE Gestor_Pagos SHALL registrar el cobro por el `total` de la Orden y cambiar el Estado_Orden a `COBRADA`.
+2. WHEN un usuario con Permiso_Cobrar registra el cobro de una Orden de canal `SALON` en estado `LISTA`, THE Gestor_Pagos SHALL registrar el cobro por el `total` de la Orden y cambiar el Estado_Orden a `COBRADA`. *(Cambiado en V2: el estado era `ENTREGADA`, que `SALON` dejó de tener con R6.4.)*
 3. WHEN un usuario registra un cobro por `TRANSFERENCIA`, THE Servicio_Almacenamiento SHALL almacenar el comprobante de transferencia subido y asociarlo a la Orden.
 4. WHEN un usuario confirma el cobro, THE Proveedor_UI SHALL solicitar confirmación con el mensaje "¿Registrar el cobro de $X en {método}?" y, al confirmar, mostrar un toast "Cobro registrado · orden #N".
 5. WHEN un usuario sube un comprobante de transferencia, THE Proveedor_UI SHALL mostrar un toast con el texto "Comprobante cargado".
 6. WHERE el Canal de una Orden es `DELIVERY` o `RETIRAR`, THE Gestor_Pagos SHALL permitir registrar el cobro desde el estado `ENVIADA_A_COCINA` en adelante, sin exigir que la Orden haya sido entregada. *(Nuevo en V2: formaliza el cobro anticipado que producción resolvía con el rol `digital`; el cliente de delivery paga por transferencia antes de que el pedido salga.)*
-7. WHERE una Orden fue cobrada antes de estar lista, THE Gestor_Cocina SHALL seguir mostrándola en la cola de cocina hasta que se marque `LISTA`.
+7. WHERE una Orden fue cobrada antes de estar lista, THE Gestor_Cocina SHALL seguir mostrándola en la cola de cocina hasta que se marque `LISTA`, y THE Proveedor_UI SHALL distinguirla como pagada para que cocina no la retenga.
+7a. WHEN una Orden ya pagada completa su Ruta_Entrega, THE Gestor_Ordenes SHALL cambiar su Estado_Orden a `COBRADA` en el mismo acto, sin exigir un segundo cobro. *(Nuevo en V2: sin esto la Orden pagada por anticipado se quedaría fuera del cierre de caja, que solo recoge Órdenes `COBRADA`.)*
 8. IF una Orden ya fue cobrada, THEN THE Gestor_Pagos SHALL rechazar cualquier intento posterior de cobro sobre esa Orden. *(Nuevo en V2: en producción dos clics simultáneos podían registrar dos cobros.)*
 9. WHEN no existe una Sesion_Caja en estado `ABIERTA`, THE Gestor_Pagos SHALL rechazar el cobro e indicar que debe abrirse la caja.
 

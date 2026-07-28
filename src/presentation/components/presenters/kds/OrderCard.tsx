@@ -64,6 +64,18 @@ export function OrderCard({
                 Lista
               </span>
             ) : null}
+            {/* R9.7: la orden se cobró por anticipado y sigue en producción.
+                Cocina tiene que saberlo para no retenerla esperando al cajero.
+                Va en contorno, no en relleno: el verde relleno ya es "A tiempo"
+                en esta misma tarjeta, y el texto acompaña siempre al tono. */}
+            {order.pagada && (
+              <span
+                className="rounded-full border-2 border-success px-3 py-1 text-base font-bold text-success"
+                data-testid="orden-pagada"
+              >
+                Pagada
+              </span>
+            )}
           </div>
           <h2
             className="truncate text-3xl font-bold leading-tight text-foreground"

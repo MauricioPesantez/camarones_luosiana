@@ -78,15 +78,38 @@ describe("CrearOrden", () => {
     expect(orders.store.size).toBe(0);
   });
 
-  it("crea una orden de RETIRAR sin mesa ni dirección (R4.3)", async () => {
+  it("crea una orden de RETIRAR con nombre, sin mesa ni dirección (R4.3)", async () => {
     const resultado = await crearOrden.ejecutar({
       canal: OrderChannel.RETIRAR,
       creadoPorId: "user-1",
+      clienteNombre: "Ana",
     });
 
     expect(isOk(resultado)).toBe(true);
     if (isOk(resultado)) {
       expect(resultado.value.estado).toBe(OrderStatus.ABIERTA);
     }
+  });
+
+  it("rechaza RETIRAR y DELIVERY sin nombre de cliente (R4.6)", async () => {
+    // Sin nombre no hay forma de entregar el pedido correcto: en producción el
+    // mostrador terminaba cantando números de orden que nadie oía.
+    const retirar = await crearOrden.ejecutar({
+      canal: OrderChannel.RETIRAR,
+      creadoPorId: "user-1",
+    });
+    const delivery = await crearOrden.ejecutar({
+      canal: OrderChannel.DELIVERY,
+      creadoPorId: "user-1",
+      clienteDireccion: "Av. 1",
+    });
+
+    for (const resultado of [retirar, delivery]) {
+      expect(isErr(resultado)).toBe(true);
+      if (isErr(resultado)) {
+        expect(resultado.error.code).toBe("ORDER_SIN_NOMBRE_CLIENTE");
+      }
+    }
+    expect(orders.store.size).toBe(0);
   });
 });

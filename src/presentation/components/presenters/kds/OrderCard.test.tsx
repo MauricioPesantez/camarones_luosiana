@@ -44,6 +44,8 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     aprobadaSinStock: false,
     minutosEstimados: null,
     enviadaACocinaEn: null,
+    listaEn: null,
+    pagada: false,
     faltantes: [],
     items: [
       {
@@ -151,6 +153,23 @@ describe("OrderCard del KDS", () => {
     expect(
       screen.getByTestId("orden-aprobada-sin-stock").textContent,
     ).toMatch(/Aprobada sin stock/i);
+  });
+
+  it("marca la orden ya pagada para que cocina no la retenga (R9.7)", () => {
+    // El cobro anticipado de delivery deja la orden en producción con el dinero
+    // dentro; sin esta marca cocina la aguantaría esperando al cajero.
+    pintar(orden({ canal: OrderChannel.DELIVERY, pagada: true }));
+
+    const marca = screen.getByTestId("orden-pagada");
+    expect(marca.textContent).toBe("Pagada");
+    // Contorno, no relleno: el verde relleno ya es "A tiempo" en esta tarjeta.
+    expect(marca.className).toContain("border-success");
+    expect(marca.className).not.toContain("bg-success");
+  });
+
+  it("una orden sin cobrar no lleva la marca de pagada", () => {
+    pintar(orden());
+    expect(screen.queryByTestId("orden-pagada")).toBeNull();
   });
 
   it("una orden normal no lleva la marca de aprobada sin stock", () => {

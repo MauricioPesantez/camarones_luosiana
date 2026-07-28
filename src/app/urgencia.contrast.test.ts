@@ -104,3 +104,45 @@ describe.each(["claro", "oscuro"] as const)(
     });
   },
 );
+
+/**
+ * Tokens de estado que no pertenecen al semáforo (R6.4, R9.7, R17.8).
+ *
+ * `--transito` viste `EN_CAMINO` y `--success` viste, en contorno, el "Pagada"
+ * del KDS. Las exigencias son las mismas que las de la escala, más una que la
+ * escala no tiene: `--transito` no puede confundirse con ningún nivel de
+ * urgencia, porque en la misma pantalla significan cosas distintas.
+ */
+describe.each(["claro", "oscuro"] as const)(
+  "tokens de estado · tema %s",
+  (tema) => {
+    const css = bloque(tema);
+
+    it("el texto sobre el relleno de tránsito cumple AA", () => {
+      const ratio = contraste(
+        token(css, "transito"),
+        token(css, "transito-foreground"),
+      );
+      expect(ratio).toBeGreaterThanOrEqual(AA_TEXTO);
+    });
+
+    it("el relleno de tránsito se distingue de la superficie apagada", () => {
+      const ratio = contraste(token(css, "transito"), token(css, "muted"));
+      expect(ratio).toBeGreaterThanOrEqual(AA_GRAFICO);
+    });
+
+    it("el tono de tránsito no coincide con ningún nivel de urgencia", () => {
+      const transito = token(css, "transito").join(" ");
+      const niveles = NIVELES.map((n) => token(css, n).join(" "));
+      expect(niveles).not.toContain(transito);
+    });
+
+    it("'Pagada' en contorno se lee sobre la tarjeta del KDS", () => {
+      // El distintivo de pagada es contorno, no relleno: el verde relleno ya es
+      // "A tiempo" en esa misma tarjeta. El texto va sobre `--card`, así que el
+      // umbral que aplica es el de texto, no el de componente gráfico.
+      const ratio = contraste(token(css, "success"), token(css, "card"));
+      expect(ratio).toBeGreaterThanOrEqual(AA_TEXTO);
+    });
+  },
+);

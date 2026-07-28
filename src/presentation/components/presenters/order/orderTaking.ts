@@ -27,13 +27,73 @@ export function mensajeConfirmarEnvio(numItems: number): string {
   return `Se enviarán ${numItems} ${unidad} a cocina. ¿Continuar?`;
 }
 
-/** Toast al confirmar la entrega de la orden (R6.4, R17.3). */
-export const mensajeOrdenEntregada = "Orden entregada";
+/**
+ * Textos de despacho por canal (R6.4, R17.3).
+ *
+ * "Entregar" son tres acciones físicas distintas y hasta ahora compartían un
+ * solo texto genérico: en `RETIRAR` el cliente recoge en el local, en `DELIVERY`
+ * primero sale a la calle y después llega. Un rótulo que no dice cuál de las
+ * tres es parte de por qué el clic se sentía burocrático.
+ *
+ * `SALON` no tiene paso de entrega —el mesero sirve y cobra—, pero el `Record`
+ * es exhaustivo a propósito: un canal nuevo no compila hasta tener sus textos.
+ */
+interface TextosDespacho {
+  /** Rótulo del control en la lista de activas. */
+  readonly accion: string;
+  /** Cuerpo del modal de confirmación. */
+  readonly confirmacion: string;
+  /** Toast posterior. */
+  readonly toast: string;
+}
+
+const ENTREGA: Record<OrderChannel, TextosDespacho> = {
+  [OrderChannel.SALON]: {
+    accion: "Entregar",
+    confirmacion: "entregada en mesa",
+    toast: "Orden entregada",
+  },
+  [OrderChannel.RETIRAR]: {
+    accion: "Entregar",
+    confirmacion: "retirada por el cliente",
+    toast: "Orden retirada por el cliente",
+  },
+  [OrderChannel.DELIVERY]: {
+    accion: "Entregar",
+    confirmacion: "entregada al cliente",
+    toast: "Orden entregada al cliente",
+  },
+};
+
+/** Rótulo del control de entrega, según el canal (R6.4). */
+export function etiquetaEntregar(canal: OrderChannel): string {
+  return ENTREGA[canal].accion;
+}
+
+/** Toast tras confirmar la entrega (R6.4, R17.3). */
+export function mensajeOrdenEntregada(canal: OrderChannel): string {
+  return ENTREGA[canal].toast;
+}
 
 /** Mensaje del modal de entrega (R6.4): identifica la orden por su número. */
-export function mensajeConfirmarEntrega(numero: number): string {
+export function mensajeConfirmarEntrega(
+  numero: number,
+  canal: OrderChannel,
+): string {
   const etiqueta = numero > 0 ? `la orden #${numero}` : "esta orden";
-  return `Se marcará ${etiqueta} como entregada al cliente. ¿Continuar?`;
+  return `Se marcará ${etiqueta} como ${ENTREGA[canal].confirmacion}. ¿Continuar?`;
+}
+
+/** Rótulo del control que saca la orden a reparto (R6.4). */
+export const ETIQUETA_DESPACHAR = "Marcar en camino";
+
+/** Toast tras despachar la orden a reparto (R6.4). */
+export const mensajeOrdenEnCamino = "Orden en camino";
+
+/** Mensaje del modal de despacho a reparto (R6.4). */
+export function mensajeConfirmarDespacho(numero: number): string {
+  const etiqueta = numero > 0 ? `La orden #${numero}` : "Esta orden";
+  return `${etiqueta} sale a reparto y el cliente la verá "en camino". ¿Continuar?`;
 }
 
 /** Mensaje del modal danger de cancelación (R17.2). Texto exacto de la spec. */
@@ -61,6 +121,16 @@ export function validarDatosDeCanal(data: ChannelFormData): string | null {
   if (data.canal === OrderChannel.DELIVERY) {
     if (!data.clienteDireccion || data.clienteDireccion.trim() === "") {
       return "Ingresa la dirección del cliente";
+    }
+  }
+  // R4.6: sin nombre no hay forma de entregar el pedido correcto cuando quien
+  // lo recoge no es quien lo pidió, ni a quién buscar en la puerta.
+  if (
+    data.canal === OrderChannel.DELIVERY ||
+    data.canal === OrderChannel.RETIRAR
+  ) {
+    if (!data.clienteNombre || data.clienteNombre.trim() === "") {
+      return "Ingresa el nombre del cliente";
     }
   }
   return null;
@@ -122,15 +192,29 @@ export function borradorExcedeStock(
 }
 
 /**
- * Estados en los que la orden admite editar ítems **sin razón** (R5.1, R5.5):
- * `ABIERTA` y `ENTREGADA` (running tab).
+ * ¿La orden admite editar ítems **sin razón**? (R5.1, R5.5): `ABIERTA` y el
+ * running tab, que ahora es `LISTA` en `SALON`.
  *
- * Espejo exacto de `ESTADOS_PERMITEN_AGREGAR` / `ESTADOS_PERMITEN_EDITAR` en los
- * casos de uso. Desde `ENVIADA_A_COCINA` hasta `LISTA` la edición pasa por el
- * modal de modificación, que exige motivo (R22.2): ver `permiteModificar`.
+ * Espejo exacto de `permiteAgregarSinRazon` en los casos de uso. Fuera de eso la
+ * edición pasa por el modal de modificación, que exige motivo (R22.2): ver
+ * `permiteModificar`.
  */
-export function permiteEditarItems(estado: OrderDTO["estado"]): boolean {
-  return estado === OrderStatus.ABIERTA || estado === OrderStatus.ENTREGADA;
+export function permiteEditarItems(order: OrderDTO): boolean {
+  if (order.estado === OrderStatus.ABIERTA) return true;
+  return (
+    order.estado === OrderStatus.LISTA && order.canal === OrderChannel.SALON
+  );
+}
+
+/**
+ * ¿Se puede **bajar** la cantidad de una línea sin razón? Solo en `ABIERTA`.
+ *
+ * En el running tab de `LISTA` la cantidad solo sube: la comida ya está hecha y
+ * R22.3 prohíbe reducir por debajo de lo preparado. Sin este corte, el stepper
+ * ofrecería por la puerta de atrás justo lo que la modificación auditada niega.
+ */
+export function permiteReducirItems(order: OrderDTO): boolean {
+  return order.estado === OrderStatus.ABIERTA;
 }
 
 /**
@@ -148,11 +232,53 @@ export function puedeEnviarACocina(order: OrderDTO): boolean {
 }
 
 /**
- * Solo se entrega desde `LISTA` (R6.4). Es la única arista de la máquina de
- * estados que habilita el cobro, así que sin este control no hay venta posible.
+ * ¿Se puede marcar la orden como entregada? (R6.4). Depende del canal: en
+ * `RETIRAR` el cliente la recoge desde `LISTA`; en `DELIVERY` la entrega solo
+ * ocurre cuando el pedido ya iba `EN_CAMINO`. `SALON` no pasa por aquí: el
+ * mesero sirve y cobra.
  */
 export function puedeEntregar(order: OrderDTO): boolean {
-  return order.estado === OrderStatus.LISTA;
+  if (order.canal === OrderChannel.RETIRAR) {
+    return order.estado === OrderStatus.LISTA;
+  }
+  return (
+    order.canal === OrderChannel.DELIVERY &&
+    order.estado === OrderStatus.EN_CAMINO
+  );
+}
+
+/** Solo `DELIVERY` sale a reparto, y solo desde `LISTA` (R6.4). */
+export function puedeDespachar(order: OrderDTO): boolean {
+  return (
+    order.canal === OrderChannel.DELIVERY && order.estado === OrderStatus.LISTA
+  );
+}
+
+/**
+ * Minutos que la orden lleva esperando en el pase, o `null` si no está `LISTA`.
+ *
+ * Es la compensación por que `SALON` ya no tenga estado `ENTREGADA`: el mesero
+ * dejó de distinguir "llévalo a la mesa" de "cóbrale a la mesa", y sin clic no
+ * hay dato, pero sí hay tiempo. "Lista hace 1 min" es ve a buscarla; "Lista hace
+ * 25 min" es ya está comiendo. Se trunca hacia abajo, como el cronómetro del KDS.
+ */
+export function minutosListaHace(
+  order: OrderDTO,
+  ahora: Date,
+): number | null {
+  if (order.estado !== OrderStatus.LISTA || !order.listaEn) {
+    return null;
+  }
+  const desde = new Date(order.listaEn).getTime();
+  if (Number.isNaN(desde)) {
+    return null;
+  }
+  return Math.max(0, Math.floor((ahora.getTime() - desde) / 60_000));
+}
+
+/** Texto del tiempo en el pase: "Lista recién" el primer minuto. */
+export function etiquetaListaHace(minutos: number): string {
+  return minutos < 1 ? "Lista recién" : `Lista hace ${minutos} min`;
 }
 
 /** Total de unidades en la orden (suma de cantidades). */

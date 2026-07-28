@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { Order } from "./Order";
 import { OrderItem } from "./OrderItem";
 import { Money } from "./Money";
+import { MetodoPago } from "./MetodoPago";
 import { OrderChannel } from "./OrderChannel";
 import { OrderStatus } from "./OrderStatus";
 import { DomainError } from "../shared/DomainError";
@@ -249,27 +250,63 @@ describe("Order", () => {
   });
 
   describe("transicionarA (máquina de estados, R6/R7)", () => {
-    it("recorre el camino feliz completo actualizando el estado (R6.1-R6.6)", () => {
-      const orden = crearOrden();
-      expect(orden.estado).toBe(OrderStatus.ABIERTA);
+    it("recorre el camino feliz de cada canal (R6.1-R6.6, R6.4)", () => {
+      // El tronco es el mismo en los tres; lo que cambia es la ruta de entrega.
+      const CAMINOS: Record<OrderChannel, OrderStatus[]> = {
+        [OrderChannel.SALON]: [OrderStatus.COBRADA, OrderStatus.CERRADA],
+        [OrderChannel.RETIRAR]: [
+          OrderStatus.ENTREGADA,
+          OrderStatus.COBRADA,
+          OrderStatus.CERRADA,
+        ],
+        [OrderChannel.DELIVERY]: [
+          OrderStatus.EN_CAMINO,
+          OrderStatus.ENTREGADA,
+          OrderStatus.COBRADA,
+          OrderStatus.CERRADA,
+        ],
+      };
 
-      orden.transicionarA(OrderStatus.ENVIADA_A_COCINA); // R6.1
-      expect(orden.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+      for (const [canal, resto] of Object.entries(CAMINOS)) {
+        const orden = crearOrden({ canal: canal as OrderChannel });
+        expect(orden.estado).toBe(OrderStatus.ABIERTA);
 
-      orden.transicionarA(OrderStatus.EN_PREPARACION); // R6.2
-      expect(orden.estado).toBe(OrderStatus.EN_PREPARACION);
+        for (const destino of [
+          OrderStatus.ENVIADA_A_COCINA, // R6.1
+          OrderStatus.EN_PREPARACION, // R6.2
+          OrderStatus.LISTA, // R6.3
+          ...resto, // R6.4, R6.5, R6.6
+        ]) {
+          orden.transicionarA(destino);
+          expect(orden.estado, `${canal} → ${destino}`).toBe(destino);
+        }
+      }
+    });
 
-      orden.transicionarA(OrderStatus.LISTA); // R6.3
-      expect(orden.estado).toBe(OrderStatus.LISTA);
+    it("la ruta de entrega es exclusiva de su canal (R6.4)", () => {
+      // Salón pierde `ENTREGADA`: marcar "servido en mesa" era un clic por orden
+      // que nadie iba a dar, y el mesero sirve y cobra en el mismo gesto.
+      const salon = crearOrden({ estado: OrderStatus.LISTA });
+      expect(salon.puedeTransicionarA(OrderStatus.COBRADA)).toBe(true);
+      expect(salon.puedeTransicionarA(OrderStatus.ENTREGADA)).toBe(false);
+      expect(salon.puedeTransicionarA(OrderStatus.EN_CAMINO)).toBe(false);
 
-      orden.transicionarA(OrderStatus.ENTREGADA); // R6.4
-      expect(orden.estado).toBe(OrderStatus.ENTREGADA);
+      // `EN_CAMINO` no es alcanzable fuera de delivery.
+      const retirar = crearOrden({
+        estado: OrderStatus.LISTA,
+        canal: OrderChannel.RETIRAR,
+      });
+      expect(retirar.puedeTransicionarA(OrderStatus.ENTREGADA)).toBe(true);
+      expect(retirar.puedeTransicionarA(OrderStatus.EN_CAMINO)).toBe(false);
+      expect(retirar.puedeTransicionarA(OrderStatus.COBRADA)).toBe(false);
 
-      orden.transicionarA(OrderStatus.COBRADA); // R6.5
-      expect(orden.estado).toBe(OrderStatus.COBRADA);
-
-      orden.transicionarA(OrderStatus.CERRADA); // R6.6
-      expect(orden.estado).toBe(OrderStatus.CERRADA);
+      // Delivery pasa por la calle antes de entregar.
+      const delivery = crearOrden({
+        estado: OrderStatus.LISTA,
+        canal: OrderChannel.DELIVERY,
+      });
+      expect(delivery.puedeTransicionarA(OrderStatus.EN_CAMINO)).toBe(true);
+      expect(delivery.puedeTransicionarA(OrderStatus.ENTREGADA)).toBe(false);
     });
 
     it("una orden LISTA vuelve a EN_PREPARACION al recibir ítems (R6.10, R22.4)", () => {
@@ -322,9 +359,17 @@ describe("Order", () => {
       expect(orden.modificada).toBe(true);
     });
 
-    it("permite la auto-transición ENTREGADA→ENTREGADA (cuenta abierta)", () => {
-      const orden = crearOrden({ estado: OrderStatus.ENTREGADA });
-      orden.transicionarA(OrderStatus.ENTREGADA);
+    it("el autolazo ENTREGADA→ENTREGADA ya no existe", () => {
+      // Era una arista muerta: agregar ítems nunca fue un cambio de estado, así
+      // que nadie la recorría; solo conseguía que `puedeTransicionarA` mintiera.
+      // El running tab vive ahora en `LISTA ⟲ EN_PREPARACION` (R5.5, R6.10).
+      const orden = crearOrden({
+        estado: OrderStatus.ENTREGADA,
+        canal: OrderChannel.RETIRAR,
+      });
+      expect(() => orden.transicionarA(OrderStatus.ENTREGADA)).toThrow(
+        DomainError,
+      );
       expect(orden.estado).toBe(OrderStatus.ENTREGADA);
     });
 
@@ -366,8 +411,8 @@ describe("Order", () => {
         [OrderStatus.ABIERTA, OrderStatus.LISTA],
         [OrderStatus.ABIERTA, OrderStatus.ENTREGADA],
         [OrderStatus.ABIERTA, OrderStatus.COBRADA],
-        [OrderStatus.LISTA, OrderStatus.COBRADA],
         [OrderStatus.EN_PREPARACION, OrderStatus.ENTREGADA],
+        [OrderStatus.EN_PREPARACION, OrderStatus.EN_CAMINO],
       ];
 
       for (const [origen, destino] of casos) {
@@ -544,6 +589,129 @@ describe("Order", () => {
         );
         expect(orden.minutosEstimados).toBe(20);
       }
+    });
+  });
+  describe("cobro por canal (R9.2, R9.6, R9.7)", () => {
+    it("salón solo cobra en LISTA", () => {
+      for (const estado of Object.values(OrderStatus)) {
+        expect(crearOrden({ estado }).esCobrable(), estado).toBe(
+          estado === OrderStatus.LISTA,
+        );
+      }
+    });
+
+    it("delivery y retirar cobran desde ENVIADA_A_COCINA en adelante (R9.6)", () => {
+      const cobrables = [
+        OrderStatus.ENVIADA_A_COCINA,
+        OrderStatus.EN_PREPARACION,
+        OrderStatus.LISTA,
+        OrderStatus.ENTREGADA,
+      ];
+      for (const estado of cobrables) {
+        expect(
+          crearOrden({ estado, canal: OrderChannel.DELIVERY }).esCobrable(),
+          estado,
+        ).toBe(true);
+        expect(
+          crearOrden({ estado, canal: OrderChannel.RETIRAR }).esCobrable(),
+          estado,
+        ).toBe(true);
+      }
+      // El pedido en la calle también: el repartidor cobra al llegar.
+      expect(
+        crearOrden({
+          estado: OrderStatus.EN_CAMINO,
+          canal: OrderChannel.DELIVERY,
+        }).esCobrable(),
+      ).toBe(true);
+      // Pero una orden que espera aprobación todavía no comprometió stock.
+      expect(
+        crearOrden({
+          estado: OrderStatus.PENDIENTE_APROBACION,
+          canal: OrderChannel.DELIVERY,
+        }).esCobrable(),
+      ).toBe(false);
+    });
+
+    it("el pago anticipado no mueve el estado: la orden sigue en cocina (R9.7)", () => {
+      const orden = crearOrden({
+        estado: OrderStatus.ENVIADA_A_COCINA,
+        canal: OrderChannel.DELIVERY,
+      });
+
+      orden.registrarPago(MetodoPago.TRANSFERENCIA, "https://c/1.jpg");
+
+      expect(orden.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+      expect(orden.pagada).toBe(true);
+      expect(orden.metodoPago).toBe(MetodoPago.TRANSFERENCIA);
+      expect(orden.comprobanteUrl).toBe("https://c/1.jpg");
+    });
+
+    it("el pago en el último paso del canal cierra el ciclo (R6.5)", () => {
+      const salon = crearOrden({ estado: OrderStatus.LISTA });
+      salon.registrarPago(MetodoPago.EFECTIVO);
+      expect(salon.estado).toBe(OrderStatus.COBRADA);
+
+      const retirar = crearOrden({
+        estado: OrderStatus.ENTREGADA,
+        canal: OrderChannel.RETIRAR,
+      });
+      retirar.registrarPago(MetodoPago.EFECTIVO);
+      expect(retirar.estado).toBe(OrderStatus.COBRADA);
+    });
+
+    it("rechaza el cobro que el canal no admite, sin mutar nada", () => {
+      const salon = crearOrden({ estado: OrderStatus.ENVIADA_A_COCINA });
+
+      expect(() => salon.registrarPago(MetodoPago.EFECTIVO)).toThrow(
+        DomainError,
+      );
+      expect(salon.pagada).toBe(false);
+      expect(salon.estado).toBe(OrderStatus.ENVIADA_A_COCINA);
+    });
+
+    it("rechaza el segundo cobro aunque el estado no sea COBRADA", () => {
+      const orden = crearOrden({
+        estado: OrderStatus.EN_PREPARACION,
+        canal: OrderChannel.DELIVERY,
+      });
+      orden.registrarPago(MetodoPago.EFECTIVO);
+
+      expect(() => orden.registrarPago(MetodoPago.TRANSFERENCIA)).toThrow(
+        DomainError,
+      );
+      expect(orden.metodoPago).toBe(MetodoPago.EFECTIVO);
+    });
+
+    it("cerrarCicloPagado exige que el dinero ya haya entrado", () => {
+      const orden = crearOrden({
+        estado: OrderStatus.ENTREGADA,
+        canal: OrderChannel.DELIVERY,
+      });
+
+      expect(() => orden.cerrarCicloPagado()).toThrow(DomainError);
+      expect(orden.estado).toBe(OrderStatus.ENTREGADA);
+    });
+  });
+
+  describe("registrarListo (R6.3)", () => {
+    it("transiciona a LISTA y estampa el momento", () => {
+      const orden = crearOrden({ estado: OrderStatus.EN_PREPARACION });
+      const cuando = new Date("2026-07-28T12:00:00.000Z");
+
+      orden.registrarListo(cuando);
+
+      expect(orden.estado).toBe(OrderStatus.LISTA);
+      expect(orden.listaEn).toEqual(cuando);
+    });
+
+    it("una transición rechazada no deja marca de tiempo", () => {
+      // Si el sello se estampara antes de validar, la lista de activas diría
+      // "Lista hace N min" de una orden que nadie terminó.
+      const orden = crearOrden({ estado: OrderStatus.ABIERTA });
+
+      expect(() => orden.registrarListo(new Date())).toThrow(DomainError);
+      expect(orden.listaEn).toBeNull();
     });
   });
 });

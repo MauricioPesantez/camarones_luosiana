@@ -9,7 +9,6 @@ import { TipoMovimiento } from "@/domain/caja/TipoMovimiento";
 import { MetodoPago } from "@/domain/order/MetodoPago";
 import { Order } from "@/domain/order/Order";
 import { OrderChannel } from "@/domain/order/OrderChannel";
-import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
@@ -45,16 +44,18 @@ export interface CobrarOrdenInput {
  *
  * Flujo:
  * 1. Autorización en profundidad: exige `puedeCobrar` en el actor (R2.3, R2.4).
- * 2. Carga la orden y valida idempotencia (no recobra una orden ya `COBRADA`) y
- *    estado (`ENTREGADA`, R9.2).
+ * 2. Carga la orden y valida idempotencia (no recobra una orden ya **pagada**) y
+ *    cobrabilidad, que depende del **canal**: `SALON` cobra en `LISTA`;
+ *    `DELIVERY` y `RETIRAR` desde `ENVIADA_A_COCINA` en adelante (R9.2, R9.6).
  * 3. Exige una `CajaSession` abierta (los movimientos solo existen dentro de
  *    una jornada).
  * 4. En `TRANSFERENCIA` exige y sube el comprobante vía `StorageService`
  *    (R9.3).
  * 5. Asienta los `MovimientoCaja` según el escenario de caja (R11.1, R11.2,
  *    R12.1, R12.2, R12.3).
- * 6. Registra el cobro en la orden (método de pago, comprobante) y la pasa a
- *    `COBRADA` (R9.2).
+ * 6. Asienta el pago en la orden (método, comprobante) y cierra el ciclo pasando
+ *    a `COBRADA` **solo si el canal ya lo permite**; cobrada por anticipado, la
+ *    orden se queda donde está y sigue en la cola de cocina (R9.7).
  *
  * Escenarios de caja:
  * - EFECTIVO salón/retirar: `VENTA_EFECTIVO +total` (EFECTIVO) — R11.1.
@@ -93,20 +94,24 @@ export class CobrarOrden {
           );
         }
 
-        // Idempotencia: una orden ya cobrada no se vuelve a cobrar (no se
-        // duplican movimientos). Se valida antes de tocar la caja.
-        if (order.estado === OrderStatus.COBRADA) {
+        // Idempotencia: una orden ya pagada no se vuelve a cobrar (no se
+        // duplican movimientos). Mira el **pago**, no el estado: una orden de
+        // delivery cobrada por anticipado sigue en cocina y no está `COBRADA`,
+        // pero su dinero ya entró (R9.6).
+        if (order.pagada) {
           throw new DomainError(
             `La orden ${input.orderId} ya fue cobrada`,
             "ORDER_YA_COBRADA",
           );
         }
 
-        // R9.2: solo se cobra una orden entregada.
-        if (order.estado !== OrderStatus.ENTREGADA) {
+        // R9.2, R9.6: qué estados admiten cobro depende del **canal**. `SALON`
+        // cobra en `LISTA`; `DELIVERY` y `RETIRAR`, desde `ENVIADA_A_COCINA` en
+        // adelante.
+        if (!order.esCobrable()) {
           throw new DomainError(
-            `Solo se puede cobrar una orden en estado ENTREGADA (actual: ${order.estado})`,
-            "ORDER_NO_ENTREGADA",
+            `Una orden de canal ${order.canal} en estado ${order.estado} no admite cobro`,
+            "ORDER_NO_COBRABLE",
           );
         }
 
@@ -146,9 +151,12 @@ export class CobrarOrden {
           await caja.agregarMovimiento(movimiento);
         }
 
-        // R9.2, R6.5: registra el cobro y transiciona a COBRADA.
+        // R9.2, R6.5: asienta el pago y, si el canal ya lo permite, cierra el
+        // ciclo pasando la orden a `COBRADA`. Cobrada por anticipado, el estado
+        // no se mueve: la orden sigue en la cola del KDS hasta estar `LISTA`
+        // (R9.7) y el cierre lo hará la entrega.
         const estadoPrevio = order.estado;
-        order.registrarCobro(input.metodoPago, comprobanteUrl);
+        order.registrarPago(input.metodoPago, comprobanteUrl);
         await orders.guardar(order);
 
         await registrarEvento(

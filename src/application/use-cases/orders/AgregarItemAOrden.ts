@@ -3,6 +3,7 @@ import type { Clock } from "@/application/ports/Clock";
 import type { IdGenerator } from "@/application/ports/IdGenerator";
 import type { TransactionRunner } from "@/application/ports/TransactionRunner";
 import { Order } from "@/domain/order/Order";
+import { OrderChannel } from "@/domain/order/OrderChannel";
 import { OrderItem } from "@/domain/order/OrderItem";
 import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
@@ -11,18 +12,28 @@ import { Result, err, ok } from "@/domain/shared/Result";
 import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
 
 /**
- * Estados en los que se permite agregar ítems **sin razón** (R5.1, R5.5).
+ * ¿Se pueden agregar ítems a esta orden **sin razón**? (R5.1, R5.5).
  *
- * `ABIERTA` es antes de cocina y `ENTREGADA` es la cuenta abierta (running tab),
- * que R22.1 deja fuera de su alcance. Los tres estados intermedios
- * (`ENVIADA_A_COCINA`, `EN_PREPARACION`, `LISTA`) van por
- * `ModificarOrdenEnCocina`, que exige razón y deja rastro (R22.2): si se
- * admitieran también aquí, cualquiera esquivaría la razón usando este endpoint.
+ * `ABIERTA` es antes de cocina. El running tab (R5.5) vive ahora en `LISTA` de
+ * `SALON`: la mesa sigue pidiendo mientras come, y pedir otra cerveza devuelve
+ * la orden a `EN_PREPARACION` (R6.10) porque alguien tiene que servirla. Antes
+ * vivía en el autolazo `ENTREGADA → ENTREGADA`, una arista muerta que nada
+ * recorría —agregar ítems no es un cambio de estado— y que además `SALON` ya no
+ * alcanza.
+ *
+ * `ENVIADA_A_COCINA` y `EN_PREPARACION` van por `ModificarOrdenEnCocina`, que
+ * exige razón y deja rastro (R22.2): si se admitieran aquí, cualquiera
+ * esquivaría el motivo usando este endpoint. R22.1 deja el running tab fuera de
+ * su alcance, así que la excepción solo se muda de `ENTREGADA` a `LISTA`.
  */
-const ESTADOS_PERMITEN_AGREGAR: readonly OrderStatus[] = [
-  OrderStatus.ABIERTA,
-  OrderStatus.ENTREGADA,
-];
+export function permiteAgregarSinRazon(order: Order): boolean {
+  if (order.estado === OrderStatus.ABIERTA) {
+    return true;
+  }
+  return (
+    order.estado === OrderStatus.LISTA && order.canal === OrderChannel.SALON
+  );
+}
 
 /** Datos de entrada para agregar un ítem a una orden. */
 export interface AgregarItemInput {
@@ -44,8 +55,9 @@ export interface AgregarItemInput {
  * confirma o se revierte junto (Property 7): no se decrementa stock sin guardar
  * la orden.
  *
- * Permitido en `ABIERTA` y `ENTREGADA` (cuenta abierta / running tab). Una vez
- * la orden salió a cocina, agregar pasa por `ModificarOrdenEnCocina` (R22).
+ * Permitido en `ABIERTA` y en `LISTA` de `SALON` (running tab, R5.5), donde
+ * además devuelve la orden a `EN_PREPARACION` (R6.10). En cocina, agregar pasa
+ * por `ModificarOrdenEnCocina`, que exige razón (R22).
  *
  * Si la orden ya tiene una línea del mismo plato con la misma observación, el
  * dominio incrementa esa línea en vez de duplicarla (R5.7).
@@ -68,9 +80,9 @@ export class AgregarItemAOrden {
           );
         }
 
-        if (!ESTADOS_PERMITEN_AGREGAR.includes(order.estado)) {
+        if (!permiteAgregarSinRazon(order)) {
           throw new DomainError(
-            `No se pueden agregar ítems a una orden en estado ${order.estado}`,
+            `No se pueden agregar ítems a una orden de canal ${order.canal} en estado ${order.estado}`,
             "ORDER_ESTADO_NO_PERMITE_AGREGAR",
           );
         }
@@ -106,24 +118,40 @@ export class AgregarItemAOrden {
         const linea = order.agregarItem(item);
         order.recalcular();
 
+        // R6.10: la orden que ya estaba lista vuelve a la cola de cocina, que es
+        // lo que hace real al running tab: pedir otra cerveza significa que
+        // alguien tiene que servirla.
+        const estadoPrevio = order.estado;
+        if (estadoPrevio === OrderStatus.LISTA) {
+          order.transicionarA(OrderStatus.EN_PREPARACION);
+        }
+
         await orders.guardar(order);
 
-        await registrarEvento(
-          {
-            historial,
-            ids: this.ids,
-            orderId: order.id,
-            actor: input.actor,
-            timestamp: this.clock.now(),
-          },
-          {
-            tipo: OrdenEventoTipo.ITEM_AGREGADO,
-            descripcion: `Agregó ${input.cantidad}× ${plato.nombre}`,
-            itemAfectado: plato.nombre,
-            despues: String(linea.cantidad),
-            impacto: plato.precio.multiplica(input.cantidad),
-          },
-        );
+        const contexto = {
+          historial,
+          ids: this.ids,
+          orderId: order.id,
+          actor: input.actor,
+          timestamp: this.clock.now(),
+        };
+
+        await registrarEvento(contexto, {
+          tipo: OrdenEventoTipo.ITEM_AGREGADO,
+          descripcion: `Agregó ${input.cantidad}× ${plato.nombre}`,
+          itemAfectado: plato.nombre,
+          despues: String(linea.cantidad),
+          impacto: plato.precio.multiplica(input.cantidad),
+        });
+
+        if (order.estado !== estadoPrevio) {
+          await registrarEvento(contexto, {
+            tipo: OrdenEventoTipo.CAMBIO_ESTADO,
+            descripcion: "Devuelta a cocina por ítems nuevos",
+            antes: estadoPrevio,
+            despues: order.estado,
+          });
+        }
 
         return order;
       });

@@ -50,6 +50,11 @@ const config: Config = {
           DEFAULT: "hsl(var(--overdue))",
           foreground: "hsl(var(--overdue-foreground))",
         },
+        // Estado `EN_CAMINO` (R6.4): fuera de la rampa del semáforo a propósito.
+        transito: {
+          DEFAULT: "hsl(var(--transito))",
+          foreground: "hsl(var(--transito-foreground))",
+        },
         muted: {
           DEFAULT: "hsl(var(--muted))",
           foreground: "hsl(var(--muted-foreground))",

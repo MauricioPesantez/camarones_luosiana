@@ -11,6 +11,7 @@ import { OrderStatus } from "@/domain/order/OrderStatus";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { validarDatosDeCanal } from "./datosDeCanal";
 import { OrdenEventoTipo, registrarEvento } from "./registrarEvento";
 
 /** Línea del carrito para la solicitud de aprobación. */
@@ -186,22 +187,3 @@ export class SolicitarAprobacionStock {
   }
 }
 
-/** Reglas de datos requeridos por canal (R4.4, R4.5). */
-function validarDatosDeCanal(input: SolicitarAprobacionInput): void {
-  if (input.canal === OrderChannel.SALON) {
-    if (input.mesa == null || !Number.isInteger(input.mesa) || input.mesa <= 0) {
-      throw new DomainError(
-        "Una orden de salón requiere el número de mesa",
-        "ORDER_SALON_SIN_MESA",
-      );
-    }
-  }
-  if (input.canal === OrderChannel.DELIVERY) {
-    if (!input.clienteDireccion || input.clienteDireccion.trim() === "") {
-      throw new DomainError(
-        "Una orden de delivery requiere la dirección del cliente",
-        "ORDER_DELIVERY_SIN_DIRECCION",
-      );
-    }
-  }
-}

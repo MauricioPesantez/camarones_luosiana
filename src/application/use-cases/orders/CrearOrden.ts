@@ -6,6 +6,8 @@ import { OrderChannel } from "@/domain/order/OrderChannel";
 import { DomainError } from "@/domain/shared/DomainError";
 import { Result, err, ok } from "@/domain/shared/Result";
 
+import { validarDatosDeCanal } from "./datosDeCanal";
+
 /**
  * Datos de entrada para crear una orden (R4).
  *
@@ -39,7 +41,7 @@ export class CrearOrden {
 
   async ejecutar(input: CrearOrdenInput): Promise<Result<Order>> {
     try {
-      this.validarDatosDeCanal(input);
+      validarDatosDeCanal(input);
 
       const order = Order.crear({
         id: this.ids.generate(),
@@ -69,35 +71,4 @@ export class CrearOrden {
     }
   }
 
-  /**
-   * Reglas de datos requeridos por canal (R4.4, R4.5):
-   * - `SALON` exige un número de mesa entero.
-   * - `DELIVERY` exige la dirección del cliente.
-   */
-  private validarDatosDeCanal(input: CrearOrdenInput): void {
-    if (input.canal === OrderChannel.SALON) {
-      if (input.mesa === undefined || input.mesa === null) {
-        throw new DomainError(
-          "Una orden de salón requiere el número de mesa",
-          "ORDER_SALON_SIN_MESA",
-        );
-      }
-      if (!Number.isInteger(input.mesa) || input.mesa <= 0) {
-        throw new DomainError(
-          "El número de mesa debe ser un entero positivo",
-          "ORDER_MESA_INVALIDA",
-        );
-      }
-    }
-
-    if (input.canal === OrderChannel.DELIVERY) {
-      const direccion = input.clienteDireccion?.trim();
-      if (!direccion) {
-        throw new DomainError(
-          "Una orden de delivery requiere la dirección del cliente",
-          "ORDER_DELIVERY_SIN_DIRECCION",
-        );
-      }
-    }
-  }
 }

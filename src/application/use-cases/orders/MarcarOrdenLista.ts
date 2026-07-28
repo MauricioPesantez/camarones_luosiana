@@ -46,6 +46,10 @@ export class MarcarOrdenLista {
         actor,
         destino: OrderStatus.LISTA,
         descripcion: "Marcada lista",
+        // Estampa "lista desde" dentro de la transición, igual que el envío a
+        // cocina estampa su cronómetro (R24.7): una transición rechazada no
+        // puede dejar la marca, o la lista de activas mentiría.
+        transicionar: async (order) => order.registrarListo(this.clock.now()),
       });
       await this.notifier.notificarCambio(CANAL_ORDENES);
       return ok(order);

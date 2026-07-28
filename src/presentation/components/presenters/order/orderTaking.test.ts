@@ -22,6 +22,9 @@ import {
   borradorInicial,
   cambiarCantidadBorrador,
   cambiarObservacionBorrador,
+  etiquetaListaHace,
+  minutosListaHace,
+  puedeDespachar,
   totalUnidades,
   validarDatosDeCanal,
 } from "./orderTaking";
@@ -47,6 +50,8 @@ function orden(overrides: Partial<OrderDTO> = {}): OrderDTO {
     aprobadaSinStock: false,
     minutosEstimados: null,
     enviadaACocinaEn: null,
+    listaEn: null,
+    pagada: false,
     faltantes: [],
     items: [],
     ...overrides,
@@ -99,12 +104,31 @@ describe("validarDatosDeCanal", () => {
       validarDatosDeCanal({ canal: OrderChannel.DELIVERY, clienteDireccion: "  " }),
     ).toBe("Ingresa la dirección del cliente");
     expect(
-      validarDatosDeCanal({ canal: OrderChannel.DELIVERY, clienteDireccion: "Av 1" }),
+      validarDatosDeCanal({
+        canal: OrderChannel.DELIVERY,
+        clienteDireccion: "Av 1",
+        clienteNombre: "Ana",
+      }),
     ).toBeNull();
   });
 
-  it("RETIRAR no exige datos extra (R4.3)", () => {
-    expect(validarDatosDeCanal({ canal: OrderChannel.RETIRAR })).toBeNull();
+  it("RETIRAR y DELIVERY exigen el nombre del cliente (R4.6)", () => {
+    // Sin nombre no hay forma de entregar el pedido correcto a quien lo recoge.
+    expect(validarDatosDeCanal({ canal: OrderChannel.RETIRAR })).toBe(
+      "Ingresa el nombre del cliente",
+    );
+    expect(
+      validarDatosDeCanal({ canal: OrderChannel.RETIRAR, clienteNombre: "  " }),
+    ).toBe("Ingresa el nombre del cliente");
+    expect(
+      validarDatosDeCanal({ canal: OrderChannel.RETIRAR, clienteNombre: "Ana" }),
+    ).toBeNull();
+    expect(
+      validarDatosDeCanal({
+        canal: OrderChannel.DELIVERY,
+        clienteDireccion: "Av 1",
+      }),
+    ).toBe("Ingresa el nombre del cliente");
   });
 });
 
@@ -115,11 +139,20 @@ describe("banderas derivadas", () => {
     expect(puedeAgregarPlato(plato({ stockDelDia: 0 }))).toBe(false);
   });
 
-  it("permiteEditarItems solo en ABIERTA y ENTREGADA (R5.1, R5.5, R22.2)", () => {
-    expect(permiteEditarItems(OrderStatus.ABIERTA)).toBe(true);
-    expect(permiteEditarItems(OrderStatus.ENTREGADA)).toBe(true);
-    expect(permiteEditarItems(OrderStatus.COBRADA)).toBe(false);
-    expect(permiteEditarItems(OrderStatus.CANCELADA)).toBe(false);
+  it("permiteEditarItems en ABIERTA y en el running tab de salón (R5.1, R5.5)", () => {
+    expect(permiteEditarItems(orden({ estado: OrderStatus.ABIERTA }))).toBe(true);
+    // El running tab se mudó de ENTREGADA a LISTA, y solo en salón: la mesa
+    // sigue pidiendo mientras come.
+    expect(permiteEditarItems(orden({ estado: OrderStatus.LISTA }))).toBe(true);
+    expect(
+      permiteEditarItems(
+        orden({ estado: OrderStatus.LISTA, canal: OrderChannel.DELIVERY }),
+      ),
+    ).toBe(false);
+    expect(permiteEditarItems(orden({ estado: OrderStatus.ENTREGADA }))).toBe(
+      false,
+    );
+    expect(permiteEditarItems(orden({ estado: OrderStatus.COBRADA }))).toBe(false);
   });
 
   it("los estados en cocina no son editables sin razón; van al modal (R22.1)", () => {
@@ -128,9 +161,8 @@ describe("banderas derivadas", () => {
     for (const estado of [
       OrderStatus.ENVIADA_A_COCINA,
       OrderStatus.EN_PREPARACION,
-      OrderStatus.LISTA,
     ]) {
-      expect(permiteEditarItems(estado), estado).toBe(false);
+      expect(permiteEditarItems(orden({ estado })), estado).toBe(false);
       expect(permiteModificar(estado), estado).toBe(true);
     }
   });
@@ -152,27 +184,62 @@ describe("banderas derivadas", () => {
     ).toBe(false);
   });
 
-  it("puedeEntregar solo desde LISTA (R6.4)", () => {
-    expect(puedeEntregar(orden({ estado: OrderStatus.LISTA }))).toBe(true);
-    for (const estado of [
-      OrderStatus.ABIERTA,
-      OrderStatus.ENVIADA_A_COCINA,
-      OrderStatus.EN_PREPARACION,
-      OrderStatus.ENTREGADA,
-      OrderStatus.COBRADA,
-      OrderStatus.CERRADA,
-      OrderStatus.CANCELADA,
-    ]) {
+  it("entregar y despachar dependen del canal (R6.4)", () => {
+    // RETIRAR: el cliente recoge desde LISTA, sin paso intermedio.
+    const retirar = orden({ canal: OrderChannel.RETIRAR });
+    expect(puedeEntregar({ ...retirar, estado: OrderStatus.LISTA })).toBe(true);
+    expect(puedeDespachar({ ...retirar, estado: OrderStatus.LISTA })).toBe(false);
+
+    // DELIVERY: primero sale a la calle, y solo entonces se entrega.
+    const delivery = orden({ canal: OrderChannel.DELIVERY });
+    expect(puedeDespachar({ ...delivery, estado: OrderStatus.LISTA })).toBe(true);
+    expect(puedeEntregar({ ...delivery, estado: OrderStatus.LISTA })).toBe(false);
+    expect(puedeEntregar({ ...delivery, estado: OrderStatus.EN_CAMINO })).toBe(
+      true,
+    );
+
+    // SALON no tiene paso de entrega: el mesero sirve y cobra.
+    for (const estado of Object.values(OrderStatus)) {
       expect(puedeEntregar(orden({ estado })), estado).toBe(false);
+      expect(puedeDespachar(orden({ estado })), estado).toBe(false);
     }
   });
 
-  it("mensajeConfirmarEntrega identifica la orden por su número", () => {
-    expect(mensajeConfirmarEntrega(7)).toContain("#7");
+  it("mensajeConfirmarEntrega identifica la orden y su canal (R6.4)", () => {
+    expect(mensajeConfirmarEntrega(7, OrderChannel.DELIVERY)).toContain("#7");
+    expect(mensajeConfirmarEntrega(7, OrderChannel.RETIRAR)).toContain(
+      "retirada por el cliente",
+    );
     // Una orden aún sin numerar no debe mostrar "#0".
-    expect(mensajeConfirmarEntrega(0)).toBe(
+    expect(mensajeConfirmarEntrega(0, OrderChannel.DELIVERY)).toBe(
       "Se marcará esta orden como entregada al cliente. ¿Continuar?",
     );
+  });
+
+  it("minutosListaHace mide el tiempo en el pase, solo en LISTA (R6.3)", () => {
+    const ahora = new Date("2026-07-28T12:30:00.000Z");
+    const lista = orden({
+      estado: OrderStatus.LISTA,
+      listaEn: "2026-07-28T12:05:00.000Z",
+    });
+    expect(minutosListaHace(lista, ahora)).toBe(25);
+    // Se trunca hacia abajo, como un cronómetro.
+    expect(
+      minutosListaHace(
+        { ...lista, listaEn: "2026-07-28T12:29:01.000Z" },
+        ahora,
+      ),
+    ).toBe(0);
+    // Fuera de LISTA no hay nada que medir aunque quede el sello.
+    expect(
+      minutosListaHace({ ...lista, estado: OrderStatus.COBRADA }, ahora),
+    ).toBeNull();
+    expect(minutosListaHace({ ...lista, listaEn: null }, ahora)).toBeNull();
+  });
+
+  it("etiquetaListaHace no dice 'hace 0 min'", () => {
+    expect(etiquetaListaHace(0)).toBe("Lista recién");
+    expect(etiquetaListaHace(1)).toBe("Lista hace 1 min");
   });
 
   it("totalUnidades suma cantidades", () => {

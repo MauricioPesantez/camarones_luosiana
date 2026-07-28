@@ -11,14 +11,21 @@ import {
   mensajeCobroRegistrado,
   mensajeConfirmarCobro,
   ordenesCobrables,
+  ordenesPagadasEnProduccion,
+  pagadaEnProduccion,
   puedeRegistrarCobro,
 } from "./cobro";
 
-function orden(estado: OrderStatus, numero: number, total = 0): OrderDTO {
+function orden(
+  estado: OrderStatus,
+  numero: number,
+  total = 0,
+  canal: OrderChannel = OrderChannel.SALON,
+): OrderDTO {
   return {
     id: `o${numero}`,
     numero,
-    canal: OrderChannel.SALON,
+    canal,
     estado,
     mesa: numero,
     clienteNombre: null,
@@ -34,23 +41,53 @@ function orden(estado: OrderStatus, numero: number, total = 0): OrderDTO {
     aprobadaSinStock: false,
     minutosEstimados: null,
     enviadaACocinaEn: null,
+    listaEn: null,
+    pagada: false,
     faltantes: [],
     items: [],
   };
 }
 
 describe("cobrables", () => {
-  it("esCobrable solo en ENTREGADA (R9.2)", () => {
-    expect(esCobrable(orden(OrderStatus.ENTREGADA, 1))).toBe(true);
-    expect(esCobrable(orden(OrderStatus.LISTA, 1))).toBe(false);
+  it("salón cobra en LISTA; ya no pasa por ENTREGADA (R9.2)", () => {
+    expect(esCobrable(orden(OrderStatus.LISTA, 1))).toBe(true);
+    expect(esCobrable(orden(OrderStatus.EN_PREPARACION, 1))).toBe(false);
     expect(esCobrable(orden(OrderStatus.COBRADA, 1))).toBe(false);
+  });
+
+  it("delivery y retirar cobran desde que la orden entra a cocina (R9.6)", () => {
+    for (const canal of [OrderChannel.DELIVERY, OrderChannel.RETIRAR]) {
+      expect(
+        esCobrable(orden(OrderStatus.ENVIADA_A_COCINA, 1, 0, canal)),
+        canal,
+      ).toBe(true);
+      expect(esCobrable(orden(OrderStatus.ENTREGADA, 1, 0, canal)), canal).toBe(
+        true,
+      );
+    }
+    expect(
+      esCobrable(orden(OrderStatus.EN_CAMINO, 1, 0, OrderChannel.DELIVERY)),
+    ).toBe(true);
+  });
+
+  it("una orden ya pagada no vuelve a la lista de cobrables (R9.6)", () => {
+    const pagada = {
+      ...orden(OrderStatus.EN_PREPARACION, 1, 0, OrderChannel.DELIVERY),
+      pagada: true,
+    };
+    expect(esCobrable(pagada)).toBe(false);
+    // Pero sí aparece aparte, para que el cajero sepa que sigue produciéndose.
+    expect(pagadaEnProduccion(pagada)).toBe(true);
+    expect(
+      ordenesPagadasEnProduccion([pagada]).map((o) => o.numero),
+    ).toEqual([1]);
   });
 
   it("ordenesCobrables filtra y ordena por número", () => {
     const cobrables = ordenesCobrables([
-      orden(OrderStatus.ENTREGADA, 8),
-      orden(OrderStatus.LISTA, 3),
-      orden(OrderStatus.ENTREGADA, 2),
+      orden(OrderStatus.LISTA, 8),
+      orden(OrderStatus.EN_PREPARACION, 3),
+      orden(OrderStatus.LISTA, 2),
     ]);
     expect(cobrables.map((o) => o.numero)).toEqual([2, 8]);
   });
@@ -77,7 +114,7 @@ describe("formato y mensajes", () => {
 });
 
 describe("puedeRegistrarCobro", () => {
-  const entregada = orden(OrderStatus.ENTREGADA, 1, 20);
+  const entregada = orden(OrderStatus.LISTA, 1, 20);
 
   it("efectivo no requiere comprobante", () => {
     expect(puedeRegistrarCobro(entregada, MetodoPago.EFECTIVO, false)).toBe(true);
@@ -95,7 +132,11 @@ describe("puedeRegistrarCobro", () => {
   it("sin orden o no cobrable es falso", () => {
     expect(puedeRegistrarCobro(null, MetodoPago.EFECTIVO, false)).toBe(false);
     expect(
-      puedeRegistrarCobro(orden(OrderStatus.LISTA, 1), MetodoPago.EFECTIVO, false),
+      puedeRegistrarCobro(
+        orden(OrderStatus.EN_PREPARACION, 1),
+        MetodoPago.EFECTIVO,
+        false,
+      ),
     ).toBe(false);
   });
 });

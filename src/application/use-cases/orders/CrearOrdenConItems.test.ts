@@ -122,12 +122,26 @@ describe("CrearOrdenConItems", () => {
     }
   });
 
+  it("rechaza retirar o delivery sin nombre de cliente (R4.6)", async () => {
+    const resultado = await crear.ejecutar({
+      canal: OrderChannel.RETIRAR,
+      actor: ACTOR,
+      items: [],
+    });
+
+    expect(isErr(resultado)).toBe(true);
+    if (isErr(resultado)) {
+      expect(resultado.error.code).toBe("ORDER_SIN_NOMBRE_CLIENTE");
+    }
+  });
+
   it("aplica el envío y los envases en delivery (R8.2, R8.4)", async () => {
     menu.agregar(crearPlato("menu-1", 10, 5));
 
     const resultado = await crear.ejecutar({
       canal: OrderChannel.DELIVERY,
       actor: ACTOR,
+      clienteNombre: "Ana",
       clienteDireccion: "Av. Siempre Viva 123",
       envio: Money.de(2),
       items: [{ menuItemId: "menu-1", cantidad: 2 }],

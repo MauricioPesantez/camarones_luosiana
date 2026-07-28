@@ -76,9 +76,16 @@ export function modificarOrden(
   });
 }
 
-/** `POST /api/orders/[id]/entregar` — despacha la orden al cliente (R6.4, R6.9). */
+/** `POST /api/orders/[id]/entregar` — la orden llegó al cliente (R6.4, R6.9). */
 export function entregarOrden(orderId: string): Promise<OrderDTO> {
   return apiFetch<OrderDTO>(`/api/orders/${orderId}/entregar`, {
+    method: "POST",
+  });
+}
+
+/** `POST /api/orders/[id]/en-camino` — la orden sale a reparto (R6.4, R6.9). */
+export function despacharOrden(orderId: string): Promise<OrderDTO> {
+  return apiFetch<OrderDTO>(`/api/orders/${orderId}/en-camino`, {
     method: "POST",
   });
 }

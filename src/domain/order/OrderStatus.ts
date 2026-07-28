@@ -10,8 +10,13 @@
  * stock ni aparece en el KDS hasta que se aprueba; es un estado **inicial**
  * alternativo (la orden se crea directamente ahí, no se llega desde `ABIERTA`).
  *
- * La máquina de estados (transiciones permitidas y estados terminales) vive en
- * `Order.transicionarA`.
+ * `EN_CAMINO` (R6.4): el pedido salió del restaurante pero todavía no llegó a su
+ * destino. Solo es alcanzable en canal `DELIVERY`; `ENTREGADA` aplastaba dos
+ * momentos que el cliente vive como distintos —la moto salió y la moto llegó—.
+ *
+ * La máquina de estados **depende del canal**: `LISTA` tiene un sucesor distinto
+ * en cada uno y `SALON` no alcanza ni `EN_CAMINO` ni `ENTREGADA`. La tabla vive
+ * en `Order.TRANSICIONES` y se consulta con `Order.transicionesDesde(canal, …)`.
  */
 export const OrderStatus = {
   ABIERTA: "ABIERTA",
@@ -19,6 +24,7 @@ export const OrderStatus = {
   ENVIADA_A_COCINA: "ENVIADA_A_COCINA",
   EN_PREPARACION: "EN_PREPARACION",
   LISTA: "LISTA",
+  EN_CAMINO: "EN_CAMINO",
   ENTREGADA: "ENTREGADA",
   COBRADA: "COBRADA",
   CERRADA: "CERRADA",

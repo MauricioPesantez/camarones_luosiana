@@ -28,13 +28,17 @@ const ACTOR: SessionUser = {
   puedeCobrar: false,
 };
 
-function crearOrden(estado: OrderStatus = OrderStatus.ABIERTA): Order {
+function crearOrden(
+  estado: OrderStatus = OrderStatus.ABIERTA,
+  canal: OrderChannel = OrderChannel.SALON,
+): Order {
   return Order.crear({
     id: "order-1",
     numero: 1,
-    canal: OrderChannel.SALON,
+    canal,
     creadoPorId: "user-1",
-    mesa: 1,
+    mesa: canal === OrderChannel.SALON ? 1 : null,
+    clienteNombre: canal === OrderChannel.SALON ? null : "Ana",
     estado,
   });
 }
@@ -151,8 +155,10 @@ describe("AgregarItemAOrden / QuitarItem", () => {
     expect((await menu.obtener("menu-1"))?.stockDelDia).toBe(5);
   });
 
-  it("permite agregar ítems a una orden ENTREGADA (running tab, R5.5)", async () => {
-    orders.agregar(crearOrden(OrderStatus.ENTREGADA));
+  it("el running tab de salón agrega en LISTA y devuelve la orden a cocina (R5.5, R6.10)", async () => {
+    // La mesa sigue pidiendo mientras come, y sin exigir motivo: pedir otra
+    // cerveza no es una modificación auditada, pero alguien tiene que servirla.
+    orders.agregar(crearOrden(OrderStatus.LISTA));
     menu.agregar(crearPlato(10));
 
     const resultado = await agregar.ejecutar({
@@ -164,13 +170,41 @@ describe("AgregarItemAOrden / QuitarItem", () => {
 
     expect(isOk(resultado)).toBe(true);
     if (isOk(resultado)) {
-      expect(resultado.value.estado).toBe(OrderStatus.ENTREGADA);
+      expect(resultado.value.estado).toBe(OrderStatus.EN_PREPARACION);
       expect(resultado.value.items).toHaveLength(1);
     }
   });
 
+  it("el running tab no existe fuera de salón ni en ENTREGADA (R5.5)", async () => {
+    // El pedido de delivery ya está en la calle o en manos del cliente: agregarle
+    // ítems no significa nada, y el autolazo `ENTREGADA → ENTREGADA` era una
+    // arista muerta que nadie recorría.
+    menu.agregar(crearPlato(10));
+    for (const orden of [
+      crearOrden(OrderStatus.LISTA, OrderChannel.DELIVERY),
+      crearOrden(OrderStatus.ENTREGADA, OrderChannel.RETIRAR),
+    ]) {
+      orders.store.clear();
+      orders.agregar(orden);
+
+      const resultado = await agregar.ejecutar({
+        orderId: "order-1",
+        actor: ACTOR,
+        menuItemId: "menu-1",
+        cantidad: 1,
+      });
+
+      expect(isErr(resultado)).toBe(true);
+      if (isErr(resultado)) {
+        expect(resultado.error.code).toBe("ORDER_ESTADO_NO_PERMITE_AGREGAR");
+      }
+    }
+    // Ninguno de los dos intentos tocó el stock.
+    expect((await menu.obtener("menu-1"))?.stockDelDia).toBe(10);
+  });
+
   it("no permite quitar ítems de una orden ENTREGADA (R5.1)", async () => {
-    const orden = crearOrden(OrderStatus.ENTREGADA);
+    const orden = crearOrden(OrderStatus.ENTREGADA, OrderChannel.RETIRAR);
     orders.agregar(orden);
     menu.agregar(crearPlato(10));
 

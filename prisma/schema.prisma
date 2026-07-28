@@ -30,6 +30,7 @@ enum OrderStatus {
   ENVIADA_A_COCINA
   EN_PREPARACION
   LISTA
+  EN_CAMINO
   ENTREGADA
   COBRADA
   CERRADA
@@ -131,6 +132,9 @@ model Order {
   /// Marca de tiempo del envío a cocina: origen del cronómetro del KDS (R24.7).
   /// Deliberadamente distinta de `updatedAt`, que cualquier cambio falsearía.
   enviadaACocinaEn DateTime?
+  /// Momento en que cocina la marcó `LISTA` (R6.3). Alimenta el "Lista hace N
+  /// min" que compensa a salón por no tener estado `ENTREGADA`.
+  listaEn          DateTime?
   creadoPorId      String
   creadoPor        User             @relation(fields: [creadoPorId], references: [id])
   items            OrderItem[]
