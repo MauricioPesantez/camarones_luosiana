@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { canCollectPayments, getAuthenticatedUser } from '@/lib/session';
 import { ValidacionStock, ItemSinStock } from '@/types/stock';
 
 interface ItemValidacion {
@@ -9,6 +10,14 @@ interface ItemValidacion {
 
 export async function POST(request: NextRequest) {
   try {
+    const usuario = await getAuthenticatedUser();
+    if (!usuario) {
+      return NextResponse.json({ error: 'Sesion requerida' }, { status: 401 });
+    }
+    if (!canCollectPayments(usuario)) {
+      return NextResponse.json({ error: 'Rol no autorizado para crear ordenes' }, { status: 403 });
+    }
+
     const body: { items: ItemValidacion[] } = await request.json();
     const { items } = body;
 

@@ -79,6 +79,13 @@ function ReportesContenido() {
         resModif.json(),
         resCort.json(),
       ]);
+      if (!resModif.ok || !resCort.ok) {
+        // Sin limpiar, quedarían datos de otras fechas bajo el filtro nuevo.
+        setEstadisticas(null);
+        setReporteCortesias(null);
+        alert(dataModif.error || dataCort.error);
+        return;
+      }
       setEstadisticas(dataModif);
       setReporteCortesias(dataCort);
     } catch (error) {

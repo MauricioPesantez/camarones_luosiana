@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { getAuthenticatedUser } from '@/lib/session';
 import { ORDENES_VIGENTES } from '@/lib/ordenes-anulacion';
 import { Prisma } from '@prisma/client';
 
@@ -18,6 +19,14 @@ interface EstadisticaMesero {
 
 export async function GET(request: Request) {
   try {
+    const usuario = await getAuthenticatedUser();
+    if (!usuario) {
+      return NextResponse.json({ error: 'Sesion requerida' }, { status: 401 });
+    }
+    if (usuario.rol !== 'admin') {
+      return NextResponse.json({ error: 'Solo administradores' }, { status: 403 });
+    }
+
     const { searchParams } = new URL(request.url);
     const fechaInicio = searchParams.get('fechaInicio');
     const fechaFin = searchParams.get('fechaFin');

@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/db';
+import { getAuthenticatedUser } from '@/lib/session';
 import { ActualizarStockRequest } from '@/types/stock';
 
 export async function POST(request: NextRequest) {
   try {
+    const usuario = await getAuthenticatedUser();
+    if (!usuario) {
+      return NextResponse.json({ error: 'Sesion requerida' }, { status: 401 });
+    }
+    if (usuario.rol !== 'admin') {
+      return NextResponse.json({ error: 'Solo administradores' }, { status: 403 });
+    }
+
     const body: ActualizarStockRequest = await request.json();
     const { productoId, cantidad, operacion } = body;
 

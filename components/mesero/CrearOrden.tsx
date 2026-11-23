@@ -488,6 +488,11 @@ export default function CrearOrden() {
       const validacion = await validarStock();
 
       if (!validacion.hayStock && !solicitarAprobacion) {
+        // Sesión vencida o fallo del servidor: no es falta de stock.
+        if (validacion.error) {
+          alert(validacion.error);
+          return;
+        }
         // Hay items sin stock, mostrar modal
         setItemsSinStock(validacion.itemsSinStock);
         setMostrarModalStock(true);
