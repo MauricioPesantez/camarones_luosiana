@@ -1,0 +1,8 @@
+github.com/OsirisRoman/sri-ecuador-go v0.2.0 h1:aPBoR0b7qJOD5x1yv/iSQwqQ4Q2JRVgbAaPB+ELBQzk=
+github.com/OsirisRoman/sri-ecuador-go v0.2.0/go.mod h1:ERIV1wAh11TRQoCkl68SpwZUDCA1LJDVjw/V3r+HlS0=
+github.com/cB-Sigma/xsd v1.0.0 h1:+C0390Lfe4BPR0JAEn/M5GZSa63rx1toj4nUqD1X4GY=
+github.com/cB-Sigma/xsd v1.0.0/go.mod h1:SjPBhCFxsTx2jI2PLpuzZoaw25qTVd1M+O2Idp4oYDM=
+golang.org/x/crypto v0.59.0 h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=
+golang.org/x/crypto v0.59.0/go.mod h1:veDyUwATGs3c+vN3VfTbzViMGXeTBk3WyhBOkn+F/4U=
+software.sslmate.com/src/go-pkcs12 v0.7.4 h1:OvJ7g/OB9RuVAOzahlFLns6HeIcP+SJotsDqmLfhd8w=
+software.sslmate.com/src/go-pkcs12 v0.7.4/go.mod h1:Qiz0EyvDRJjjxGyUQa2cCNZn/wMyzrRJ/qcDXOQazLI=

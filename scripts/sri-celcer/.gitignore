@@ -1,0 +1,5 @@
+# Datos del emisor, firma y comprobantes: nunca al repositorio
+celcer.env
+salida-*/
+*.p12
+*.pfx
