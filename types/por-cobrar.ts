@@ -1,7 +1,8 @@
-import type { PartePago } from "./cobro";
+import type { PartePago } from './cobro';
 
 export interface PresentacionCobro {
   saldo: number;
+  saldoSoloEfectivo: boolean;
   subtotalProductos: number;
   efectivo: number;
   transferencia: number;
