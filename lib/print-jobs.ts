@@ -1,6 +1,12 @@
 import type { Prisma } from '@prisma/client';
 // Import relativo: este modulo se ejecuta con ts-node en los tests, donde el alias @/ no aplica.
-import { esMetodoPago, type MetodoPago, type NivelPicante } from '../types/orden';
+import {
+  calcularSaldo,
+  esMetodoPago,
+  type MetodoPago,
+  type NivelPicante
+} from '../types/orden';
+import { ORIGEN_TRANSFERENCIA_PARCIAL } from '../types/cobro';
 import { shouldPrintPaymentQr } from './payment-link';
 
 export const PRINT_PAYLOAD_VERSION = 1 as const;
@@ -10,7 +16,7 @@ export const DEFAULT_MAX_PRINT_ATTEMPTS = 10;
 export const PRINT_JOB_TYPES = {
   ORDER: 'ORDER',
   AMENDMENT: 'AMENDMENT',
-  REPRINT: 'REPRINT',
+  REPRINT: 'REPRINT'
 } as const;
 
 export const PRINT_JOB_STATUSES = {
@@ -20,7 +26,7 @@ export const PRINT_JOB_STATUSES = {
   SUCCEEDED: 'SUCCEEDED',
   NEEDS_REVIEW: 'NEEDS_REVIEW',
   DISCARDED: 'DISCARDED',
-  FAILED: 'FAILED',
+  FAILED: 'FAILED'
 } as const;
 
 export type PrintJobTypeValue =
@@ -39,14 +45,11 @@ const PRINT_JOB_TRANSITIONS: Record<
   SUCCEEDED: [],
   NEEDS_REVIEW: ['PENDING', 'DISCARDED'],
   DISCARDED: [],
-  FAILED: ['PENDING', 'DISCARDED'],
+  FAILED: ['PENDING', 'DISCARDED']
 };
 
 type NumericValue =
-  | number
-  | string
-  | { toNumber(): number }
-  | { toString(): string };
+  number | string | { toNumber(): number } | { toString(): string };
 
 export interface PrintItemSource {
   id?: string;
@@ -80,6 +83,9 @@ export interface PrintOrderSource {
   costoEnvio?: NumericValue | null;
   descuento?: NumericValue | null;
   metodoPagoPrevisto?: string | null;
+  metodoPago?: string | null;
+  origenCobro?: string | null;
+  transferenciaConfirmadaAlCrear?: boolean;
   cobrada?: boolean;
   cobroUrl?: string | null;
   total: NumericValue;
@@ -130,6 +136,7 @@ export interface PrintOrderSnapshot {
    * queda null y el ticket se imprime igual que antes de esta funcionalidad.
    */
   paymentMethod: MetodoPago | null;
+  pendingCash?: number;
   /** URL opaca; el QR identifica la orden pero la pagina exige sesion. */
   paymentUrl: string | null;
   total: number;
@@ -191,9 +198,7 @@ export interface ReprintPrintPayload extends PrintPayloadBase {
 }
 
 export type PrintJobPayload =
-  | OrderPrintPayload
-  | AmendmentPrintPayload
-  | ReprintPrintPayload;
+  OrderPrintPayload | AmendmentPrintPayload | ReprintPrintPayload;
 
 interface PayloadOptions {
   revision?: number;
@@ -248,12 +253,15 @@ function assertNonZeroInteger(value: number, field: string): void {
 
 function assertOptionalNonNegativeInteger(
   value: number | undefined,
-  field: string,
+  field: string
 ): void {
   if (value !== undefined) assertNonNegativeInteger(value, field);
 }
 
-function toNumber(value: NumericValue | null | undefined, fallback = 0): number {
+function toNumber(
+  value: NumericValue | null | undefined,
+  fallback = 0
+): number {
   if (value === null || value === undefined) return fallback;
 
   const converted =
@@ -262,7 +270,9 @@ function toNumber(value: NumericValue | null | undefined, fallback = 0): number 
       : Number(value.toString());
 
   if (!Number.isFinite(converted)) {
-    throw new Error('El payload de impresion contiene un valor numerico invalido');
+    throw new Error(
+      'El payload de impresion contiene un valor numerico invalido'
+    );
   }
 
   return converted;
@@ -277,7 +287,7 @@ function toIsoString(value: string | Date, field: string): string {
 }
 
 function normalizeOrderType(
-  value: string | null | undefined,
+  value: string | null | undefined
 ): PrintOrderSnapshot['type'] {
   if (value === 'para_llevar' || value === 'domicilio') return value;
   return 'local';
@@ -285,15 +295,13 @@ function normalizeOrderType(
 
 function normalizePaymentMethod(
   orderType: string | null | undefined,
-  value: string | null | undefined,
+  value: string | null | undefined
 ): MetodoPago | null {
   if (normalizeOrderType(orderType) !== 'domicilio') return null;
   return esMetodoPago(value) ? value : null;
 }
 
-function normalizeSpiceLevel(
-  value: string | null | undefined,
-): NivelPicante {
+function normalizeSpiceLevel(value: string | null | undefined): NivelPicante {
   if (
     value === 'leve' ||
     value === 'picante_1' ||
@@ -306,7 +314,7 @@ function normalizeSpiceLevel(
 }
 
 function normalizeOptionalSpiceLevel(
-  value: string | null | undefined,
+  value: string | null | undefined
 ): NivelPicante | null {
   return value === undefined || value === null
     ? null
@@ -319,7 +327,9 @@ function normalizeRequiredText(value: string, field: string): string {
   return normalized;
 }
 
-function normalizeOptionalText(value: string | null | undefined): string | null {
+function normalizeOptionalText(
+  value: string | null | undefined
+): string | null {
   const normalized = value?.trim();
   return normalized ? normalized : null;
 }
@@ -343,18 +353,30 @@ function buildOrderSnapshot(order: PrintOrderSource): PrintOrderSnapshot {
     throw new Error('La orden debe incluir al menos un item imprimible');
   }
 
-  const paymentUrl = order.tipoOperacion !== 'CONSUMO_EMPLEADO' && shouldPrintPaymentQr({
-    ...order,
-    total: toNumber(order.total),
-    montoPagado: toNumber(order.montoPagado),
-  })
-    ? normalizeOptionalText(order.cobroUrl)
-    : null;
+  const paymentUrl =
+    order.tipoOperacion !== 'CONSUMO_EMPLEADO' &&
+    shouldPrintPaymentQr({
+      ...order,
+      total: toNumber(order.total),
+      montoPagado: toNumber(order.montoPagado)
+    })
+      ? normalizeOptionalText(order.cobroUrl)
+      : null;
+  const tieneAnticipo = order.origenCobro === ORIGEN_TRANSFERENCIA_PARCIAL;
+  const mixtoPagado =
+    order.transferenciaConfirmadaAlCrear &&
+    order.cobrada &&
+    order.metodoPago === 'mixto';
 
   return {
     id,
     shortCode: id.slice(-6),
-    ...(order.tipoOperacion === 'CONSUMO_EMPLEADO' || order.empleadoNombre ? { employeeConsumption: true, employeeName: order.empleadoNombre ?? null } : {}),
+    ...(order.tipoOperacion === 'CONSUMO_EMPLEADO' || order.empleadoNombre
+      ? {
+          employeeConsumption: true,
+          employeeName: order.empleadoNombre ?? null
+        }
+      : {}),
     dailyNumber,
     dailyDate: normalizeDailyDate(order.fechaNumeroDiario),
     type: normalizeOrderType(order.tipoOrden),
@@ -366,11 +388,22 @@ function buildOrderSnapshot(order: PrintOrderSource): PrintOrderSnapshot {
     surcharge: toNumber(order.recargo),
     deliveryCost: toNumber(order.costoEnvio),
     discount: toNumber(order.descuento),
-    paymentMethod: normalizePaymentMethod(order.tipoOrden, order.metodoPagoPrevisto),
+    paymentMethod:
+      tieneAnticipo || mixtoPagado
+        ? null
+        : normalizePaymentMethod(order.tipoOrden, order.metodoPagoPrevisto),
+    ...((tieneAnticipo || mixtoPagado) && {
+      pendingCash: mixtoPagado
+        ? 0
+        : calcularSaldo({
+            total: toNumber(order.total),
+            montoPagado: toNumber(order.montoPagado)
+          })
+    }),
     paymentUrl,
     total: toNumber(order.total),
     createdAt: toIsoString(order.createdAt, 'orden.createdAt'),
-    items: order.items.map((item) => {
+    items: order.items.map(item => {
       assertPositiveInteger(item.cantidad, 'item.cantidad');
 
       return {
@@ -378,7 +411,7 @@ function buildOrderSnapshot(order: PrintOrderSource): PrintOrderSnapshot {
         productId: normalizeOptionalText(item.producto.id),
         productName: normalizeRequiredText(
           item.nombreProducto ?? item.producto.nombre,
-          'item.producto.nombre',
+          'item.producto.nombre'
         ),
         quantity: item.cantidad,
         observations: normalizeOptionalText(item.observaciones),
@@ -387,17 +420,16 @@ function buildOrderSnapshot(order: PrintOrderSource): PrintOrderSnapshot {
           item.precioUnitario === undefined
             ? null
             : toNumber(item.precioUnitario),
-        subtotal:
-          item.subtotal === undefined ? null : toNumber(item.subtotal),
-        complimentary: item.esCortesia === true,
+        subtotal: item.subtotal === undefined ? null : toNumber(item.subtotal),
+        complimentary: item.esCortesia === true
       };
-    }),
+    })
   };
 }
 
 export function buildOrderPrintPayload(
   order: PrintOrderSource,
-  options: PayloadOptions = {},
+  options: PayloadOptions = {}
 ): OrderPrintPayload {
   const revision = options.revision ?? 0;
   assertNonNegativeInteger(revision, 'revision');
@@ -408,14 +440,14 @@ export function buildOrderPrintPayload(
     revision,
     ticketLabel: 'ORDEN',
     generatedAt: (options.generatedAt ?? new Date()).toISOString(),
-    order: buildOrderSnapshot(order),
+    order: buildOrderSnapshot(order)
   };
 }
 
 export function buildAmendmentPrintPayload(
   order: PrintOrderSource,
   changes: readonly AmendmentChangeSource[],
-  options: AmendmentPayloadOptions,
+  options: AmendmentPayloadOptions
 ): AmendmentPrintPayload {
   const revision = options.revision ?? 0;
   assertNonNegativeInteger(revision, 'revision');
@@ -424,10 +456,10 @@ export function buildAmendmentPrintPayload(
     throw new Error('Una modificacion debe incluir al menos un cambio');
   }
 
-  changes.forEach((change) => {
+  changes.forEach(change => {
     assertOptionalNonNegativeInteger(
       change.previousQuantity,
-      'change.previousQuantity',
+      'change.previousQuantity'
     );
     assertOptionalNonNegativeInteger(change.quantity, 'change.quantity');
     assertNonZeroInteger(change.quantityDelta, 'change.quantityDelta');
@@ -436,7 +468,7 @@ export function buildAmendmentPrintPayload(
     const quantity = change.quantity ?? 0;
     if (quantity - previousQuantity !== change.quantityDelta) {
       throw new Error(
-        'change.quantityDelta debe coincidir con la diferencia de cantidades',
+        'change.quantityDelta debe coincidir con la diferencia de cantidades'
       );
     }
 
@@ -449,7 +481,7 @@ export function buildAmendmentPrintPayload(
     const expectedAmount = change.quantityDelta * unitPrice;
     if (Math.abs(expectedAmount - amountDelta) > 0.001) {
       throw new Error(
-        'change.amountDelta debe coincidir con cantidad por precio unitario',
+        'change.amountDelta debe coincidir con cantidad por precio unitario'
       );
     }
   });
@@ -461,11 +493,14 @@ export function buildAmendmentPrintPayload(
     ticketLabel: 'MODIFICACION',
     generatedAt: (options.generatedAt ?? new Date()).toISOString(),
     order: buildOrderSnapshot(order),
-    changes: changes.map((change) => ({
+    changes: changes.map(change => ({
       action: change.action,
       itemId: normalizeOptionalText(change.itemId),
       productId: normalizeOptionalText(change.productId),
-      productName: normalizeRequiredText(change.productName, 'change.productName'),
+      productName: normalizeRequiredText(
+        change.productName,
+        'change.productName'
+      ),
       previousQuantity: change.previousQuantity ?? null,
       quantity: change.quantity ?? null,
       quantityDelta: change.quantityDelta,
@@ -474,16 +509,16 @@ export function buildAmendmentPrintPayload(
       surchargeDelta: toNumber(change.surchargeDelta),
       observations: normalizeOptionalText(change.observations),
       spiceLevel: normalizeOptionalSpiceLevel(change.spiceLevel),
-      complimentary: change.complimentary === true,
+      complimentary: change.complimentary === true
     })),
     reason: normalizeRequiredText(options.reason, 'reason'),
-    requestedBy: normalizeRequiredText(options.requestedBy, 'requestedBy'),
+    requestedBy: normalizeRequiredText(options.requestedBy, 'requestedBy')
   };
 }
 
 export function buildReprintPrintPayload(
   order: PrintOrderSource,
-  options: ReprintPayloadOptions,
+  options: ReprintPayloadOptions
 ): ReprintPrintPayload {
   const revision = options.revision ?? 0;
   assertNonNegativeInteger(revision, 'revision');
@@ -496,14 +531,14 @@ export function buildReprintPrintPayload(
     generatedAt: (options.generatedAt ?? new Date()).toISOString(),
     order: buildOrderSnapshot(order),
     reason: normalizeRequiredText(options.reason, 'reason'),
-    requestedBy: normalizeRequiredText(options.requestedBy, 'requestedBy'),
+    requestedBy: normalizeRequiredText(options.requestedBy, 'requestedBy')
   };
 }
 
 export function buildDedupeKey(
   orderId: string,
   type: PrintJobTypeValue,
-  revision: number,
+  revision: number
 ): string {
   assertNonNegativeInteger(revision, 'revision');
   if (!Object.values(PRINT_JOB_TYPES).includes(type)) {
@@ -514,14 +549,14 @@ export function buildDedupeKey(
 
 export function canTransitionPrintJob(
   from: PrintJobStatusValue,
-  to: PrintJobStatusValue,
+  to: PrintJobStatusValue
 ): boolean {
   return PRINT_JOB_TRANSITIONS[from].includes(to);
 }
 
 export function assertPrintJobTransition(
   from: PrintJobStatusValue,
-  to: PrintJobStatusValue,
+  to: PrintJobStatusValue
 ): void {
   if (!canTransitionPrintJob(from, to)) {
     throw new Error(`Transicion de impresion invalida: ${from} -> ${to}`);
@@ -529,7 +564,7 @@ export function assertPrintJobTransition(
 }
 
 export function getConfiguredAutoPrintWindowMinutes(
-  rawValue = process.env.PRINT_AUTO_WINDOW_MINUTES,
+  rawValue = process.env.PRINT_AUTO_WINDOW_MINUTES
 ): number | null {
   if (!rawValue) return DEFAULT_AUTO_PRINT_WINDOW_MINUTES;
 
@@ -542,7 +577,7 @@ export function getConfiguredAutoPrintWindowMinutes(
 }
 
 export function isPrintQueueEnabled(
-  rawValue = process.env.PRINT_QUEUE_ENABLED,
+  rawValue = process.env.PRINT_QUEUE_ENABLED
 ): boolean {
   if (!rawValue) return false;
 
@@ -555,9 +590,10 @@ export function isPrintQueueEnabled(
 
 export function calculateAutoPrintUntil(
   from: Date,
-  windowMinutes: number | null = getConfiguredAutoPrintWindowMinutes(),
+  windowMinutes: number | null = getConfiguredAutoPrintWindowMinutes()
 ): Date {
-  if (Number.isNaN(from.getTime())) throw new Error('from contiene una fecha invalida');
+  if (Number.isNaN(from.getTime()))
+    throw new Error('from contiene una fecha invalida');
   if (windowMinutes === null) return new Date('9999-12-31T23:59:59.999Z');
 
   assertPositiveInteger(windowMinutes, 'autoPrintWindowMinutes');
@@ -566,7 +602,7 @@ export function calculateAutoPrintUntil(
 
 export function isAfterPrintCutover(
   orderCreatedAt: Date,
-  rawCutover = process.env.PRINT_CUTOVER_AT,
+  rawCutover = process.env.PRINT_CUTOVER_AT
 ): boolean {
   if (Number.isNaN(orderCreatedAt.getTime())) {
     throw new Error('orderCreatedAt contiene una fecha invalida');
@@ -583,7 +619,7 @@ export function isAfterPrintCutover(
 
 export function shouldEnqueuePrintJob(
   orderCreatedAt: Date,
-  options: ShouldEnqueuePrintJobOptions = {},
+  options: ShouldEnqueuePrintJobOptions = {}
 ): boolean {
   const enabledRaw =
     options.enabled === undefined
@@ -602,12 +638,12 @@ export function shouldEnqueuePrintJob(
 function buildPayloadForJob(
   order: PrintOrderSource,
   options: EnqueuePrintJobOptions,
-  generatedAt: Date,
+  generatedAt: Date
 ): PrintJobPayload {
   if (options.type === PRINT_JOB_TYPES.ORDER) {
     return buildOrderPrintPayload(order, {
       revision: options.revision,
-      generatedAt,
+      generatedAt
     });
   }
 
@@ -616,7 +652,7 @@ function buildPayloadForJob(
       revision: options.revision,
       generatedAt,
       reason: options.reason ?? '',
-      requestedBy: options.requestedBy ?? '',
+      requestedBy: options.requestedBy ?? ''
     });
   }
 
@@ -624,19 +660,20 @@ function buildPayloadForJob(
     revision: options.revision,
     generatedAt,
     reason: options.reason ?? '',
-    requestedBy: options.requestedBy ?? '',
+    requestedBy: options.requestedBy ?? ''
   });
 }
 
 export async function enqueueOrderPrintJob(
   tx: PrintJobTransaction,
   order: PrintOrderSource,
-  options: EnqueuePrintJobOptions,
+  options: EnqueuePrintJobOptions
 ) {
   assertNonNegativeInteger(options.revision, 'revision');
 
   const now = options.now ?? new Date();
-  if (Number.isNaN(now.getTime())) throw new Error('now contiene una fecha invalida');
+  if (Number.isNaN(now.getTime()))
+    throw new Error('now contiene una fecha invalida');
 
   const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_PRINT_ATTEMPTS;
   assertPositiveInteger(maxAttempts, 'maxAttempts');
@@ -660,8 +697,8 @@ export async function enqueueOrderPrintJob(
       payload: payload as unknown as Prisma.InputJsonValue,
       maxAttempts,
       availableAt: now,
-      autoPrintUntil: calculateAutoPrintUntil(now, autoPrintWindowMinutes),
+      autoPrintUntil: calculateAutoPrintUntil(now, autoPrintWindowMinutes)
     },
-    update: {},
+    update: {}
   });
 }

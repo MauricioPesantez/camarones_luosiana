@@ -1,16 +1,16 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
-import { comprimirImagen } from "@/lib/imagen-cliente";
-import type { AuthenticatedUser } from "@/lib/session";
-import type { PartePago } from "@/types/cobro";
+import { comprimirImagen } from '@/lib/imagen-cliente';
+import type { AuthenticatedUser } from '@/lib/session';
+import type { PartePago } from '@/types/cobro';
 import type {
   PresentacionCobro,
-  PrevisualizacionMixto,
-} from "@/types/por-cobrar";
-import { obtenerEtiquetaNivelPicante, type NivelPicante } from "@/types/orden";
+  PrevisualizacionMixto
+} from '@/types/por-cobrar';
+import { obtenerEtiquetaNivelPicante, type NivelPicante } from '@/types/orden';
 
 interface CobroOrder {
   id: string;
@@ -44,10 +44,10 @@ interface CobroOrder {
 }
 
 function orderTitle(order: CobroOrder): string {
-  if (!order.tipoOrden || order.tipoOrden === "local") {
-    return `Mesa ${order.numeroMesa ?? "-"}`;
+  if (!order.tipoOrden || order.tipoOrden === 'local') {
+    return `Mesa ${order.numeroMesa ?? '-'}`;
   }
-  return order.nombreCliente || order.telefonoCliente || "Cliente";
+  return order.nombreCliente || order.telefonoCliente || 'Cliente';
 }
 
 export default function CobrarOrdenClient({
@@ -57,7 +57,7 @@ export default function CobrarOrdenClient({
   usuario,
   successUrl,
   cerrarAlFinalizar,
-  storageDisponible,
+  storageDisponible
 }: {
   endpoints: {
     confirmar: string;
@@ -86,34 +86,35 @@ export default function CobrarOrdenClient({
   // subida exitosa no marcaba nada: el botón de "Registrar sin comprobante"
   // quedaba inalcanzable.
   const [estadoTransferencia, setEstadoTransferencia] = useState<
-    "idle" | "subiendo" | "cobrando" | "fallo"
-  >("idle");
+    'idle' | 'subiendo' | 'cobrando' | 'fallo'
+  >('idle');
   const [modoActivo, setModoActivo] = useState<
-    "transferencia" | "mixto" | null
+    'transferencia' | 'mixto' | null
   >(null);
   const seccionModo = useRef<HTMLElement>(null);
   // En el celular el recuadro aparece fuera de pantalla y el botón parece no hacer nada.
   useEffect(() => {
     if (modoActivo)
       seccionModo.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
+        behavior: 'smooth',
+        block: 'start'
       });
   }, [modoActivo]);
-  const [montoEfectivoMixto, setMontoEfectivoMixto] = useState("");
+  const [montoEfectivoMixto, setMontoEfectivoMixto] = useState('');
   const [loading, setLoading] = useState(false);
   const [requiereRecarga, setRequiereRecarga] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState('');
   const [cobrado, setCobrado] = useState<string | null>(null);
 
   const {
     subtotalProductos,
     saldo,
+    saldoSoloEfectivo,
     efectivo: montoEfectivo,
     transferencia: montoTransferencia,
-    mixto: montoMixto,
+    mixto: montoMixto
   } = presentacion;
-  const esDomicilio = orden.tipoOrden === "domicilio";
+  const esDomicilio = orden.tipoOrden === 'domicilio';
   const mixtoValido = preview !== null;
   const envioRepuesto = presentacion.envioPendiente > 0;
 
@@ -127,27 +128,27 @@ export default function CobrarOrdenClient({
     const revision = ++previewRequest.current;
     setRevisando(true);
     setPreview(null);
-    setError("");
+    setError('');
     try {
       const response = await fetch(endpoints.previsualizar, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           efectivo: montoEfectivoMixto,
-          expectedRevision: orden.printRevision,
-        }),
+          expectedRevision: orden.printRevision
+        })
       });
       const data = await response.json();
       if (response.status === 409) setRequiereRecarga(true);
       if (!response.ok)
-        throw new Error(data.error || "No se pudo revisar el reparto");
+        throw new Error(data.error || 'No se pudo revisar el reparto');
       if (revision === previewRequest.current) setPreview(data);
     } catch (error) {
       if (revision === previewRequest.current)
         setError(
           error instanceof Error
             ? error.message
-            : "No se pudo revisar el reparto",
+            : 'No se pudo revisar el reparto'
         );
     } finally {
       if (revision === previewRequest.current) setRevisando(false);
@@ -156,37 +157,37 @@ export default function CobrarOrdenClient({
 
   const partesDelModo = (objectKey: string | null): PartePago[] => {
     const partes =
-      modoActivo === "mixto"
+      modoActivo === 'mixto'
         ? preview?.partes
         : presentacion.partesTransferencia;
-    if (!partes) throw new Error("Revisa el reparto antes de confirmar");
-    return partes.map((parte) =>
-      parte.metodoPago === "transferencia" && objectKey
+    if (!partes) throw new Error('Revisa el reparto antes de confirmar');
+    return partes.map(parte =>
+      parte.metodoPago === 'transferencia' && objectKey
         ? { ...parte, comprobanteTransferenciaKey: objectKey }
-        : parte,
+        : parte
     );
   };
 
   const cobrar = async (
     partes: PartePago[],
-    etiqueta: string,
+    etiqueta: string
   ): Promise<boolean> => {
     setLoading(true);
-    setError("");
+    setError('');
     try {
       const response = await fetch(endpoints.confirmar, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           partes,
           expectedRevision: orden.printRevision,
-          idempotencyKey: idempotencyKey.current,
-        }),
+          idempotencyKey: idempotencyKey.current
+        })
       });
       const data = await response.json();
       if (response.status === 409) setRequiereRecarga(true);
       if (!response.ok)
-        throw new Error(data.error || "No se pudo registrar el cobro");
+        throw new Error(data.error || 'No se pudo registrar el cobro');
       setConfirmCash(false);
       if (!cerrarAlFinalizar) {
         router.replace(successUrl);
@@ -204,10 +205,10 @@ export default function CobrarOrdenClient({
       setConfirmCash(false);
       setError(
         paymentError instanceof TypeError
-          ? "No se pudo confirmar el resultado. Reintenta el mismo cobro para comprobarlo sin duplicarlo."
+          ? 'No se pudo confirmar el resultado. Reintenta el mismo cobro para comprobarlo sin duplicarlo.'
           : paymentError instanceof Error
             ? paymentError.message
-            : "No se pudo confirmar el resultado. Reintenta el mismo cobro para comprobarlo sin duplicarlo.",
+            : 'No se pudo confirmar el resultado. Reintenta el mismo cobro para comprobarlo sin duplicarlo.'
       );
       return false;
     } finally {
@@ -219,12 +220,12 @@ export default function CobrarOrdenClient({
     const comprimida = await comprimirImagen(photo!);
     const formData = new FormData();
     formData.append(
-      "archivo",
-      new File([comprimida], "comprobante.jpg", { type: "image/jpeg" }),
+      'archivo',
+      new File([comprimida], 'comprobante.jpg', { type: 'image/jpeg' })
     );
     const respuesta = await fetch(endpoints.comprobante!, {
-      method: "POST",
-      body: formData,
+      method: 'POST',
+      body: formData
     });
     let datos: { error?: string; objectKey?: string };
     try {
@@ -236,12 +237,12 @@ export default function CobrarOrdenClient({
       datos = {
         error:
           respuesta.status === 413
-            ? "La foto es muy pesada, repítela"
-            : "No se pudo subir el comprobante",
+            ? 'La foto es muy pesada, repítela'
+            : 'No se pudo subir el comprobante'
       };
     }
     if (!respuesta.ok)
-      throw new Error(datos.error || "No se pudo subir el comprobante");
+      throw new Error(datos.error || 'No se pudo subir el comprobante');
     return datos.objectKey ?? null;
   };
 
@@ -253,22 +254,22 @@ export default function CobrarOrdenClient({
   // mixto: la diferencia esta en `partesDelModo`.
   const subirYCobrar = async () => {
     if (!photo) return;
-    setEstadoTransferencia("subiendo");
-    setError("");
+    setEstadoTransferencia('subiendo');
+    setError('');
     try {
       const objectKey = await subirComprobante();
-      setEstadoTransferencia("cobrando");
+      setEstadoTransferencia('cobrando');
       const ok = await cobrar(
         partesDelModo(objectKey),
-        modoActivo ?? "transferencia",
+        modoActivo ?? 'transferencia'
       );
-      setEstadoTransferencia(ok ? "idle" : "fallo");
+      setEstadoTransferencia(ok ? 'idle' : 'fallo');
     } catch (subidaError) {
-      setEstadoTransferencia("fallo");
+      setEstadoTransferencia('fallo');
       setError(
         subidaError instanceof Error
           ? subidaError.message
-          : "No se pudo subir el comprobante",
+          : 'No se pudo subir el comprobante'
       );
     }
   };
@@ -280,16 +281,16 @@ export default function CobrarOrdenClient({
           <p className="text-5xl">✅</p>
           <h1 className="mt-3 text-2xl font-bold">Cobro registrado</h1>
           <p className="mt-1 text-slate-600">
-            Orden #{orden.numeroDiario ?? orden.id.slice(-6)} ·{" "}
+            Orden #{orden.numeroDiario ?? orden.id.slice(-6)} ·{' '}
             <strong>
               $
-              {(cobrado === "mixto"
+              {(cobrado === 'mixto'
                 ? montoMixto
-                : cobrado === "efectivo"
+                : cobrado === 'efectivo'
                   ? montoEfectivo
                   : montoTransferencia
               ).toFixed(2)}
-            </strong>{" "}
+            </strong>{' '}
             en {cobrado}.
           </p>
           <p className="mt-4 text-sm text-slate-500">
@@ -335,14 +336,14 @@ export default function CobrarOrdenClient({
             <div>
               <span className="text-slate-500">Tipo</span>
               <p className="font-semibold">
-                {orden.tipoOrden.replaceAll("_", " ").toUpperCase()}
+                {orden.tipoOrden.replaceAll('_', ' ').toUpperCase()}
               </p>
             </div>
             <div>
               <span className="text-slate-500">Fecha</span>
               <p className="font-semibold">
-                {new Date(orden.createdAt).toLocaleString("es-EC", {
-                  timeZone: "America/Guayaquil",
+                {new Date(orden.createdAt).toLocaleString('es-EC', {
+                  timeZone: 'America/Guayaquil'
                 })}
               </p>
             </div>
@@ -355,14 +356,14 @@ export default function CobrarOrdenClient({
             <div>
               <span className="text-slate-500">Estado</span>
               <p className="font-semibold">
-                {orden.estado.replaceAll("_", " ")}
+                {orden.estado.replaceAll('_', ' ')}
               </p>
             </div>
           </div>
 
           <h2 className="mb-2 font-bold">Detalle de la orden</h2>
           <div className="divide-y">
-            {orden.items.map((item) => (
+            {orden.items.map(item => (
               <div key={item.id} className="flex justify-between gap-4 py-3">
                 <div>
                   <p className="font-medium">
@@ -373,9 +374,9 @@ export default function CobrarOrdenClient({
                   </p>
                   {item.nivelPicante && (
                     <p className="text-sm text-red-700">
-                      Salsa:{" "}
+                      Salsa:{' '}
                       {obtenerEtiquetaNivelPicante(
-                        item.nivelPicante as NivelPicante,
+                        item.nivelPicante as NivelPicante
                       )}
                     </p>
                   )}
@@ -414,12 +415,12 @@ export default function CobrarOrdenClient({
               </div>
             )}
             <div
-              className={`flex justify-between border-t pt-2 ${esDomicilio ? "font-semibold" : "text-2xl font-bold"}`}
+              className={`flex justify-between border-t pt-2 ${esDomicilio ? 'font-semibold' : 'text-2xl font-bold'}`}
             >
               <span>
-                {esDomicilio ? "Total que paga el cliente" : "Total cliente"}
+                {esDomicilio ? 'Total que paga el cliente' : 'Total cliente'}
               </span>
-              <span className={esDomicilio ? "" : "text-emerald-700"}>
+              <span className={esDomicilio ? '' : 'text-emerald-700'}>
                 ${orden.total.toFixed(2)}
               </span>
             </div>
@@ -432,15 +433,18 @@ export default function CobrarOrdenClient({
             {esDomicilio && (
               <div className="flex justify-between border-t pt-2 text-2xl font-bold">
                 <span>
-                  {orden.montoPagado > 0 ? "Saldo a cobrar" : "Recibes en caja"}
+                  {orden.montoPagado > 0 && !saldoSoloEfectivo
+                    ? 'Saldo a cobrar'
+                    : 'Recibes en caja'}
                 </span>
                 <span className="text-emerald-700">
                   ${montoEfectivo.toFixed(2)}
-                  {montoTransferencia !== montoEfectivo && (
-                    <span className="block text-right text-sm font-semibold text-slate-500">
-                      o ${montoTransferencia.toFixed(2)} por transferencia
-                    </span>
-                  )}
+                  {!saldoSoloEfectivo &&
+                    montoTransferencia !== montoEfectivo && (
+                      <span className="block text-right text-sm font-semibold text-slate-500">
+                        o ${montoTransferencia.toFixed(2)} por transferencia
+                      </span>
+                    )}
                 </span>
               </div>
             )}
@@ -482,7 +486,9 @@ export default function CobrarOrdenClient({
           </div>
         )}
 
-        <section className="grid gap-3 sm:grid-cols-3">
+        <section
+          className={`grid gap-3${saldoSoloEfectivo ? '' : ' sm:grid-cols-3'}`}
+        >
           <button
             onClick={() => {
               setModoActivo(null);
@@ -491,51 +497,55 @@ export default function CobrarOrdenClient({
             disabled={
               requiereRecarga ||
               loading ||
-              estadoTransferencia === "subiendo" ||
-              estadoTransferencia === "cobrando"
+              estadoTransferencia === 'subiendo' ||
+              estadoTransferencia === 'cobrando'
             }
             className="rounded-2xl bg-emerald-600 px-5 py-5 text-lg font-bold text-white shadow hover:bg-emerald-700 disabled:bg-slate-400"
           >
             💵 Efectivo
             <span className="block text-2xl">${montoEfectivo.toFixed(2)}</span>
           </button>
-          <button
-            onClick={() => {
-              setConfirmCash(false);
-              setModoActivo("transferencia");
-            }}
-            disabled={
-              requiereRecarga ||
-              loading ||
-              estadoTransferencia === "subiendo" ||
-              estadoTransferencia === "cobrando"
-            }
-            className="rounded-2xl bg-blue-600 px-5 py-5 text-lg font-bold text-white shadow hover:bg-blue-700 disabled:bg-slate-400"
-          >
-            🏦 Transferencia
-            <span className="block text-2xl">
-              ${montoTransferencia.toFixed(2)}
-            </span>
-          </button>
-          <button
-            onClick={() => {
-              setConfirmCash(false);
-              setModoActivo("mixto");
-              setPreview(null);
-              previewRequest.current++;
-              idempotencyKey.current = crypto.randomUUID();
-            }}
-            disabled={
-              requiereRecarga ||
-              loading ||
-              estadoTransferencia === "subiendo" ||
-              estadoTransferencia === "cobrando"
-            }
-            className="rounded-2xl bg-amber-600 px-5 py-5 text-lg font-bold text-white shadow hover:bg-amber-700 disabled:bg-slate-400"
-          >
-            🔀 Mixto
-            <span className="block text-2xl">${montoMixto.toFixed(2)}</span>
-          </button>
+          {!saldoSoloEfectivo && (
+            <>
+              <button
+                onClick={() => {
+                  setConfirmCash(false);
+                  setModoActivo('transferencia');
+                }}
+                disabled={
+                  requiereRecarga ||
+                  loading ||
+                  estadoTransferencia === 'subiendo' ||
+                  estadoTransferencia === 'cobrando'
+                }
+                className="rounded-2xl bg-blue-600 px-5 py-5 text-lg font-bold text-white shadow hover:bg-blue-700 disabled:bg-slate-400"
+              >
+                🏦 Transferencia
+                <span className="block text-2xl">
+                  ${montoTransferencia.toFixed(2)}
+                </span>
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmCash(false);
+                  setModoActivo('mixto');
+                  setPreview(null);
+                  previewRequest.current++;
+                  idempotencyKey.current = crypto.randomUUID();
+                }}
+                disabled={
+                  requiereRecarga ||
+                  loading ||
+                  estadoTransferencia === 'subiendo' ||
+                  estadoTransferencia === 'cobrando'
+                }
+                className="rounded-2xl bg-amber-600 px-5 py-5 text-lg font-bold text-white shadow hover:bg-amber-700 disabled:bg-slate-400"
+              >
+                🔀 Mixto
+                <span className="block text-2xl">${montoMixto.toFixed(2)}</span>
+              </button>
+            </>
+          )}
         </section>
 
         {modoActivo && (
@@ -544,17 +554,17 @@ export default function CobrarOrdenClient({
             className="scroll-mt-4 rounded-2xl border border-blue-200 bg-white p-5 shadow"
           >
             <h2 className="text-lg font-bold">
-              {modoActivo === "mixto"
-                ? "Cobro mixto"
-                : "Comprobante de transferencia"}
+              {modoActivo === 'mixto'
+                ? 'Cobro mixto'
+                : 'Comprobante de transferencia'}
             </h2>
 
-            {modoActivo === "mixto" && (
+            {modoActivo === 'mixto' && (
               <>
                 <p className="mt-1 text-sm text-slate-600">
                   {envioRepuesto
                     ? `Se reparten $${montoMixto.toFixed(2)}: el envío de $${orden.costoEnvio.toFixed(2)} ya se lo quedó el motorizado y no se cobra aquí.`
-                    : "Escribe cuánto entra en efectivo. El resto se cobra por transferencia."}
+                    : 'Escribe cuánto entra en efectivo. El resto se cobra por transferencia.'}
                 </p>
                 <form onSubmit={revisarMixto} className="mt-4">
                   <label
@@ -562,8 +572,8 @@ export default function CobrarOrdenClient({
                     className="block text-sm font-semibold text-slate-700"
                   >
                     {envioRepuesto
-                      ? "Efectivo que te entrega el motorizado"
-                      : "Monto en efectivo"}
+                      ? 'Efectivo que te entrega el motorizado'
+                      : 'Monto en efectivo'}
                   </label>
                   <input
                     id="efectivo-mixto"
@@ -577,14 +587,14 @@ export default function CobrarOrdenClient({
                     disabled={
                       requiereRecarga ||
                       loading ||
-                      estadoTransferencia === "subiendo" ||
-                      estadoTransferencia === "cobrando"
+                      estadoTransferencia === 'subiendo' ||
+                      estadoTransferencia === 'cobrando'
                     }
                     value={montoEfectivoMixto}
-                    onChange={(event) => {
+                    onChange={event => {
                       setMontoEfectivoMixto(event.target.value);
                       setPreview(null);
-                      setError("");
+                      setError('');
                       previewRequest.current++;
                       setRevisando(false);
                       idempotencyKey.current = crypto.randomUUID();
@@ -596,7 +606,7 @@ export default function CobrarOrdenClient({
                     disabled={revisando || loading || requiereRecarga}
                     className="mt-3 min-h-12 rounded-xl bg-slate-900 px-4 font-bold text-white disabled:opacity-50"
                   >
-                    {revisando ? "Revisando…" : "Revisar reparto"}
+                    {revisando ? 'Revisando…' : 'Revisar reparto'}
                   </button>
                 </form>
                 {preview && (
@@ -634,7 +644,7 @@ export default function CobrarOrdenClient({
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+                onChange={event => setPhoto(event.target.files?.[0] ?? null)}
               />
             </label>
             {photo && (
@@ -648,14 +658,14 @@ export default function CobrarOrdenClient({
                 cobro sin foto.
               </div>
             )}
-            {estadoTransferencia === "fallo" ? (
+            {estadoTransferencia === 'fallo' ? (
               <div className="mt-4 space-y-2">
                 <button
                   onClick={() => void subirYCobrar()}
                   disabled={
                     loading ||
                     requiereRecarga ||
-                    (modoActivo === "mixto" && !mixtoValido)
+                    (modoActivo === 'mixto' && !mixtoValido)
                   }
                   className="w-full rounded-xl bg-blue-600 py-3 font-bold text-white hover:bg-blue-700 disabled:bg-slate-300"
                 >
@@ -666,11 +676,11 @@ export default function CobrarOrdenClient({
                   disabled={
                     loading ||
                     requiereRecarga ||
-                    (modoActivo === "mixto" && !mixtoValido)
+                    (modoActivo === 'mixto' && !mixtoValido)
                   }
                   className="w-full rounded-xl border border-amber-400 bg-amber-50 py-3 font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
                 >
-                  {loading ? "Registrando…" : "Registrar sin comprobante"}
+                  {loading ? 'Registrando…' : 'Registrar sin comprobante'}
                 </button>
               </div>
             ) : (
@@ -683,20 +693,20 @@ export default function CobrarOrdenClient({
                 disabled={
                   requiereRecarga ||
                   loading ||
-                  estadoTransferencia === "subiendo" ||
-                  estadoTransferencia === "cobrando" ||
+                  estadoTransferencia === 'subiendo' ||
+                  estadoTransferencia === 'cobrando' ||
                   (storageDisponible && !photo) ||
-                  (modoActivo === "mixto" && !mixtoValido)
+                  (modoActivo === 'mixto' && !mixtoValido)
                 }
                 className="mt-4 w-full rounded-xl bg-blue-600 py-3 font-bold text-white hover:bg-blue-700 disabled:bg-slate-300"
               >
-                {estadoTransferencia === "subiendo"
-                  ? "Subiendo comprobante…"
+                {estadoTransferencia === 'subiendo'
+                  ? 'Subiendo comprobante…'
                   : loading
-                    ? "Registrando…"
-                    : modoActivo === "mixto"
+                    ? 'Registrando…'
+                    : modoActivo === 'mixto'
                       ? `Confirmar $${montoMixto.toFixed(2)} mixto`
-                      : "Confirmar transferencia"}
+                      : 'Confirmar transferencia'}
               </button>
             )}
           </section>
@@ -705,7 +715,7 @@ export default function CobrarOrdenClient({
 
       <dialog
         ref={dialogo}
-        onCancel={(event) => {
+        onCancel={event => {
           if (loading) event.preventDefault();
           else setConfirmCash(false);
         }}
@@ -716,8 +726,14 @@ export default function CobrarOrdenClient({
           Confirmar cobro
         </h2>
         <p className="mt-2 text-slate-600">
-          ¿Confirmas que recibiste <strong>${montoEfectivo.toFixed(2)}</strong>{" "}
-          en efectivo?
+          {saldoSoloEfectivo && montoEfectivo === 0 ? (
+            '¿Confirmas que se liquidó el efectivo con el motorizado?'
+          ) : (
+            <>
+              ¿Confirmas que recibiste{' '}
+              <strong>${montoEfectivo.toFixed(2)}</strong> en efectivo?
+            </>
+          )}
         </p>
         {presentacion.explicacionEfectivo && (
           <p className="mt-2 text-sm text-slate-500">
@@ -726,11 +742,11 @@ export default function CobrarOrdenClient({
         )}
         <div className="mt-6 flex gap-3">
           <button
-            onClick={() => void cobrar(presentacion.partesEfectivo, "efectivo")}
+            onClick={() => void cobrar(presentacion.partesEfectivo, 'efectivo')}
             disabled={loading || requiereRecarga}
             className="flex-1 rounded-xl bg-emerald-600 py-3 font-bold text-white disabled:bg-slate-400"
           >
-            {loading ? "Procesando…" : "Aceptar"}
+            {loading ? 'Procesando…' : 'Aceptar'}
           </button>
           <button
             onClick={() => setConfirmCash(false)}

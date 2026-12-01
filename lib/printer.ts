@@ -2,10 +2,13 @@ import type { EmployeeReceiptPayload } from './employee-print';
 import ThermalPrinter from 'node-thermal-printer';
 import path from 'node:path';
 import {
+  calcularLiquidacionDomicilio,
+  calcularSaldo,
   esMetodoPago,
   esNivelPicante,
-  obtenerEtiquetaNivelPicante,
+  obtenerEtiquetaNivelPicante
 } from '../types/orden';
+import { ORIGEN_TRANSFERENCIA_PARCIAL } from '../types/cobro';
 import { shouldPrintPaymentQr } from './payment-link';
 import type { WithdrawalPrintPayload } from './withdrawal-print';
 
@@ -20,10 +23,11 @@ const DEFAULT_LOGO_PATH = path.join(
   process.cwd(),
   'public',
   'assets',
-  'logo-camarones-louisiana.png',
+  'logo-camarones-louisiana.png'
 );
 
-type NumericValue = number | string | { toNumber(): number } | { toString(): string };
+type NumericValue =
+  number | string | { toNumber(): number } | { toString(): string };
 
 function ascii(value: unknown): string {
   return String(value ?? '')
@@ -36,11 +40,16 @@ function ascii(value: unknown): string {
 function ticketTextLines(value: string, prefix = ''): string[] {
   const lines: string[] = [];
   let currentPrefix = prefix;
-  for (const paragraph of ascii(value.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')).split('\n')) {
+  for (const paragraph of ascii(
+    value.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+  ).split('\n')) {
     let remaining = paragraph.trim();
     while (remaining) {
       const width = LINE_WIDTH - currentPrefix.length;
-      const space = remaining.length > width ? remaining.lastIndexOf(' ', width) : remaining.length;
+      const space =
+        remaining.length > width
+          ? remaining.lastIndexOf(' ', width)
+          : remaining.length;
       const end = space > 0 ? space : width;
       lines.push(currentPrefix + remaining.slice(0, end));
       remaining = remaining.slice(end).trimStart();
@@ -82,10 +91,18 @@ function buildAmountLines(params: {
   descuento: number;
   metodoPagoPrevisto: string | null;
 }): string[] {
-  const { tipoOrden, recargo, costoEnvio, total, descuento, metodoPagoPrevisto } = params;
+  const {
+    tipoOrden,
+    recargo,
+    costoEnvio,
+    total,
+    descuento,
+    metodoPagoPrevisto
+  } = params;
   // El total ya trae el descuento restado; el ticket muestra los productos sin él.
   const subtotalProductos = total - recargo - costoEnvio + descuento;
-  const lineasDescuento = descuento > 0 ? [amountLine('Descuento:', -descuento)] : [];
+  const lineasDescuento =
+    descuento > 0 ? [amountLine('Descuento:', -descuento)] : [];
 
   if (tipoOrden === 'local') {
     return [SECTION_SEPARATOR, ...lineasDescuento, amountLine('TOTAL:', total)];
@@ -98,7 +115,7 @@ function buildAmountLines(params: {
       ...lineasDescuento,
       amountLine('Recipientes:', recargo),
       SECTION_SEPARATOR,
-      amountLine('TOTAL:', total),
+      amountLine('TOTAL:', total)
     ];
   }
 
@@ -114,7 +131,7 @@ function buildAmountLines(params: {
       SECTION_SEPARATOR,
       'DELIVERY:',
       amountLine('Envio:', costoEnvio),
-      amountLine('Cobra al cliente:', totalLocal + costoEnvio),
+      amountLine('Cobra al cliente:', totalLocal + costoEnvio)
     ];
   }
 
@@ -126,9 +143,10 @@ function buildAmountLines(params: {
 }
 
 function toNumber(value: NumericValue): number {
-  const converted = typeof value === 'object' && 'toNumber' in value
-    ? value.toNumber()
-    : Number(value.toString());
+  const converted =
+    typeof value === 'object' && 'toNumber' in value
+      ? value.toNumber()
+      : Number(value.toString());
 
   if (!Number.isFinite(converted)) {
     throw new Error('El total de la orden no es un valor numerico valido');
@@ -169,6 +187,9 @@ export interface OrdenComanda {
   costoEnvio?: NumericValue | null;
   descuento?: NumericValue | null;
   metodoPagoPrevisto?: string | null;
+  metodoPago?: string | null;
+  origenCobro?: string | null;
+  transferenciaConfirmadaAlCrear?: boolean;
   cobrada?: boolean;
   cobroUrl?: string | null;
   total: NumericValue;
@@ -180,61 +201,110 @@ export interface OrdenComanda {
 export function buildOrderTicketLines(orden: OrdenComanda): string[] {
   const tipoOrden = orden.tipoOrden ?? 'local';
   const nombreCliente = orden.nombreCliente?.trim();
-  const labelTipo = tipoOrden === 'para_llevar'
-    ? 'PARA LLEVAR'
-    : tipoOrden === 'domicilio'
-      ? 'DOMICILIO'
-      : 'LOCAL';
+  const labelTipo =
+    tipoOrden === 'para_llevar'
+      ? 'PARA LLEVAR'
+      : tipoOrden === 'domicilio'
+        ? 'DOMICILIO'
+        : 'LOCAL';
   const visibleOrderNumber = orden.numeroDiario ?? orden.id.slice(-6);
+  const tieneAnticipo = orden.origenCobro === ORIGEN_TRANSFERENCIA_PARCIAL;
+  const mixtoPagado =
+    orden.transferenciaConfirmadaAlCrear &&
+    orden.cobrada &&
+    orden.metodoPago === 'mixto';
+  const saldo =
+    tieneAnticipo && !mixtoPagado
+      ? calcularSaldo({
+          total: toNumber(orden.total),
+          montoPagado: toOptionalNumber(orden.montoPagado)
+        })
+      : null;
+  const liquidacion =
+    saldo === null
+      ? null
+      : calcularLiquidacionDomicilio(
+          { tipoOrden, costoEnvio: toOptionalNumber(orden.costoEnvio) },
+          saldo
+        );
   // La modalidad de pago solo se acuerda de antemano en domicilio.
   const metodoPagoPrevisto =
-    tipoOrden === 'domicilio' && esMetodoPago(orden.metodoPagoPrevisto)
+    !tieneAnticipo &&
+    !mixtoPagado &&
+    tipoOrden === 'domicilio' &&
+    esMetodoPago(orden.metodoPagoPrevisto)
       ? orden.metodoPagoPrevisto
       : null;
   const lines = [
     STRONG_SEPARATOR,
     centered(`ORDEN #${visibleOrderNumber}`),
-    ...(orden.tipoOperacion === 'CONSUMO_EMPLEADO' || orden.empleadoNombre ? ['EMPLEADO - A CUENTA', ...ticketTextLines(`Empleado: ${orden.empleadoNombre ?? ''}`)] : []),
+    ...(orden.tipoOperacion === 'CONSUMO_EMPLEADO' || orden.empleadoNombre
+      ? [
+          'EMPLEADO - A CUENTA',
+          ...ticketTextLines(`Empleado: ${orden.empleadoNombre ?? ''}`)
+        ]
+      : []),
     STRONG_SEPARATOR,
     ...(tipoOrden === 'local' ? [] : [`Tipo: ${labelTipo}`]),
-    ...(metodoPagoPrevisto ? [`Pago: ${metodoPagoPrevisto.toUpperCase()}`] : []),
+    ...(metodoPagoPrevisto
+      ? [`Pago: ${metodoPagoPrevisto.toUpperCase()}`]
+      : []),
+    ...(mixtoPagado ? ['Pago: MIXTO'] : []),
+    ...(saldo === null
+      ? []
+      : ['Pago: MIXTO', amountLine('Efectivo del cliente:', saldo)]),
+    ...(liquidacion
+      ? [
+          liquidacion.entregaElLocal > 0
+            ? amountLine('Caja completa carrera:', liquidacion.entregaElLocal)
+            : amountLine(
+                'Motorizado entrega a caja:',
+                liquidacion.entregaElMotorizado
+              )
+        ]
+      : []),
     ...(tipoOrden === 'local'
       ? [`Mesa: ${orden.numeroMesa ?? '-'}`]
       : nombreCliente
         ? [`Cliente: ${nombreCliente}`]
         : []),
-    ...(orden.telefonoCliente
-      ? [`Telefono: ${orden.telefonoCliente}`]
-      : []),
+    ...(orden.telefonoCliente ? [`Telefono: ${orden.telefonoCliente}`] : []),
     `Hora: ${new Date(orden.createdAt).toLocaleString('es-EC')}`,
-    SECTION_SEPARATOR,
+    SECTION_SEPARATOR
   ];
 
   for (const item of orden.items) {
     lines.push(
-      ...ticketTextLines(`${item.cantidad}x ${item.producto.nombre}${item.esCortesia ? ' [CORTESIA]' : ''}`, '[ ] '),
+      ...ticketTextLines(
+        `${item.cantidad}x ${item.producto.nombre}${item.esCortesia ? ' [CORTESIA]' : ''}`,
+        '[ ] '
+      )
     );
     if (esNivelPicante(item.nivelPicante)) {
       lines.push(
-        `  [ ] Salsa Louisiana: ${obtenerEtiquetaNivelPicante(item.nivelPicante).toUpperCase()}`,
+        `  [ ] Salsa Louisiana: ${obtenerEtiquetaNivelPicante(item.nivelPicante).toUpperCase()}`
       );
     }
-    if (item.observaciones?.trim()) lines.push(...ticketTextLines(`Obs: ${item.observaciones}`, '  [ ] '));
+    if (item.observaciones?.trim())
+      lines.push(...ticketTextLines(`Obs: ${item.observaciones}`, '  [ ] '));
   }
 
   // Compatibilidad con comandas históricas, anteriores al picante por item.
   if (
-    !orden.items.some((item) => esNivelPicante(item.nivelPicante)) &&
+    !orden.items.some(item => esNivelPicante(item.nivelPicante)) &&
     esNivelPicante(orden.nivelPicante)
   ) {
     lines.push(
       SECTION_SEPARATOR,
-      `[ ] Salsa Louisiana: ${obtenerEtiquetaNivelPicante(orden.nivelPicante).toUpperCase()}`,
+      `[ ] Salsa Louisiana: ${obtenerEtiquetaNivelPicante(orden.nivelPicante).toUpperCase()}`
     );
   }
 
   if (orden.observaciones?.trim()) {
-    lines.push(SECTION_SEPARATOR, ...ticketTextLines(`OBSERVACIONES:\n${orden.observaciones}`, '[ ] '));
+    lines.push(
+      SECTION_SEPARATOR,
+      ...ticketTextLines(`OBSERVACIONES:\n${orden.observaciones}`, '[ ] ')
+    );
   }
 
   lines.push(
@@ -244,11 +314,21 @@ export function buildOrderTicketLines(orden: OrdenComanda): string[] {
       costoEnvio: toOptionalNumber(orden.costoEnvio),
       total: toNumber(orden.total),
       descuento: toOptionalNumber(orden.descuento),
-      metodoPagoPrevisto,
-    }),
+      metodoPagoPrevisto
+    })
   );
 
-  lines.push(SECTION_SEPARATOR, '', '', 'Responsable: ________________', '', STRONG_SEPARATOR, '', '', '');
+  lines.push(
+    SECTION_SEPARATOR,
+    '',
+    '',
+    'Responsable: ________________',
+    '',
+    STRONG_SEPARATOR,
+    '',
+    '',
+    ''
+  );
   return lines.map(ascii);
 }
 
@@ -263,8 +343,8 @@ export class PrinterService {
       removeSpecialCharacters: false,
       lineCharacter: '=',
       options: {
-        timeout: 5000,
-      },
+        timeout: 5000
+      }
     });
   }
 
@@ -280,25 +360,31 @@ export class PrinterService {
     return this.imprimirDocumento(payload);
   }
 
-  private async imprimirDocumento(documento: OrdenComanda | WithdrawalPrintPayload | EmployeeReceiptPayload) {
+  private async imprimirDocumento(
+    documento: OrdenComanda | WithdrawalPrintPayload | EmployeeReceiptPayload
+  ) {
     try {
-      const lines = 'jobType' in documento ? documento.lines : buildOrderTicketLines(documento);
+      const lines =
+        'jobType' in documento
+          ? documento.lines
+          : buildOrderTicketLines(documento);
       if (!('jobType' in documento)) {
         // Mantener el mismo formato que print-agent/src/printer.ts para trabajos ORDER.
         try {
           const logo = await this.printer.printImage(
-            process.env.PRINT_LOGO_PATH || DEFAULT_LOGO_PATH,
+            process.env.PRINT_LOGO_PATH || DEFAULT_LOGO_PATH
           );
-          this.printer.setBuffer(Buffer.concat([
-            Buffer.from([0x1b, 0x61, 0x01]),
-            logo,
-            Buffer.from([0x0a, 0x1b, 0x61, 0x00]),
-          ]));
+          this.printer.setBuffer(
+            Buffer.concat([
+              Buffer.from([0x1b, 0x61, 0x01]),
+              logo,
+              Buffer.from([0x0a, 0x1b, 0x61, 0x00])
+            ])
+          );
         } catch (error) {
           console.warn('No se pudo cargar el logo de impresion:', error);
           this.printer.clear();
         }
-
       }
 
       this.printer.setTextSize(0, 0);
@@ -333,7 +419,7 @@ export class PrinterService {
         this.printer.printQR(documento.cobroUrl!, {
           cellSize: 5,
           correction: 'M',
-          model: 2,
+          model: 2
         });
         this.printer.println('Se requiere iniciar sesion');
         this.printer.alignLeft();
@@ -347,7 +433,10 @@ export class PrinterService {
       return { success: true, data: execute };
     } catch (error) {
       console.error('Error al imprimir:', error);
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error)
+      };
     }
   }
 
@@ -360,7 +449,10 @@ export class PrinterService {
       await this.printer.execute();
       return { success: true };
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error)
+      };
     }
   }
 }

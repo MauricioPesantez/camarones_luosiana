@@ -2,9 +2,10 @@ import {
   calcularLiquidacionDomicilio,
   calcularSaldo,
   esMetodoPago,
-  obtenerCostoEnvio,
-} from "./orden";
-import { ESTADO_RETIRO_ANULADO } from "./retiro";
+  obtenerCostoEnvio
+} from './orden';
+import { ESTADO_RETIRO_ANULADO } from './retiro';
+import { ORIGEN_TRANSFERENCIA_PARCIAL } from './cobro';
 
 export interface PagoParaCuadre {
   metodoPago: string;
@@ -13,6 +14,7 @@ export interface PagoParaCuadre {
   enRango: boolean;
   /** Estado del `Cobro`: "CONFIRMADO" | "REEMBOLSO_PENDIENTE" | "REEMBOLSADO". */
   estado?: string | null;
+  origen?: string | null;
 }
 
 export interface OrdenParaCuadre {
@@ -26,6 +28,8 @@ export interface OrdenParaCuadre {
   montoPagado?: number | string | null;
   /** Metodo resumido. Solo se usa como fallback de ordenes sin filas de pago. */
   metodoPago?: string | null;
+  estado?: string | null;
+  origenCobro?: string | null;
   estadoCobro?: string | null;
   /** Anulada logicamente: se sigue viendo, pero no cuenta como venta. */
   anulada?: boolean | null;
@@ -95,8 +99,8 @@ export function estaPorCobrar(orden: {
     !orden.cobrada &&
     !orden.anulada &&
     !orden.empleadoId &&
-    orden.estado !== "cancelada" &&
-    orden.estado !== "pendiente_aprobacion_stock"
+    orden.estado !== 'cancelada' &&
+    orden.estado !== 'pendiente_aprobacion_stock'
   );
 }
 
@@ -134,15 +138,17 @@ function aDolares(centavos: number): number {
 export function calcularResumenCuadre(
   ordenes: readonly OrdenParaCuadre[],
   retiros: readonly RetiroParaCuadre[] = [],
-  fondoInicial: number | string = 0,
+  fondoInicial: number | string = 0
 ): ResumenCuadre {
-  ordenes = ordenes.filter(orden => orden.tipoOperacion !== 'CONSUMO_EMPLEADO' && !orden.empleadoId);
-  const ordenesAnuladas = ordenes.filter((orden) => orden.anulada === true);
-  const ordenesVigentes = ordenes.filter((orden) => orden.anulada !== true);
+  ordenes = ordenes.filter(
+    orden => orden.tipoOperacion !== 'CONSUMO_EMPLEADO' && !orden.empleadoId
+  );
+  const ordenesAnuladas = ordenes.filter(orden => orden.anulada === true);
+  const ordenesVigentes = ordenes.filter(orden => orden.anulada !== true);
   const ventasAnuladas = ordenesAnuladas.reduce(
     (total, orden) =>
       total + aCentavos(orden.total) - aCentavos(obtenerCostoEnvio(orden)),
-    0,
+    0
   );
 
   const resumen = ordenesVigentes.reduce(
@@ -151,31 +157,34 @@ export function calcularResumenCuadre(
       const costoEnvio = aCentavos(obtenerCostoEnvio(orden));
       const ventaPropia = total - costoEnvio;
       const pagos = orden.pagos ?? [];
+      const mixtoRechazado =
+        orden.estado === 'cancelada' &&
+        orden.origenCobro === ORIGEN_TRANSFERENCIA_PARCIAL;
 
-      acumulado.ventasTotales += ventaPropia;
+      if (!mixtoRechazado) acumulado.ventasTotales += ventaPropia;
 
       // Una orden con algun pago pero todavia con deuda es una orden que
       // crecio despues de cobrada. Se cuenta aparte, aunque no este cerrada.
       const saldo = aCentavos(
-        calcularSaldo({ total: orden.total, montoPagado: orden.montoPagado }),
+        calcularSaldo({ total: orden.total, montoPagado: orden.montoPagado })
       );
-      if (saldo > 0 && aCentavos(orden.montoPagado) > 0) {
+      if (!mixtoRechazado && saldo > 0 && aCentavos(orden.montoPagado) > 0) {
         acumulado.ordenesConSaldoPendiente += 1;
         acumulado.montoSaldoPendiente += saldo;
       }
 
       // El dinero que entro se cuenta pago a pago, este la orden cerrada o no:
       // el efectivo de una orden a medio pagar ya esta en la caja.
-      const pagosEnRango = pagos.filter((pago) => pago.enRango);
+      const pagosEnRango = pagos.filter(pago => pago.enRango);
       const efectivoEnRango = pagosEnRango
-        .filter((pago) => pago.metodoPago === "efectivo")
+        .filter(pago => pago.metodoPago === 'efectivo')
         .reduce((suma, pago) => suma + aCentavos(pago.monto), 0);
       const transferenciaEnRango = pagosEnRango
-        .filter((pago) => pago.metodoPago === "transferencia")
+        .filter(pago => pago.metodoPago === 'transferencia')
         .reduce((suma, pago) => suma + aCentavos(pago.monto), 0);
 
       if (pagos.length > 0) {
-        if (orden.tipoOrden === "domicilio") {
+        if (orden.tipoOrden === 'domicilio') {
           // El deposito bancario se reconoce apenas llega, sin esperar a
           // que la orden cierre: es un hecho objetivo del dia (el banco
           // recibio ese dinero hoy), independiente de la liquidacion.
@@ -196,20 +205,30 @@ export function calcularResumenCuadre(
             // rango: el envio se liquida una sola vez, con la imagen
             // completa de cuanto efectivo entro en total.
             const efectivoTotal = pagos
-              .filter((pago) => pago.metodoPago === "efectivo")
+              .filter(pago => pago.metodoPago === 'efectivo')
               .reduce((suma, pago) => suma + aCentavos(pago.monto), 0);
             const liquidacion = calcularLiquidacionDomicilio(
               orden,
-              aDolares(efectivoTotal),
+              aDolares(efectivoTotal)
             );
             const entregaElLocal = aCentavos(liquidacion?.entregaElLocal ?? 0);
             const entregaElMotorizado = aCentavos(
-              liquidacion?.entregaElMotorizado ?? 0,
+              liquidacion?.entregaElMotorizado ?? 0
             );
 
             acumulado.efectivoCobradoMotorizados += entregaElMotorizado;
             acumulado.efectivoEntregadoMotorizados += entregaElLocal;
-            acumulado.transferenciasVentas += transferenciaEnRango - entregaElLocal;
+            acumulado.transferenciasVentas +=
+              transferenciaEnRango - entregaElLocal;
+          } else {
+            // El anticipo de Digital ya entró al banco; la carrera se liquida al cerrar.
+            acumulado.transferenciasVentas += pagosEnRango
+              .filter(
+                pago =>
+                  pago.origen === ORIGEN_TRANSFERENCIA_PARCIAL &&
+                  pago.metodoPago === 'transferencia'
+              )
+              .reduce((suma, pago) => suma + aCentavos(pago.monto), 0);
           }
           // Si todavia no cierra, la venta propia por transferencia de
           // este pago se difiere: no hay forma de saber cuanto de esta
@@ -221,20 +240,6 @@ export function calcularResumenCuadre(
         }
       }
 
-      if (!orden.cobrada) {
-        acumulado.ordenesSinCobrar += 1;
-        acumulado.ventasSinCobrar += ventaPropia;
-        acumulado.ventaPorCobrar += Math.max(
-          0,
-          ventaPropia - efectivoEnRango - transferenciaEnRango,
-        );
-        return acumulado;
-      }
-
-      acumulado.ordenesCobradas += 1;
-      acumulado.ventasCobradas += ventaPropia;
-      acumulado.enviosMotorizados += costoEnvio;
-
       // El reembolso es lo que hay que devolverle al cliente: va en bruto,
       // porque el cliente pago el envio junto con el pedido. Con multipago
       // solo una parte puede estar pendiente de reembolso, asi que se suma
@@ -243,12 +248,34 @@ export function calcularResumenCuadre(
       // pago, donde no hay forma de saber cuanto de la orden esta pendiente.
       if (pagos.length > 0) {
         const reembolsoPendienteDeEstaOrden = pagos
-          .filter((pago) => pago.estado === "REEMBOLSO_PENDIENTE")
+          .filter(
+            pago =>
+              pago.estado === 'REEMBOLSO_PENDIENTE' &&
+              (orden.cobrada ||
+                (pago.enRango && pago.origen === ORIGEN_TRANSFERENCIA_PARCIAL))
+          )
           .reduce((suma, pago) => suma + aCentavos(pago.monto), 0);
         acumulado.montoReembolsoPendiente += reembolsoPendienteDeEstaOrden;
-      } else if (orden.estadoCobro === "REEMBOLSO_PENDIENTE") {
+      } else if (orden.cobrada && orden.estadoCobro === 'REEMBOLSO_PENDIENTE') {
         acumulado.montoReembolsoPendiente += total;
       }
+      if (mixtoRechazado) return acumulado;
+
+      if (!orden.cobrada) {
+        acumulado.ordenesSinCobrar += 1;
+        acumulado.ventasSinCobrar += ventaPropia;
+        const tieneAnticipo = pagos.some(
+          pago => pago.origen === ORIGEN_TRANSFERENCIA_PARCIAL
+        );
+        acumulado.ventaPorCobrar += tieneAnticipo
+          ? Math.max(0, saldo - costoEnvio)
+          : Math.max(0, ventaPropia - efectivoEnRango - transferenciaEnRango);
+        return acumulado;
+      }
+
+      acumulado.ordenesCobradas += 1;
+      acumulado.ventasCobradas += ventaPropia;
+      acumulado.enviosMotorizados += costoEnvio;
 
       // Fallback historico: ordenes cobradas antes de que existieran las filas
       // de pago. Se leen por `metodoPago` con la logica de siempre.
@@ -256,8 +283,8 @@ export function calcularResumenCuadre(
         return acumulado;
       }
 
-      if (orden.tipoOrden === "domicilio") {
-        if (orden.metodoPago === "efectivo") {
+      if (orden.tipoOrden === 'domicilio') {
+        if (orden.metodoPago === 'efectivo') {
           acumulado.efectivoCobradoMotorizados += ventaPropia;
         } else {
           acumulado.transferenciasVentas += ventaPropia;
@@ -267,7 +294,7 @@ export function calcularResumenCuadre(
         return acumulado;
       }
 
-      if (orden.metodoPago === "efectivo") {
+      if (orden.metodoPago === 'efectivo') {
         acumulado.efectivoVentasDirectas += ventaPropia;
       } else {
         acumulado.transferenciasVentas += ventaPropia;
@@ -291,16 +318,16 @@ export function calcularResumenCuadre(
       enviosMotorizados: 0,
       montoReembolsoPendiente: 0,
       ordenesConSaldoPendiente: 0,
-      montoSaldoPendiente: 0,
-    },
+      montoSaldoPendiente: 0
+    }
   );
 
   const retirosRegistrados = retiros.filter(
-    (retiro) => retiro.estado !== ESTADO_RETIRO_ANULADO,
+    retiro => retiro.estado !== ESTADO_RETIRO_ANULADO
   );
   const retirosEfectivo = retirosRegistrados.reduce(
     (total, retiro) => total + aCentavos(retiro.monto),
-    0,
+    0
   );
   const fondoInicialCentavos = aCentavos(fondoInicial);
 
@@ -316,18 +343,16 @@ export function calcularResumenCuadre(
     ventaPorCobrar: aDolares(resumen.ventaPorCobrar),
     ventasCobradas: aDolares(resumen.ventasCobradas),
     efectivoVentasDirectas: aDolares(resumen.efectivoVentasDirectas),
-    efectivoCobradoMotorizados: aDolares(
-      resumen.efectivoCobradoMotorizados,
-    ),
+    efectivoCobradoMotorizados: aDolares(resumen.efectivoCobradoMotorizados),
     efectivoEntregadoMotorizados: aDolares(
-      resumen.efectivoEntregadoMotorizados,
+      resumen.efectivoEntregadoMotorizados
     ),
     efectivoEnCaja: aDolares(
       fondoInicialCentavos +
         resumen.efectivoVentasDirectas +
         resumen.efectivoCobradoMotorizados -
         resumen.efectivoEntregadoMotorizados -
-        retirosEfectivo,
+        retirosEfectivo
     ),
     transferenciasVentas: aDolares(resumen.transferenciasVentas),
     depositosRecibidos: aDolares(resumen.depositosRecibidos),
@@ -336,6 +361,6 @@ export function calcularResumenCuadre(
     cantidadRetiros: retirosRegistrados.length,
     montoReembolsoPendiente: aDolares(resumen.montoReembolsoPendiente),
     ordenesConSaldoPendiente: resumen.ordenesConSaldoPendiente,
-    montoSaldoPendiente: aDolares(resumen.montoSaldoPendiente),
+    montoSaldoPendiente: aDolares(resumen.montoSaldoPendiente)
   };
 }

@@ -1,41 +1,44 @@
-import assert from "node:assert/strict";
-import { calcularResumenCuadre, estaPorCobrar } from "../types/cuadre";
-import { partesDeCobroMixto } from "../types/cobro";
-import { isConfirmedPaymentInRange } from "./cuadre-date";
+import assert from 'node:assert/strict';
+import { calcularResumenCuadre, estaPorCobrar } from '../types/cuadre';
+import {
+  ORIGEN_TRANSFERENCIA_PARCIAL,
+  partesDeCobroMixto
+} from '../types/cobro';
+import { isConfirmedPaymentInRange } from './cuadre-date';
 
 const resumen = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 25,
-    metodoPago: "efectivo",
+    metodoPago: 'efectivo'
   },
   {
     cobrada: true,
-    tipoOrden: "para_llevar",
+    tipoOrden: 'para_llevar',
     total: 15,
-    metodoPago: "transferencia",
+    metodoPago: 'transferencia'
   },
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 30,
     costoEnvio: 5,
-    metodoPago: "efectivo",
+    metodoPago: 'efectivo'
   },
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 40,
     costoEnvio: 6,
-    metodoPago: "transferencia",
+    metodoPago: 'transferencia'
   },
   {
     cobrada: false,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 100,
-    metodoPago: null,
-  },
+    metodoPago: null
+  }
 ]);
 
 // Las ordenes suman 210 en bruto, pero 11 de eso son envios del motorizado.
@@ -61,23 +64,26 @@ assert.deepEqual(resumen, {
   cantidadRetiros: 0,
   montoReembolsoPendiente: 0,
   ordenesConSaldoPendiente: 0,
-  montoSaldoPendiente: 0,
+  montoSaldoPendiente: 0
 });
 
 // El envio jamas entra en una cifra de venta.
-assert.equal(resumen.ventasCobradas + resumen.ventasSinCobrar, resumen.ventasTotales);
+assert.equal(
+  resumen.ventasCobradas + resumen.ventasSinCobrar,
+  resumen.ventasTotales
+);
 assert.equal(
   resumen.depositosRecibidos - resumen.transferenciasVentas,
-  resumen.efectivoEntregadoMotorizados,
+  resumen.efectivoEntregadoMotorizados
 );
 
 const pagadaPeroAunEnPreparacion = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "para_llevar",
-    total: "12.50",
-    metodoPago: "efectivo",
-  },
+    tipoOrden: 'para_llevar',
+    total: '12.50',
+    metodoPago: 'efectivo'
+  }
 ]);
 
 assert.equal(pagadaPeroAunEnPreparacion.ordenesCobradas, 1);
@@ -88,16 +94,16 @@ assert.equal(pagadaPeroAunEnPreparacion.efectivoEnCaja, 12.5);
 const sinErrorDePuntoFlotante = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 0.1,
-    metodoPago: "efectivo",
+    metodoPago: 'efectivo'
   },
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 0.2,
-    metodoPago: "efectivo",
-  },
+    metodoPago: 'efectivo'
+  }
 ]);
 
 assert.equal(sinErrorDePuntoFlotante.efectivoEnCaja, 0.3);
@@ -105,11 +111,11 @@ assert.equal(sinErrorDePuntoFlotante.efectivoEnCaja, 0.3);
 const domicilioConCentavos = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
-    total: "18.35",
-    costoEnvio: "2.45",
-    metodoPago: "efectivo",
-  },
+    tipoOrden: 'domicilio',
+    total: '18.35',
+    costoEnvio: '2.45',
+    metodoPago: 'efectivo'
+  }
 ]);
 
 assert.equal(domicilioConCentavos.ventasCobradas, 15.9);
@@ -120,17 +126,17 @@ assert.equal(domicilioConCentavos.enviosMotorizados, 2.45);
 const cobradaSinMetodoLegado = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 9,
-    metodoPago: null,
+    metodoPago: null
   },
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 20,
     costoEnvio: 4,
-    metodoPago: null,
-  },
+    metodoPago: null
+  }
 ]);
 
 assert.equal(cobradaSinMetodoLegado.ordenesCobradas, 2);
@@ -142,11 +148,11 @@ assert.equal(cobradaSinMetodoLegado.efectivoEnCaja, 0);
 const domicilioSinCobrar = calcularResumenCuadre([
   {
     cobrada: false,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 33,
     costoEnvio: 3,
-    metodoPago: null,
-  },
+    metodoPago: null
+  }
 ]);
 
 assert.equal(domicilioSinCobrar.ventasSinCobrar, 30);
@@ -157,11 +163,11 @@ assert.equal(domicilioSinCobrar.enviosMotorizados, 0);
 const envioFueraDeDomicilio = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "para_llevar",
+    tipoOrden: 'para_llevar',
     total: 10,
     costoEnvio: 4,
-    metodoPago: "efectivo",
-  },
+    metodoPago: 'efectivo'
+  }
 ]);
 
 assert.equal(envioFueraDeDomicilio.ventasCobradas, 10);
@@ -175,10 +181,10 @@ assert.equal(envioFueraDeDomicilio.enviosMotorizados, 0);
 const ventasDelDia = [
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 80,
-    metodoPago: "efectivo",
-  },
+    metodoPago: 'efectivo'
+  }
 ] as const;
 
 // Sin retiros el resultado es identico al de antes de la funcionalidad.
@@ -187,13 +193,13 @@ assert.equal(calcularResumenCuadre(ventasDelDia).retirosEfectivo, 0);
 assert.equal(calcularResumenCuadre(ventasDelDia, []).efectivoEnCaja, 80);
 
 const conRetiros = calcularResumenCuadre(ventasDelDia, [
-  { monto: 12.5, estado: "registrado" },
-  { monto: "7.25", estado: "registrado" },
-  { monto: 100, estado: "anulado" },
+  { monto: 12.5, estado: 'registrado' },
+  { monto: '7.25', estado: 'registrado' },
+  { monto: 100, estado: 'anulado' }
 ]);
 
 assert.equal(conRetiros.retirosEfectivo, 19.75);
-assert.equal(conRetiros.cantidadRetiros, 2, "el anulado no se cuenta");
+assert.equal(conRetiros.cantidadRetiros, 2, 'el anulado no se cuenta');
 assert.equal(conRetiros.efectivoEnCaja, 60.25);
 
 // Los retiros no tocan ninguna cifra de venta ni el banco.
@@ -205,30 +211,34 @@ assert.equal(conRetiros.depositosRecibidos, 0);
 
 // Sacar mas de lo que entro deja la caja en negativo: es un dato real.
 const cajaEnNegativo = calcularResumenCuadre(ventasDelDia, [
-  { monto: 95, estado: "registrado" },
+  { monto: 95, estado: 'registrado' }
 ]);
 assert.equal(cajaEnNegativo.efectivoEnCaja, -15);
 
 // Sin errores de coma flotante al acumular centavos.
-const centavos = calcularResumenCuadre([], [
-  { monto: 0.1, estado: "registrado" },
-  { monto: 0.2, estado: "registrado" },
-]);
+const centavos = calcularResumenCuadre(
+  [],
+  [
+    { monto: 0.1, estado: 'registrado' },
+    { monto: 0.2, estado: 'registrado' }
+  ]
+);
 assert.equal(centavos.retirosEfectivo, 0.3);
 assert.equal(centavos.efectivoEnCaja, -0.3);
 
 // Un dia solo de retiros sigue siendo un cuadre valido.
-const soloRetiros = calcularResumenCuadre([], [
-  { monto: 40, estado: "registrado" },
-]);
+const soloRetiros = calcularResumenCuadre(
+  [],
+  [{ monto: 40, estado: 'registrado' }]
+);
 assert.equal(soloRetiros.totalOrdenes, 0);
 assert.equal(soloRetiros.ventasTotales, 0);
 assert.equal(soloRetiros.efectivoEnCaja, -40);
 
 // Todos anulados equivale a no tener retiros.
 const todosAnulados = calcularResumenCuadre(ventasDelDia, [
-  { monto: 30, estado: "anulado" },
-  { monto: 10, estado: "anulado" },
+  { monto: 30, estado: 'anulado' },
+  { monto: 10, estado: 'anulado' }
 ]);
 assert.equal(todosAnulados.retirosEfectivo, 0);
 assert.equal(todosAnulados.cantidadRetiros, 0);
@@ -236,15 +246,17 @@ assert.equal(todosAnulados.efectivoEnCaja, 80);
 
 // El fondo inicial entra una sola vez al efectivo esperado. No altera ventas,
 // transferencias ni retiros.
-const conFondoInicial = calcularResumenCuadre(ventasDelDia, [
-  { monto: 15, estado: "registrado" },
-], 50);
+const conFondoInicial = calcularResumenCuadre(
+  ventasDelDia,
+  [{ monto: 15, estado: 'registrado' }],
+  50
+);
 assert.equal(conFondoInicial.fondoInicial, 50);
 assert.equal(conFondoInicial.efectivoEnCaja, 115);
 assert.equal(conFondoInicial.ventasTotales, 80);
 assert.equal(conFondoInicial.retirosEfectivo, 15);
 
-const fondoConCentavos = calcularResumenCuadre([], [], "18.35");
+const fondoConCentavos = calcularResumenCuadre([], [], '18.35');
 assert.equal(fondoConCentavos.fondoInicial, 18.35);
 assert.equal(fondoConCentavos.efectivoEnCaja, 18.35);
 
@@ -257,28 +269,28 @@ assert.equal(fondoConCentavos.efectivoEnCaja, 18.35);
 const conAnuladas = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 20,
-    metodoPago: "efectivo",
+    metodoPago: 'efectivo'
   },
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 50,
-    metodoPago: "efectivo",
-    anulada: true,
+    metodoPago: 'efectivo',
+    anulada: true
   },
   {
     cobrada: false,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 33,
     costoEnvio: 3,
     metodoPago: null,
-    anulada: true,
-  },
+    anulada: true
+  }
 ]);
 
-assert.equal(conAnuladas.totalOrdenes, 1, "la anulada no se cuenta");
+assert.equal(conAnuladas.totalOrdenes, 1, 'la anulada no se cuenta');
 assert.equal(conAnuladas.ordenesAnuladas, 2);
 assert.equal(conAnuladas.ordenesCobradas, 1);
 assert.equal(conAnuladas.ordenesSinCobrar, 0);
@@ -295,11 +307,11 @@ assert.equal(conAnuladas.ventasAnuladas, 80);
 const transferenciaAnulada = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "para_llevar",
+    tipoOrden: 'para_llevar',
     total: 15,
-    metodoPago: "transferencia",
-    anulada: true,
-  },
+    metodoPago: 'transferencia',
+    anulada: true
+  }
 ]);
 assert.equal(transferenciaAnulada.transferenciasVentas, 0);
 assert.equal(transferenciaAnulada.depositosRecibidos, 0);
@@ -311,21 +323,27 @@ assert.equal(transferenciaAnulada.totalOrdenes, 0);
 const anuladaConReembolso = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 18,
-    metodoPago: "efectivo",
-    estadoCobro: "REEMBOLSO_PENDIENTE",
-    anulada: true,
-  },
+    metodoPago: 'efectivo',
+    estadoCobro: 'REEMBOLSO_PENDIENTE',
+    anulada: true
+  }
 ]);
 assert.equal(anuladaConReembolso.montoReembolsoPendiente, 0);
 
 // `anulada: false` o ausente son lo mismo: la orden cuenta normal.
 assert.equal(
   calcularResumenCuadre([
-    { cobrada: true, tipoOrden: "local", total: 10, metodoPago: "efectivo", anulada: false },
+    {
+      cobrada: true,
+      tipoOrden: 'local',
+      total: 10,
+      metodoPago: 'efectivo',
+      anulada: false
+    }
   ]).ventasCobradas,
-  10,
+  10
 );
 
 // ---------------------------------------------------------------------------
@@ -333,35 +351,35 @@ assert.equal(
 // ---------------------------------------------------------------------------
 
 const rangoCierre = {
-  inicio: new Date("2026-08-02T05:00:00.000Z"),
-  fin: new Date("2026-08-03T05:00:00.000Z"),
+  inicio: new Date('2026-08-02T05:00:00.000Z'),
+  fin: new Date('2026-08-03T05:00:00.000Z')
 };
 assert.equal(
   isConfirmedPaymentInRange(
     {
       cobrada: true,
-      fechaCobro: new Date("2026-08-03T06:00:00.000Z"),
+      fechaCobro: new Date('2026-08-03T06:00:00.000Z')
     },
-    rangoCierre,
+    rangoCierre
   ),
   false,
-  "un cobro del dia siguiente no debe contarse retroactivamente",
+  'un cobro del dia siguiente no debe contarse retroactivamente'
 );
 assert.equal(
   isConfirmedPaymentInRange(
     {
       cobrada: true,
-      fechaCobro: new Date("2026-08-02T15:00:00.000Z"),
+      fechaCobro: new Date('2026-08-02T15:00:00.000Z'),
       pagos: [
         {
-          createdAt: new Date("2026-08-02T15:00:00.000Z"),
-          estado: "CONFIRMADO",
-        },
-      ],
+          createdAt: new Date('2026-08-02T15:00:00.000Z'),
+          estado: 'CONFIRMADO'
+        }
+      ]
     },
-    rangoCierre,
+    rangoCierre
   ),
-  true,
+  true
 );
 assert.equal(
   isConfirmedPaymentInRange(
@@ -369,25 +387,25 @@ assert.equal(
       cobrada: true,
       pagos: [
         {
-          createdAt: new Date("2026-08-02T15:00:00.000Z"),
-          estado: "REEMBOLSO_PENDIENTE",
-        },
-      ],
+          createdAt: new Date('2026-08-02T15:00:00.000Z'),
+          estado: 'REEMBOLSO_PENDIENTE'
+        }
+      ]
     },
-    rangoCierre,
+    rangoCierre
   ),
-  true,
+  true
 );
 
 const conReembolsoPendiente = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 40,
     costoEnvio: 5,
-    metodoPago: "transferencia",
-    estadoCobro: "REEMBOLSO_PENDIENTE",
-  },
+    metodoPago: 'transferencia',
+    estadoCobro: 'REEMBOLSO_PENDIENTE'
+  }
 ]);
 // La venta propia excluye el envio, pero la deuda con el cliente no: el cliente
 // pago los 40 completos y hay que devolverle los 40.
@@ -395,14 +413,14 @@ assert.equal(conReembolsoPendiente.transferenciasVentas, 35);
 assert.equal(conReembolsoPendiente.depositosRecibidos, 40);
 assert.equal(conReembolsoPendiente.montoReembolsoPendiente, 40);
 
-console.log("cuadre tests passed");
+console.log('cuadre tests passed');
 
 // --- Multipago ---------------------------------------------------------
 
 const pago = (metodoPago: string, monto: number) => ({
   metodoPago,
   monto,
-  enRango: true,
+  enRango: true
 });
 
 // Los cuatro casos historicos, ahora expresados como pagos, deben dar
@@ -410,35 +428,35 @@ const pago = (metodoPago: string, monto: number) => ({
 const conPagos = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 25,
     montoPagado: 25,
-    pagos: [pago("efectivo", 25)],
+    pagos: [pago('efectivo', 25)]
   },
   {
     cobrada: true,
-    tipoOrden: "para_llevar",
+    tipoOrden: 'para_llevar',
     total: 15,
     montoPagado: 15,
-    pagos: [pago("transferencia", 15)],
+    pagos: [pago('transferencia', 15)]
   },
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 30,
     costoEnvio: 5,
     montoPagado: 30,
-    pagos: [pago("efectivo", 30)],
+    pagos: [pago('efectivo', 30)]
   },
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 40,
     costoEnvio: 6,
     montoPagado: 40,
-    pagos: [pago("transferencia", 40)],
+    pagos: [pago('transferencia', 40)]
   },
-  { cobrada: false, tipoOrden: "local", total: 100, montoPagado: 0, pagos: [] },
+  { cobrada: false, tipoOrden: 'local', total: 100, montoPagado: 0, pagos: [] }
 ]);
 
 assert.equal(conPagos.efectivoVentasDirectas, 25);
@@ -454,12 +472,12 @@ assert.equal(conPagos.efectivoEnCaja, 44);
 const mixtoDomicilio = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 13,
     costoEnvio: 3,
     montoPagado: 13,
-    pagos: [pago("transferencia", 8), pago("efectivo", 5)],
-  },
+    pagos: [pago('transferencia', 8), pago('efectivo', 5)]
+  }
 ]);
 assert.equal(mixtoDomicilio.efectivoCobradoMotorizados, 2);
 assert.equal(mixtoDomicilio.efectivoEntregadoMotorizados, 0);
@@ -469,18 +487,18 @@ assert.equal(mixtoDomicilio.ventasCobradas, 10);
 assert.equal(mixtoDomicilio.efectivoEnCaja, 2);
 assert.equal(
   mixtoDomicilio.depositosRecibidos - mixtoDomicilio.transferenciasVentas,
-  mixtoDomicilio.efectivoEntregadoMotorizados,
+  mixtoDomicilio.efectivoEntregadoMotorizados
 );
 
 // Mixto sin motorizado: las dos partes son venta propia y caja directa.
 const mixtoLocal = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 25,
     montoPagado: 25,
-    pagos: [pago("efectivo", 10), pago("transferencia", 15)],
-  },
+    pagos: [pago('efectivo', 10), pago('transferencia', 15)]
+  }
 ]);
 assert.equal(mixtoLocal.efectivoVentasDirectas, 10);
 assert.equal(mixtoLocal.transferenciasVentas, 15);
@@ -491,14 +509,14 @@ assert.equal(mixtoLocal.ventasCobradas, 25);
 const pagoDeOtroDia = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 25,
     montoPagado: 25,
     pagos: [
-      { metodoPago: "efectivo", monto: 10, enRango: false },
-      { metodoPago: "efectivo", monto: 15, enRango: true },
-    ],
-  },
+      { metodoPago: 'efectivo', monto: 10, enRango: false },
+      { metodoPago: 'efectivo', monto: 15, enRango: true }
+    ]
+  }
 ]);
 assert.equal(pagoDeOtroDia.efectivoVentasDirectas, 15);
 
@@ -507,11 +525,11 @@ assert.equal(pagoDeOtroDia.efectivoVentasDirectas, 15);
 const historica = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 40,
     costoEnvio: 6,
-    metodoPago: "transferencia",
-  },
+    metodoPago: 'transferencia'
+  }
 ]);
 assert.equal(historica.transferenciasVentas, 34);
 assert.equal(historica.depositosRecibidos, 40);
@@ -521,12 +539,18 @@ assert.equal(historica.efectivoEntregadoMotorizados, 6);
 const conSaldo = calcularResumenCuadre([
   {
     cobrada: false,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 30,
     montoPagado: 25,
-    pagos: [pago("efectivo", 25)],
+    pagos: [pago('efectivo', 25)]
   },
-  { cobrada: true, tipoOrden: "local", total: 10, montoPagado: 10, pagos: [pago("efectivo", 10)] },
+  {
+    cobrada: true,
+    tipoOrden: 'local',
+    total: 10,
+    montoPagado: 10,
+    pagos: [pago('efectivo', 10)]
+  }
 ]);
 assert.equal(conSaldo.ordenesConSaldoPendiente, 1);
 assert.equal(conSaldo.montoSaldoPendiente, 5);
@@ -543,12 +567,12 @@ assert.equal(conSaldo.efectivoVentasDirectas, 35);
 const domicilioSinCerrarEnEsteRango = calcularResumenCuadre([
   {
     cobrada: false,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 13,
     costoEnvio: 3,
     montoPagado: 13,
-    pagos: [{ metodoPago: "efectivo", monto: 13, enRango: false }],
-  },
+    pagos: [{ metodoPago: 'efectivo', monto: 13, enRango: false }]
+  }
 ]);
 assert.equal(domicilioSinCerrarEnEsteRango.efectivoCobradoMotorizados, 0);
 assert.equal(domicilioSinCerrarEnEsteRango.efectivoEntregadoMotorizados, 0);
@@ -561,12 +585,12 @@ assert.equal(domicilioSinCerrarEnEsteRango.depositosRecibidos, 0);
 const domicilioCerrandoEnEsteRango = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 13,
     costoEnvio: 3,
     montoPagado: 13,
-    pagos: [{ metodoPago: "efectivo", monto: 13, enRango: true }],
-  },
+    pagos: [{ metodoPago: 'efectivo', monto: 13, enRango: true }]
+  }
 ]);
 assert.equal(domicilioCerrandoEnEsteRango.efectivoCobradoMotorizados, 10);
 assert.equal(domicilioCerrandoEnEsteRango.efectivoEntregadoMotorizados, 0);
@@ -578,20 +602,30 @@ assert.equal(domicilioCerrandoEnEsteRango.efectivoEntregadoMotorizados, 0);
 const reembolsoParcialMultipago = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 13,
     montoPagado: 13,
-    estadoCobro: "REEMBOLSO_PENDIENTE",
+    estadoCobro: 'REEMBOLSO_PENDIENTE',
     pagos: [
-      { metodoPago: "efectivo", monto: 5, enRango: true, estado: "REEMBOLSO_PENDIENTE" },
-      { metodoPago: "transferencia", monto: 8, enRango: true, estado: "CONFIRMADO" },
-    ],
-  },
+      {
+        metodoPago: 'efectivo',
+        monto: 5,
+        enRango: true,
+        estado: 'REEMBOLSO_PENDIENTE'
+      },
+      {
+        metodoPago: 'transferencia',
+        monto: 8,
+        enRango: true,
+        estado: 'CONFIRMADO'
+      }
+    ]
+  }
 ]);
 assert.equal(
   reembolsoParcialMultipago.montoReembolsoPendiente,
   5,
-  "solo la parte pendiente de reembolso debe contar como deuda, no el total de la orden",
+  'solo la parte pendiente de reembolso debe contar como deuda, no el total de la orden'
 );
 
 // --- Cobro mixto en domicilio, de punta a punta ---
@@ -602,36 +636,36 @@ assert.equal(
 // `partesDeCobroMixto` le repone el envio para armar las partes que el
 // servidor exige. El cuadre tiene que devolver la caja fisica exacta.
 const partesMixtoDomicilio = partesDeCobroMixto({
-  tipoOrden: "domicilio",
+  tipoOrden: 'domicilio',
   saldo: 22,
   costoEnvio: 2,
   esPrimerPago: true,
-  efectivoEnCaja: 12,
+  efectivoEnCaja: 12
 });
 const mixtoDomicilioDesdePantalla = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 22,
     costoEnvio: 2,
     montoPagado: 22,
-    pagos: partesMixtoDomicilio.map((parte) => ({
+    pagos: partesMixtoDomicilio.map(parte => ({
       metodoPago: parte.metodoPago,
       monto: parte.monto,
-      enRango: true,
-    })),
-  },
+      enRango: true
+    }))
+  }
 ]);
 assert.equal(
   mixtoDomicilioDesdePantalla.efectivoCobradoMotorizados,
   12,
-  "la caja tiene que mostrar los $12 que el motorizado entrego en billete",
+  'la caja tiene que mostrar los $12 que el motorizado entrego en billete'
 );
 assert.equal(mixtoDomicilioDesdePantalla.efectivoEntregadoMotorizados, 0);
 assert.equal(
   mixtoDomicilioDesdePantalla.depositosRecibidos,
   8,
-  "al banco entraron $8, ni un centavo mas",
+  'al banco entraron $8, ni un centavo mas'
 );
 assert.equal(mixtoDomicilioDesdePantalla.transferenciasVentas, 8);
 assert.equal(mixtoDomicilioDesdePantalla.ventasCobradas, 20);
@@ -644,22 +678,22 @@ assert.equal(mixtoDomicilioDesdePantalla.enviosMotorizados, 2);
 const mixtoSinEfectivoEnCaja = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 22,
     costoEnvio: 2,
     montoPagado: 22,
     pagos: partesDeCobroMixto({
-      tipoOrden: "domicilio",
+      tipoOrden: 'domicilio',
       saldo: 22,
       costoEnvio: 2,
       esPrimerPago: true,
-      efectivoEnCaja: 0,
-    }).map((parte) => ({
+      efectivoEnCaja: 0
+    }).map(parte => ({
       metodoPago: parte.metodoPago,
       monto: parte.monto,
-      enRango: true,
-    })),
-  },
+      enRango: true
+    }))
+  }
 ]);
 assert.equal(mixtoSinEfectivoEnCaja.efectivoEnCaja, 0);
 assert.equal(mixtoSinEfectivoEnCaja.efectivoEntregadoMotorizados, 0);
@@ -672,21 +706,21 @@ assert.equal(mixtoSinEfectivoEnCaja.ventasCobradas, 20);
 const mixtoLocalDesdePantalla = calcularResumenCuadre([
   {
     cobrada: true,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 30,
     montoPagado: 30,
     pagos: partesDeCobroMixto({
-      tipoOrden: "local",
+      tipoOrden: 'local',
       saldo: 30,
       costoEnvio: 0,
       esPrimerPago: true,
-      efectivoEnCaja: 10,
-    }).map((parte) => ({
+      efectivoEnCaja: 10
+    }).map(parte => ({
       metodoPago: parte.metodoPago,
       monto: parte.monto,
-      enRango: true,
-    })),
-  },
+      enRango: true
+    }))
+  }
 ]);
 assert.equal(mixtoLocalDesdePantalla.efectivoVentasDirectas, 10);
 assert.equal(mixtoLocalDesdePantalla.transferenciasVentas, 20);
@@ -694,51 +728,96 @@ assert.equal(mixtoLocalDesdePantalla.depositosRecibidos, 20);
 assert.equal(mixtoLocalDesdePantalla.ventasCobradas, 30);
 assert.equal(mixtoLocalDesdePantalla.efectivoEnCaja, 10);
 
-console.log("cuadre.test.ts multipago OK");
+console.log('cuadre.test.ts multipago OK');
 
 // Lo que falta cobrar descuenta los abonos del dia y nunca incluye el envio.
 const conAbonos = calcularResumenCuadre([
   {
     cobrada: false,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 33.75,
     montoPagado: 20,
-    pagos: [{ metodoPago: "efectivo", monto: 20, enRango: true }],
+    pagos: [{ metodoPago: 'efectivo', monto: 20, enRango: true }]
   },
-  { cobrada: false, tipoOrden: "domicilio", total: 18.5, costoEnvio: 2 },
+  { cobrada: false, tipoOrden: 'domicilio', total: 18.5, costoEnvio: 2 },
   {
     // El abono supera la venta propia: el resto es envio, no una deuda negativa.
     cobrada: false,
-    tipoOrden: "domicilio",
+    tipoOrden: 'domicilio',
     total: 20,
     costoEnvio: 2,
     montoPagado: 19,
-    pagos: [{ metodoPago: "transferencia", monto: 19, enRango: true }],
+    pagos: [{ metodoPago: 'transferencia', monto: 19, enRango: true }]
   },
   {
     // Se pago otro dia: en este reporte todavia faltaba.
     cobrada: false,
-    tipoOrden: "local",
+    tipoOrden: 'local',
     total: 10,
     montoPagado: 10,
-    pagos: [{ metodoPago: "efectivo", monto: 10, enRango: false }],
+    pagos: [{ metodoPago: 'efectivo', monto: 10, enRango: false }]
   },
-  { cobrada: true, tipoOrden: "local", total: 50, metodoPago: "efectivo" },
-  { cobrada: false, anulada: true, tipoOrden: "local", total: 99 },
-  { cobrada: false, empleadoId: "e1", tipoOrden: "local", total: 99 },
+  { cobrada: true, tipoOrden: 'local', total: 50, metodoPago: 'efectivo' },
+  { cobrada: false, anulada: true, tipoOrden: 'local', total: 99 },
+  { cobrada: false, empleadoId: 'e1', tipoOrden: 'local', total: 99 }
 ]);
 assert.equal(conAbonos.ventaPorCobrar, 40.25);
 
-console.log("cuadre.test.ts falta por cobrar OK");
+console.log('cuadre.test.ts falta por cobrar OK');
+
+const anticipo = {
+  tipoOrden: 'domicilio',
+  total: 13,
+  costoEnvio: 3,
+  cobrada: false,
+  montoPagado: 8,
+  origenCobro: ORIGEN_TRANSFERENCIA_PARCIAL
+};
+const transferenciaInicial = {
+  metodoPago: 'transferencia',
+  monto: 8,
+  enRango: true,
+  origen: ORIGEN_TRANSFERENCIA_PARCIAL
+};
+const primerDia = calcularResumenCuadre([
+  { ...anticipo, pagos: [transferenciaInicial] }
+]);
+assert.equal(primerDia.depositosRecibidos, 8);
+assert.equal(primerDia.transferenciasVentas, 8);
+assert.equal(primerDia.efectivoEnCaja, 0);
+assert.equal(primerDia.ventaPorCobrar, 2);
+const segundoDia = calcularResumenCuadre([
+  {
+    ...anticipo,
+    cobrada: true,
+    montoPagado: 13,
+    pagos: [
+      { ...transferenciaInicial, enRango: false },
+      { metodoPago: 'efectivo', monto: 5, enRango: true }
+    ]
+  }
+]);
+assert.equal(segundoDia.depositosRecibidos, 0);
+assert.equal(segundoDia.efectivoEnCaja, 2);
+assert.equal(segundoDia.enviosMotorizados, 3);
+const rechazado = calcularResumenCuadre([
+  {
+    ...anticipo,
+    estado: 'cancelada',
+    pagos: [{ ...transferenciaInicial, estado: 'REEMBOLSO_PENDIENTE' }]
+  }
+]);
+assert.equal(rechazado.montoReembolsoPendiente, 8);
+assert.equal(rechazado.ventaPorCobrar, 0);
 
 // Solo se pide cobrar lo que de verdad se puede cobrar.
-const porCobrar = { cobrada: false, anulada: false, estado: "lista" };
+const porCobrar = { cobrada: false, anulada: false, estado: 'lista' };
 assert.equal(estaPorCobrar(porCobrar), true);
 assert.equal(estaPorCobrar({ ...porCobrar, cobrada: true }), false);
 assert.equal(estaPorCobrar({ ...porCobrar, anulada: true }), false);
-assert.equal(estaPorCobrar({ ...porCobrar, empleadoId: "e1" }), false);
-assert.equal(estaPorCobrar({ ...porCobrar, estado: "cancelada" }), false);
+assert.equal(estaPorCobrar({ ...porCobrar, empleadoId: 'e1' }), false);
+assert.equal(estaPorCobrar({ ...porCobrar, estado: 'cancelada' }), false);
 assert.equal(
-  estaPorCobrar({ ...porCobrar, estado: "pendiente_aprobacion_stock" }),
-  false,
+  estaPorCobrar({ ...porCobrar, estado: 'pendiente_aprobacion_stock' }),
+  false
 );
