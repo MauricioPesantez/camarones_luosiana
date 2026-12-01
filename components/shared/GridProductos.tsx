@@ -87,6 +87,7 @@ export default function GridProductos<P extends ProductoGrid>({
     return (
       <button
         key={producto.id}
+        type="button"
         onClick={() => agregar(producto)}
         className={`text-white p-4 rounded-lg transition-all duration-200 shadow-lg relative ${
           fueAgregado
@@ -123,6 +124,8 @@ export default function GridProductos<P extends ProductoGrid>({
         type="search"
         value={busqueda}
         onChange={e => setBusqueda(e.target.value)}
+        // Dentro de un <form> (consumos), Enter no debe enviarlo.
+        onKeyDown={e => e.key === 'Enter' && e.preventDefault()}
         placeholder="🔍 Buscar producto..."
         aria-label="Buscar producto"
         className="w-full mb-3 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-blue-400"
@@ -133,6 +136,7 @@ export default function GridProductos<P extends ProductoGrid>({
         {categorias.map(cat => (
           <button
             key={cat}
+            type="button"
             onClick={() => setCategoriaActiva(cat)}
             className={`px-4 py-2 rounded-lg whitespace-nowrap ${
               categoriaActiva === cat

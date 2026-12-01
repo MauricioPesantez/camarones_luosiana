@@ -16,6 +16,7 @@ import {
   ErrorVisible,
   AvisoExito
 } from './ui';
+import RegularizacionConsumos from './RegularizacionConsumos';
 import { resumenEmpleados } from './resumen';
 import { enRango, etiquetaMovimiento, refCorta } from './etiquetas';
 
@@ -356,6 +357,9 @@ export default function CuentasEmpleados({
             ))}
           </details>
         )}
+        {admin && !seleccionado && (
+          <RegularizacionConsumos actualizar={cargarLista} />
+        )}
         {cuenta && (
           <>
             <section className={tarjeta}>
@@ -440,7 +444,7 @@ export default function CuentasEmpleados({
                 <p>
                   Estos documentos históricos todavía no se han conciliado.{' '}
                   {admin
-                    ? 'Revise la regularización administrativa en Consumos de empleados y sus conflictos.'
+                    ? 'Revise la regularización de consumos anteriores al final de la lista de empleados.'
                     : 'Solicite al administrador revisar su regularización.'}
                 </p>
                 {cuenta.pendientes.map(p => (

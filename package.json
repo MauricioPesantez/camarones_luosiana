@@ -55,6 +55,8 @@
     "test:employee-envio": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' components/empleados/envio.test.ts",
     "test:employee-etiquetas": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' components/empleados/etiquetas.test.ts",
     "test:employee-resumen": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' components/empleados/resumen.test.ts",
+    "test:employee-carrito": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' components/empleados/carrito.test.ts",
+    "test:employee-consumos": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' components/empleados/consumos.test.ts",
     "test:employee-consumption-route": "node lib/employee-consumption-route.test.cjs",
     "test:employee-receipts-server": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' node -r ts-node/register/transpile-only lib/employee-receipts-server.test.cjs",
     "test:employee-consumption-regularization": "node lib/employee-consumption-regularization.test.cjs",

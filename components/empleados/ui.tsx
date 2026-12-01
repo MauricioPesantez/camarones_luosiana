@@ -10,6 +10,8 @@ export const botonSecundario =
   'min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 disabled:opacity-50';
 export const botonPeligro =
   'min-h-11 rounded-lg border border-red-300 bg-white px-4 py-2 font-semibold text-red-700 disabled:opacity-50';
+export const segmento =
+  'min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 aria-pressed:border-blue-700 aria-pressed:bg-blue-700 aria-pressed:text-white';
 export const tarjeta =
   'rounded-xl bg-white p-4 shadow-sm border border-slate-200 space-y-3';
 export const dinero = (valor: number | string) =>
