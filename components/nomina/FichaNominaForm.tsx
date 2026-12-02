@@ -44,12 +44,15 @@ export default function FichaNominaForm({
   equipo,
   empleadoId,
   fichaBase,
+  ultimoDiaInicial,
   onCerrar,
   onGuardada
 }: {
   equipo: PersonaEquipo[];
   empleadoId?: string;
   fichaBase?: Ficha;
+  /** Precarga el último día trabajado (p. ej. hoy) en "El empleado sale". */
+  ultimoDiaInicial?: string;
   onCerrar: () => void;
   onGuardada: () => void;
 }) {
@@ -60,7 +63,7 @@ export default function FichaNominaForm({
   );
   const [desde, setDesde] = useState('');
   const [dias, setDias] = useState<FilaDia[]>(() => desdeFicha(fichaBase));
-  const [ultimoDia, setUltimoDia] = useState('');
+  const [ultimoDia, setUltimoDia] = useState(ultimoDiaInicial ?? '');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
