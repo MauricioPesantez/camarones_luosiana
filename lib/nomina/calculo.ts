@@ -1,4 +1,30 @@
-import type { DiaCalculado, FichaVersion, HorarioDia, Novedad } from './tipos';
+import { Prisma } from '@prisma/client';
+import type { PendienteDocumento } from '../employee-debt';
+import type {
+  AjustePeriodo,
+  DeudaEnPago,
+  DiaCalculado,
+  FichaVersion,
+  HorarioDia,
+  LineasTiempo,
+  Novedad,
+  PagoPrevio,
+  ResultadoQuincena,
+  SeleccionDeuda
+} from './tipos';
+
+export class NominaCalculoError extends Error {
+  constructor(
+    message: string,
+    public status = 400
+  ) {
+    super(message);
+  }
+}
+
+const D = (n: Prisma.Decimal.Value) => new Prisma.Decimal(n);
+const r2 = (d: Prisma.Decimal) =>
+  d.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
 const BLOQUE_MIN = 15;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -124,5 +150,151 @@ export function calcularDia(
     minutosTrabajados: trab,
     minutosExtra: dif > 0 ? bloques(dif) : 0,
     minutosDescontados: dif < 0 ? bloques(-dif) : 0
+  };
+}
+
+export function netoTiempo(l: LineasTiempo): Prisma.Decimal {
+  return l.base.plus(l.extras).minus(l.tiempoDescontado).minus(l.faltas);
+}
+
+export function calcularLineasTiempo(
+  periodo: string,
+  fichas: FichaVersion[],
+  novedades: Novedad[]
+): { dias: DiaCalculado[]; lineas: LineasTiempo } {
+  const { dias: fechas } = rangoPeriodo(periodo);
+  const n = fechas.length;
+  let base = D(0),
+    extras = D(0),
+    desc = D(0),
+    faltas = D(0);
+  const dias = fechas.map(fecha => {
+    const ficha = fichaVigente(fichas, fecha);
+    const dia = calcularDia(fecha, ficha, novedadVigente(novedades, fecha));
+    if (ficha && dia.contratado) {
+      const s = ficha.sueldoMensual;
+      base = base.plus(s.div(2 * n));
+      extras = extras.plus(s.times(dia.minutosExtra).div(14400));
+      desc = desc.plus(s.times(dia.minutosDescontados).div(14400));
+      if (dia.falta) faltas = faltas.plus(s.div(30));
+    }
+    return dia;
+  });
+  return {
+    dias,
+    lineas: {
+      base: r2(base),
+      extras: r2(extras),
+      tiempoDescontado: r2(desc),
+      faltas: r2(faltas)
+    }
+  };
+}
+
+function asignarDeuda(
+  pendientes: PendienteDocumento[],
+  bruto: Prisma.Decimal,
+  seleccion?: SeleccionDeuda[]
+): Prisma.Decimal[] {
+  if (!seleccion) {
+    let resto = bruto;
+    return pendientes.map(p => {
+      const d = Prisma.Decimal.min(p.pendiente, Prisma.Decimal.max(resto, 0));
+      resto = resto.minus(d);
+      return d;
+    });
+  }
+  const porId = new Map(pendientes.map((p, i) => [p.movimientoId, i]));
+  const montos = pendientes.map(() => D(0));
+  const vistos = new Set<string>();
+  for (const s of seleccion) {
+    const i = porId.get(s.movimientoId);
+    if (i === undefined)
+      throw new NominaCalculoError(
+        'La deuda cambió, revisa antes de pagar',
+        409
+      );
+    if (vistos.has(s.movimientoId))
+      throw new NominaCalculoError('Deuda repetida en la selección', 400);
+    vistos.add(s.movimientoId);
+    if (!/^\d+(\.\d{1,2})?$/.test(s.monto) || D(s.monto).lte(0))
+      throw new NominaCalculoError('Monto de deuda inválido', 400);
+    if (D(s.monto).gt(pendientes[i].pendiente))
+      throw new NominaCalculoError(
+        'El monto supera lo pendiente de la deuda',
+        400
+      );
+    montos[i] = D(s.monto);
+  }
+  if (montos.reduce((a, b) => a.plus(b), D(0)).gt(bruto)) {
+    throw new NominaCalculoError(
+      'El descuento supera lo ganado en la quincena',
+      409
+    );
+  }
+  return montos;
+}
+
+export function calcularQuincena(input: {
+  periodo: string;
+  fichas: FichaVersion[];
+  novedades: Novedad[];
+  pendientes: PendienteDocumento[];
+  seleccion?: SeleccionDeuda[];
+  pagosPrevios: PagoPrevio[];
+}): ResultadoQuincena {
+  const { periodo, fichas, novedades, pendientes, seleccion, pagosPrevios } =
+    input;
+  const { desde, hasta } = rangoPeriodo(periodo);
+  const { dias, lineas } = calcularLineasTiempo(periodo, fichas, novedades);
+
+  const aplicado = (p: string) =>
+    pagosPrevios.reduce((a, pp) => a.plus(pp.ajustesAplicados[p] ?? 0), D(0));
+  const ajustes: AjustePeriodo[] = [];
+  const vistos = new Set<string>();
+  for (const prev of pagosPrevios) {
+    if (prev.periodo >= periodo || vistos.has(prev.periodo)) continue;
+    vistos.add(prev.periodo);
+    const hoy = netoTiempo(
+      calcularLineasTiempo(prev.periodo, fichas, novedades).lineas
+    );
+    const monto = r2(
+      hoy.minus(netoTiempo(prev.lineas)).minus(aplicado(prev.periodo))
+    );
+    if (!monto.isZero()) ajustes.push({ periodo: prev.periodo, monto });
+  }
+  ajustes.sort((a, b) => a.periodo.localeCompare(b.periodo));
+
+  const totalAjustes = ajustes.reduce((a, x) => a.plus(x.monto), D(0));
+  const bruto = netoTiempo(lineas).plus(totalAjustes);
+  const totalPendiente = pendientes.reduce((a, p) => a.plus(p.pendiente), D(0));
+  const pagable = !bruto.isNegative();
+
+  const montos = pagable
+    ? asignarDeuda(pendientes, bruto, seleccion)
+    : pendientes.map(() => D(0));
+  const deudas: DeudaEnPago[] = pendientes.map((p, i) => ({
+    ...p,
+    descontar: montos[i]
+  }));
+  const descuentoDeuda = montos.reduce((a, b) => a.plus(b), D(0));
+
+  return {
+    periodo,
+    desde,
+    hasta,
+    dias,
+    lineas,
+    ajustes,
+    totalAjustes,
+    bruto,
+    deudas,
+    descuentoDeuda,
+    quedaPendiente: totalPendiente.minus(descuentoDeuda),
+    neto: bruto.minus(descuentoDeuda),
+    pagable,
+    motivoNoPagable: pagable
+      ? null
+      : 'Las faltas y descuentos superan lo ganado en la quincena'
   };
 }
