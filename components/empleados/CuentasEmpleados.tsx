@@ -32,6 +32,7 @@ type EmpleadoResumen = Empleado & {
   saldoAFavor: number;
   ultimaLiquidacion: { id: string; createdAt: string } | null;
   consumosPendientes: number;
+  enNomina: boolean;
 };
 type Movimiento = {
   id: string;
@@ -416,7 +417,16 @@ export default function CuentasEmpleados({
             )}
             {admin &&
               cuenta.empleado.cuentaActivadaAt &&
-              cuenta.pendiente > 0 && (
+              cuenta.pendiente > 0 &&
+              empleados.find(e => e.id === empleadoId)?.enNomina && (
+                <p className={tarjeta}>
+                  Se descuenta al pagar la quincena en Nómina
+                </p>
+              )}
+            {admin &&
+              cuenta.empleado.cuentaActivadaAt &&
+              cuenta.pendiente > 0 &&
+              !empleados.find(e => e.id === empleadoId)?.enNomina && (
                 <Cierre
                   key={`${empleadoId}-${cuenta.revision}`}
                   cuenta={cuenta}

@@ -50,11 +50,11 @@ export function periodoDeFecha(fecha: string): string {
   return `${fecha.slice(0, 7)}-${Number(fecha.slice(8, 10)) <= 15 ? 1 : 2}`;
 }
 
-export function fichaVigente(
-  fichas: FichaVersion[],
+export function fichaVigente<T extends { vigenteDesde: string }>(
+  fichas: T[],
   fecha: string
-): FichaVersion | null {
-  let mejor: FichaVersion | null = null;
+): T | null {
+  let mejor: T | null = null;
   for (const f of fichas) {
     if (
       f.vigenteDesde <= fecha &&
