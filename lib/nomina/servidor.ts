@@ -241,19 +241,26 @@ export async function quincenaPendienteAnterior(
 ): Promise<string | null> {
   const [fichas, pagos] = await Promise.all([
     cargarFichas(db, empleadoId),
-    db.pagoQuincena.findMany({
-      where: { empleadoId, estado: 'pagado' },
-      select: { periodo: true }
-    })
+    db.pagoQuincena.findMany({ where: { empleadoId, estado: 'pagado' } })
   ]);
   if (!fichas.length) return null;
   const pagados = new Set(pagos.map(p => p.periodo));
+  const previos = pagos.map(pagoPrevio);
   const novedades = await cargarNovedades(db, empleadoId);
   let p = periodoDeFecha(fichas[0].vigenteDesde);
   while (p < periodo) {
     if (
       !pagados.has(p) &&
-      calcularLineasTiempo(p, fichas, novedades).dias.some(d => d.contratado)
+      (calcularLineasTiempo(p, fichas, novedades).dias.some(
+        d => d.contratado
+      ) ||
+        !calcularQuincena({
+          periodo: p,
+          fichas,
+          novedades,
+          pendientes: [],
+          pagosPrevios: previos
+        }).totalAjustes.isZero())
     )
       return p;
     const { hasta } = rangoPeriodo(p);

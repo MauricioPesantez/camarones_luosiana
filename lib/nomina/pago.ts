@@ -49,6 +49,37 @@ export async function registrarPagoQuincena(
   const caja = D(montoCaja);
   const fuera = D(montoFuera);
 
+  const idempotencyKey = `nomina:${clientRequestId}`;
+  const hash = requestHash({
+    empleadoId,
+    periodo,
+    calculoHash,
+    montoCaja,
+    montoFuera,
+    notaFuera,
+    seleccion
+  });
+  const repetido = async () => {
+    const previo = await tx.pagoQuincena.findUnique({
+      where: { idempotencyKey }
+    });
+    if (!previo) return null;
+    if (previo.requestHash !== hash)
+      throw new AccountError(
+        'El identificador ya fue utilizado con otros datos',
+        409
+      );
+    return {
+      pago: previo,
+      created: false,
+      lines: buildPagoQuincenaLines(previo)
+    };
+  };
+
+  // Un reintento de un pago ya hecho responde igual aunque la caja ya se haya cerrado.
+  const antes = await repetido();
+  if (antes) return antes;
+
   // Orden de candados: caja antes que empleado.
   if (caja.gt(0)) {
     try {
@@ -60,32 +91,9 @@ export async function registrarPagoQuincena(
     }
   }
   const empleado = await lockEmployeeAccount(tx, empleadoId, false);
-
-  const idempotencyKey = `nomina:${clientRequestId}`;
-  const hash = requestHash({
-    empleadoId,
-    periodo,
-    calculoHash,
-    montoCaja,
-    montoFuera,
-    notaFuera,
-    seleccion
-  });
-  const previo = await tx.pagoQuincena.findUnique({
-    where: { idempotencyKey }
-  });
-  if (previo) {
-    if (previo.requestHash !== hash)
-      throw new AccountError(
-        'El identificador ya fue utilizado con otros datos',
-        409
-      );
-    return {
-      pago: previo,
-      created: false,
-      lines: buildPagoQuincenaLines(previo)
-    };
-  }
+  // Otro reintento pudo terminar mientras esperábamos los candados.
+  const despues = await repetido();
+  if (despues) return despues;
 
   const { hasta } = rangoPeriodo(periodo);
   if (hoy < hasta)

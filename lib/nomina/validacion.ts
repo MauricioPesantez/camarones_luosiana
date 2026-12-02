@@ -7,6 +7,8 @@ import type {
 
 export class NominaValidationError extends Error {}
 
+import { periodoDeFecha, rangoPeriodo } from './calculo';
+
 const fail = (m: string): never => {
   throw new NominaValidationError(m);
 };
@@ -202,4 +204,12 @@ export function validarReverso(body: unknown): {
     razon: texto(b.razon, 'La razón'),
     clientRequestId: texto(b.clientRequestId, 'El identificador')
   };
+}
+
+/** Lanzamiento limpio: la primera ficha no puede empezar antes de la quincena vigente (evita exigir quincenas históricas). */
+export function validarInicioPrimeraFicha(vigenteDesde: string, hoy: string) {
+  if (vigenteDesde < rangoPeriodo(periodoDeFecha(hoy)).desde)
+    fail(
+      'La primera ficha debe regir desde el inicio de la quincena actual o después'
+    );
 }

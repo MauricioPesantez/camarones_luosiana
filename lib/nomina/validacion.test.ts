@@ -4,6 +4,7 @@ import {
   validarFicha,
   validarNovedad,
   validarPago,
+  validarInicioPrimeraFicha,
   validarPrevisualizar
 } from './validacion';
 
@@ -122,7 +123,15 @@ function main() {
     })
   );
 }
+function inicioPrimeraFicha() {
+  // hoy 2026-12-20 → quincena vigente desde 2026-12-16
+  validarInicioPrimeraFicha('2026-12-16', '2026-12-20');
+  validarInicioPrimeraFicha('2027-01-05', '2026-12-20');
+  rechaza(() => validarInicioPrimeraFicha('2026-12-15', '2026-12-20'));
+  rechaza(() => validarInicioPrimeraFicha('2024-03-01', '2026-12-20'));
+}
 try {
+  inicioPrimeraFicha();
   main();
   console.log('nomina validacion tests passed');
 } catch (e) {

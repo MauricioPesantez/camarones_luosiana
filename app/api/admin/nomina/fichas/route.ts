@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
-import { moverFecha } from '@/lib/fecha-ecuador';
+import { moverFecha, obtenerFechaEcuador } from '@/lib/fecha-ecuador';
 import { fichaVigente, rangoPeriodo } from '@/lib/nomina/calculo';
 import { exigirAdmin, responderError } from '@/lib/nomina/ruta';
 import { cargarFichas } from '@/lib/nomina/servidor';
-import { validarFicha, validarSalida } from '@/lib/nomina/validacion';
+import {
+  validarFicha,
+  validarInicioPrimeraFicha,
+  validarSalida
+} from '@/lib/nomina/validacion';
 
 export async function GET(request: Request) {
   const { error } = await exigirAdmin();
@@ -55,6 +59,13 @@ export async function POST(request: Request) {
         { error: 'Empleado no encontrado' },
         { status: 404 }
       );
+    if (
+      !esSalida &&
+      !(await prisma.fichaNomina.count({
+        where: { empleadoId: datos.empleadoId }
+      }))
+    )
+      validarInicioPrimeraFicha(datos.vigenteDesde, obtenerFechaEcuador());
     const ultimoPago = await prisma.pagoQuincena.findFirst({
       where: { empleadoId: datos.empleadoId, estado: 'pagado' },
       orderBy: { periodo: 'desc' },
