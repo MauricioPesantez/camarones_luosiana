@@ -172,6 +172,8 @@ model PrintJob {
   retiro         RetiroCaja?          @relation(fields: [retiroId], references: [id], onDelete: Restrict)
   liquidacionId  String?
   liquidacion    LiquidacionEmpleado? @relation(fields: [liquidacionId], references: [id], onDelete: Restrict)
+  pagoQuincenaId String?
+  pagoQuincena   PagoQuincena?        @relation(fields: [pagoQuincenaId], references: [id], onDelete: Restrict)
   type           PrintJobType
   status         PrintJobStatus       @default(PENDING)
   dedupeKey      String               @unique
@@ -198,6 +200,7 @@ model PrintJob {
   @@index([ordenId, createdAt])
   @@index([retiroId, createdAt])
   @@index([liquidacionId, createdAt])
+  @@index([pagoQuincenaId, createdAt])
   @@index([leaseExpiresAt])
 }
 
@@ -251,6 +254,9 @@ model Usuario {
   aperturaCuenta      Json?
   movimientosCuenta   MovimientoCuentaEmpleado[]
   liquidacionesCuenta LiquidacionEmpleado[]
+  fichasNomina        FichaNomina[]
+  novedadesAsistencia NovedadAsistencia[]
+  pagosQuincena       PagoQuincena[]
   consumosEmpleado    Orden[]                    @relation("ConsumosEmpleado")
   createdAt           DateTime                   @default(now())
   ordenesAprobadas    Orden[]                    @relation("OrdenesAprobadas") // Órdenes sin stock aprobadas por este admin
@@ -313,6 +319,7 @@ model RetiroCaja {
   clientRequestId   String                     @unique
   printJobs         PrintJob[]
   movimientosCuenta MovimientoCuentaEmpleado[]
+  pagoQuincena      PagoQuincena?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -377,8 +384,86 @@ model LiquidacionEmpleado {
   createdAt      DateTime                   @default(now())
   movimientos    MovimientoCuentaEmpleado[]
   printJobs      PrintJob[]
+  pagoQuincena   PagoQuincena?
 
   @@index([empleadoId, createdAt])
+}
+
+/// Condiciones de un empleado desde una fecha: sueldo y horario fijo semanal.
+/// Inmutable: un cambio es una ficha nueva con otra `vigenteDesde`.
+model FichaNomina {
+  id            String   @id @default(cuid())
+  empleadoId    String
+  empleado      Usuario  @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
+  vigenteDesde  String   @db.VarChar(10) // YYYY-MM-DD en America/Guayaquil
+  sueldoMensual Decimal  @db.Decimal(10, 2)
+  horario       Json // HorarioSemanal: 7 posiciones, 0 = domingo
+  activa        Boolean
+  autorId       String
+  autorNombre   String
+  createdAt     DateTime @default(now())
+
+  @@unique([empleadoId, vigenteDesde])
+  @@index([empleadoId])
+}
+
+/// Excepción de un día (horario real, falta o anulación). Inmutable: corregir es
+/// agregar otra que `reemplazaId` apunta a la anterior.
+model NovedadAsistencia {
+  id             String              @id @default(cuid())
+  empleadoId     String
+  empleado       Usuario             @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
+  fecha          String              @db.VarChar(10)
+  tipo           String // "HORARIO" | "FALTA" | "ANULACION"
+  entradaReal    String?             @db.VarChar(5)
+  salidaReal     String?             @db.VarChar(5)
+  motivo         String?
+  reemplazaId    String?
+  reemplaza      NovedadAsistencia?  @relation("NovedadReemplazo", fields: [reemplazaId], references: [id], onDelete: Restrict)
+  reemplazadaPor NovedadAsistencia[] @relation("NovedadReemplazo")
+  autorId        String
+  autorNombre    String
+  idempotencyKey String              @unique
+  createdAt      DateTime            @default(now())
+
+  @@index([empleadoId, fecha])
+}
+
+/// Pago de una quincena con snapshot del cálculo. Revertir marca `estado`, no borra.
+model PagoQuincena {
+  id                 String               @id @default(cuid())
+  empleadoId         String
+  empleado           Usuario              @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
+  empleadoNombre     String
+  periodo            String               @db.VarChar(10) // YYYY-MM-1 | YYYY-MM-2
+  base               Decimal              @db.Decimal(10, 2)
+  extras             Decimal              @db.Decimal(10, 2)
+  tiempoDescontado   Decimal              @db.Decimal(10, 2)
+  faltas             Decimal              @db.Decimal(10, 2)
+  totalAjustes       Decimal              @db.Decimal(10, 2)
+  descuentoDeuda     Decimal              @db.Decimal(10, 2)
+  neto               Decimal              @db.Decimal(10, 2)
+  montoCaja          Decimal              @db.Decimal(10, 2)
+  montoFuera         Decimal              @db.Decimal(10, 2)
+  notaFuera          String?
+  snapshot           Json
+  calculoHash        String
+  liquidacionId      String?              @unique
+  liquidacion        LiquidacionEmpleado? @relation(fields: [liquidacionId], references: [id], onDelete: Restrict)
+  retiroId           String?              @unique
+  retiro             RetiroCaja?          @relation(fields: [retiroId], references: [id], onDelete: Restrict)
+  estado             String               @default("pagado") // "pagado" | "revertido"
+  autorId            String
+  autorNombre        String
+  idempotencyKey     String               @unique
+  requestHash        String
+  revertidoPorNombre String?
+  razonReverso       String?
+  revertidoAt        DateTime?
+  createdAt          DateTime             @default(now())
+  printJobs          PrintJob[]
+
+  @@index([empleadoId, periodo])
 }
 
 /// Jornada financiera de una fecha local de Ecuador. Existe una sola caja por

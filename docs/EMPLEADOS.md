@@ -98,3 +98,35 @@ Los resultados actuales y pendientes se registran en `specs/001-simplificar-cons
 El arnés `lib/employee-consumption.postgres.test.ts` exige `EMPLOYEE_TEST_DATABASE_URL` explícita para una base cuyo nombre contenga `test`, distinta de la conexión operativa. Crea y elimina exclusivamente un esquema aleatorio propio en esa base y utiliza las migraciones existentes. No usa silenciosamente `DATABASE_URL`, no trunca tablas compartidas y no envía impresiones. Las pruebas de PostgreSQL, revisión visual e impresión física se consideran pendientes hasta registrar su ejecución real.
 
 Validación local de la simplificación: 31 scripts automatizados sin PostgreSQL aprobados; TypeScript, ESLint, Prisma, agente Node y 17 pruebas Python aprobados. Build intentado y bloqueado por descarga de Inter. La base PostgreSQL aislada, ensayo real de corte y papel impreso continúan pendientes; no se regularizaron datos activos. Detalle y evidencia visual con fixtures en la guía de la feature.
+
+## Nómina quincenal
+
+Solo el administrador la opera, en **Empleados → Nómina** (`/admin/nomina`).
+
+### Operación
+
+1. **Ficha**: por empleado, sueldo mensual y horario semanal, con fecha desde la que rige. Cambiar condiciones crea una versión nueva; no reescribe el pasado. "Registrar salida" fija el último día trabajado.
+2. **Quincenas**: `AAAA-MM-1` (1–15) y `AAAA-MM-2` (16–fin). Se paga a partir del último día de la quincena. Las novedades de asistencia (falta, entrada tarde, salida temprano, horas extra) se anotan por día.
+3. **Pagar**: el servidor calcula todo; la pantalla solo lo muestra. El admin elige qué deudas descontar (total o parcial) y cómo sale el dinero: caja, fuera de caja o mixto. Lo no descontado queda pendiente para la siguiente quincena.
+4. **Revertir**: anula el retiro de caja, restituye la deuda descontada y deja la quincena lista para pagarse otra vez. Solo una vez por pago.
+
+### Reglas de cálculo
+
+- Hora = sueldo/240; día = sueldo/30. Tiempo en bloques de 15 minutos. Base = Σ sueldo del día / (2 × días del mes de contrato). Redondeo una sola vez por línea.
+- Un cambio posterior a una quincena ya pagada genera un ajuste en la siguiente (ajustes por pagos previos). Un bruto negativo no es pagable.
+- Operativa, sin IESS. Horas extra a valor normal.
+
+### Efectos en otros módulos
+
+- El pago sale como retiro de categoría `sueldo` ("Pago de sueldo") solo por la parte en caja; no genera cargo en la cuenta del empleado y es único por (empleado, periodo) pagado.
+- El descuento de deuda se registra como liquidación con su asignación por documento, sin ticket propio; se imprime un solo comprobante.
+- Con ficha vigente, las liquidaciones manuales, sus reversos y la anulación del retiro `sueldo` quedan bloqueados ("en nómina"): se hacen desde Nómina.
+- La caja se bloquea antes que la cuenta del empleado; el pago es atómico e idempotente (`calculoHash` detecta cambios entre la vista y la confirmación → 409 "La quincena cambió").
+
+### Despliegue
+
+La migración `20261201000000_nomina_quincenal` se aplica con `npx prisma migrate deploy` (no editar la migración aplicada).
+
+### Pruebas
+
+`npm run test:nomina-calculo`, `test:nomina-validacion`, `test:nomina-pago`, `test:nomina-formato`, `test:employee-debt`, `test:employee-account-routes`, `test:navegacion`. Verificación manual en navegador (pago mixto, retiro en cuadre, reversión, móvil 375 px) hecha contra la base de prueba. `test:withdrawal-print` falla también sin estos cambios (aserción de hora 13:42:18).
