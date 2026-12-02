@@ -2,9 +2,17 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { obtenerDatosCuadre, resumirDatosCuadre } from '@/lib/cuadre-server';
 import { obtenerFechaEcuador } from '@/lib/fecha-ecuador';
-import { periodoDeFecha, rangoPeriodo } from '@/lib/nomina/calculo';
+import {
+  periodoDeFecha,
+  primerDiaPagable,
+  rangoPeriodo
+} from '@/lib/nomina/calculo';
 import { exigirAdmin, responderError } from '@/lib/nomina/ruta';
-import { cargarQuincena, serializarResultado } from '@/lib/nomina/servidor';
+import {
+  cargarQuincena,
+  proyeccionSalidaHoy,
+  serializarResultado
+} from '@/lib/nomina/servidor';
 import { validarPeriodo } from '@/lib/nomina/validacion';
 
 export const dynamic = 'force-dynamic';
@@ -30,19 +38,25 @@ export async function GET(
         { error: 'Empleado no encontrado' },
         { status: 404 }
       );
-    const [{ resultado, calculoHash, pago }, fichas, novedades, datos] =
-      await Promise.all([
-        cargarQuincena(prisma, empleadoId, periodo),
-        prisma.fichaNomina.findMany({
-          where: { empleadoId },
-          orderBy: { vigenteDesde: 'asc' }
-        }),
-        prisma.novedadAsistencia.findMany({
-          where: { empleadoId, fecha: { gte: desde, lte: hasta } },
-          orderBy: { createdAt: 'asc' }
-        }),
-        obtenerDatosCuadre(hoy)
-      ]);
+    const [
+      { resultado, calculoHash, pago },
+      fichas,
+      novedades,
+      datos,
+      saleHoy
+    ] = await Promise.all([
+      cargarQuincena(prisma, empleadoId, periodo),
+      prisma.fichaNomina.findMany({
+        where: { empleadoId },
+        orderBy: { vigenteDesde: 'asc' }
+      }),
+      prisma.novedadAsistencia.findMany({
+        where: { empleadoId, fecha: { gte: desde, lte: hasta } },
+        orderBy: { createdAt: 'asc' }
+      }),
+      obtenerDatosCuadre(hoy),
+      proyeccionSalidaHoy(prisma, empleadoId, periodo, hoy)
+    ]);
     const efectivoEnCaja =
       datos?.caja?.estado === 'abierta'
         ? resumirDatosCuadre(datos).efectivoEnCaja.toFixed(2)
@@ -51,7 +65,9 @@ export async function GET(
       periodo,
       desde,
       hasta,
-      sePuedePagar: hoy >= hasta,
+      hoy,
+      sePuedePagar: hoy >= primerDiaPagable(fichas, periodo),
+      saleHoy: pago ? null : saleHoy,
       empleadoId,
       nombre: empleado.nombre,
       estado: pago ? 'pagada' : 'abierta',

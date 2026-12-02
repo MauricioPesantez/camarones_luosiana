@@ -9,6 +9,7 @@ import { obtenerFechaEcuador } from '../fecha-ecuador';
 import {
   calcularLineasTiempo,
   calcularQuincena,
+  conSalida,
   periodoDeFecha,
   rangoPeriodo
 } from './calculo';
@@ -231,6 +232,34 @@ export async function cargarQuincena(
     pendientes: pendientes.map(p => [p.movimientoId, s2(p.pendiente)])
   });
   return { resultado, calculoHash, pago };
+}
+
+/** Lo ganado y lo que se pagaría si el empleado se fuera `hoy`; null si la quincena no está en curso o hoy no tenía ficha activa. */
+export async function proyeccionSalidaHoy(
+  db: Db,
+  empleadoId: string,
+  periodo: string,
+  hoy: string
+) {
+  const { desde, hasta } = rangoPeriodo(periodo);
+  if (hoy < desde || hoy >= hasta) return null;
+  const [fichas, novedades, pagos, pendientes] = await Promise.all([
+    cargarFichas(db, empleadoId),
+    cargarNovedades(db, empleadoId),
+    db.pagoQuincena.findMany({ where: { empleadoId, estado: 'pagado' } }),
+    cargarPendientes(db, empleadoId)
+  ]);
+  const proyectadas = conSalida(fichas, hoy);
+  if (!proyectadas.length) return null;
+  return serializarResultado(
+    calcularQuincena({
+      periodo,
+      fichas: proyectadas,
+      novedades,
+      pendientes,
+      pagosPrevios: pagos.map(pagoPrevio)
+    })
+  );
 }
 
 /** Periodo más antiguo anterior a `periodo` con días contratados y sin pago `pagado`. */

@@ -10,9 +10,11 @@ import type { PendienteDocumento } from '../employee-debt';
 import {
   calcularDia,
   calcularQuincena,
+  conSalida,
   NominaCalculoError,
   novedadVigente,
   periodoDeFecha,
+  primerDiaPagable,
   rangoPeriodo
 } from './calculo';
 
@@ -322,8 +324,43 @@ function main() {
   assert.equal(salio.neto.toFixed(2), '5.00');
   assert.equal(salio.pagable, true);
 }
+function salidaAMitad() {
+  const H = { entrada: '12:00', salida: '21:00', almuerzoMin: 60 };
+  const f: FichaVersion = {
+    id: 'f1',
+    vigenteDesde: '2026-12-01',
+    sueldoMensual: D(480),
+    horario: [null, H, H, H, H, H, H] as HorarioSemanal,
+    activa: true
+  };
+  const base = {
+    periodo: '2026-12-1',
+    novedades: [],
+    pendientes: [],
+    pagosPrevios: []
+  };
+  // sin salida: se paga al cierre de la quincena
+  assert.equal(primerDiaPagable([f], '2026-12-1'), '2026-12-15');
+  // con salida registrada (ultimo dia 2 dic): se puede pagar ese mismo dia
+  const salio = conSalida([f], '2026-12-02');
+  assert.equal(salio.length, 2);
+  assert.equal(primerDiaPagable(salio, '2026-12-1'), '2026-12-02');
+  // salida despues del cierre o en otra quincena: no adelanta nada
+  assert.equal(
+    primerDiaPagable(conSalida([f], '2026-12-20'), '2026-12-1'),
+    '2026-12-15'
+  );
+  // sin ficha activa ese dia no hay proyeccion
+  assert.equal(conSalida([], '2026-12-02').length, 0);
+  // lo ganado hasta el 2 dic (martes): solo los dias 1 y 2 de 15, base 480/2/15*2
+  const hastaHoy = calcularQuincena({ ...base, fichas: salio });
+  assert.equal(hastaHoy.lineas.base.toFixed(2), '32.00');
+  const completa = calcularQuincena({ ...base, fichas: [f] });
+  assert.equal(completa.lineas.base.toFixed(2), '240.00');
+}
 try {
   main();
+  salidaAMitad();
   console.log('nomina calculo tests passed');
 } catch (e) {
   console.error(e);
