@@ -127,6 +127,14 @@ export default function CuentasEmpleados({
   >([]);
   const [aviso, setAviso] = useState('');
   const [seleccionado, setSeleccionado] = useState('');
+  // Cada cuenta se abre con el historial sin filtrar y en la primera pestaña.
+  const abrirCuenta = (id: string) => {
+    setSeleccionado(id);
+    setCuenta(null);
+    setDesde('');
+    setHasta('');
+    setPestana('movimientos');
+  };
   const [cuenta, setCuenta] = useState<Cuenta | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -239,10 +247,7 @@ export default function CuentasEmpleados({
             <button
               type="button"
               className={botonSecundario}
-              onClick={() => {
-                setSeleccionado('');
-                setCuenta(null);
-              }}
+              onClick={() => abrirCuenta('')}
             >
               ← Todos los empleados
             </button>
@@ -294,10 +299,7 @@ export default function CuentasEmpleados({
                         <button
                           type="button"
                           className="flex min-h-11 w-full items-center gap-2 text-left font-semibold"
-                          onClick={() => {
-                            setSeleccionado(e.id);
-                            setCuenta(null);
-                          }}
+                          onClick={() => abrirCuenta(e.id)}
                         >
                           {e.nombre}
                           {!e.activo ? (
@@ -499,7 +501,11 @@ export default function CuentasEmpleados({
                 ))}
               </div>
               {pestana === 'movimientos' && (
-                <div role="tabpanel" aria-labelledby="pestana-movimientos">
+                <div
+                  role="tabpanel"
+                  aria-labelledby="pestana-movimientos"
+                  tabIndex={movimientosVisibles.length === 0 ? 0 : undefined}
+                >
                   {movimientosVisibles.length === 0 && (
                     <p className="py-3 text-slate-600">
                       Sin movimientos en este período.
@@ -564,7 +570,11 @@ export default function CuentasEmpleados({
                 </div>
               )}
               {pestana === 'descuentos' && (
-                <div role="tabpanel" aria-labelledby="pestana-descuentos">
+                <div
+                  role="tabpanel"
+                  aria-labelledby="pestana-descuentos"
+                  tabIndex={descuentosVisibles.length === 0 ? 0 : undefined}
+                >
                   {descuentosVisibles.length === 0 && (
                     <p className="py-3 text-slate-600">
                       {cuenta.liquidaciones.length === 0
@@ -587,6 +597,7 @@ export default function CuentasEmpleados({
                       base={base}
                       ocupado={ocupado}
                       error={error}
+                      limpiarError={() => setError('')}
                       ejecutar={ejecutar}
                       enviar={enviar}
                       actualizar={actualizar}
@@ -815,6 +826,7 @@ function Comprobante({
   base,
   ocupado,
   error,
+  limpiarError,
   ejecutar,
   enviar,
   actualizar
@@ -824,6 +836,7 @@ function Comprobante({
   base: string;
   ocupado: boolean;
   error: string;
+  limpiarError: () => void;
   ejecutar: (f: () => Promise<void>) => Promise<void>;
   enviar: ReturnType<typeof useEnviar>;
   actualizar: () => Promise<void>;
@@ -914,7 +927,10 @@ function Comprobante({
               type="button"
               className={botonPeligro}
               disabled={ocupado}
-              onClick={() => setRevirtiendo(true)}
+              onClick={() => {
+                limpiarError(); // el error de la página no es de esta operación
+                setRevirtiendo(true);
+              }}
             >
               Revertir…
             </button>

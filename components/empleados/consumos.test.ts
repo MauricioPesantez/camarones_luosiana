@@ -33,8 +33,8 @@ assert.deepEqual(
 assert.deepEqual(ids('30', 'e2'), ['hace-6'], 'filtra por empleado');
 
 const items = [
-  { id: 'a', precioUnitario: 10.1 },
-  { id: 'b', precioUnitario: 0.75 }
+  { id: 'a', precioUnitario: 10.1, cantidad: 3 },
+  { id: 'b', precioUnitario: 0.75, cantidad: 2 }
 ];
 assert.equal(
   montoDevolucion(items, { a: { cantidad: '3' } }),
@@ -48,6 +48,16 @@ assert.equal(
 assert.equal(
   montoDevolucion(items, { a: { cantidad: '1' }, b: { cantidad: '2' } }),
   11.6
+);
+assert.equal(
+  montoDevolucion(items, { a: { cantidad: '-2' }, b: { cantidad: '1' } }),
+  0.75,
+  'una cantidad negativa no resta'
+);
+assert.equal(
+  montoDevolucion(items, { a: { cantidad: '9' } }),
+  30.3,
+  'no pasa de la cantidad de la línea'
 );
 
 console.log('consumos de empleados: OK');

@@ -29,14 +29,17 @@ export function filtrarConsumos<
 // Importe de las líneas devueltas (precio unitario × cantidad), en centavos para no arrastrar error flotante.
 // No incluye el envase: lo decide el servidor según "devolverEnvase".
 export function montoDevolucion(
-  items: { id: string; precioUnitario: number }[],
+  items: { id: string; precioUnitario: number; cantidad: number }[],
   devoluciones: Record<string, { cantidad: string }>
 ): number {
   const centavos = items.reduce(
     (suma, i) =>
       suma +
       Math.round(i.precioUnitario * 100) *
-        (Number(devoluciones[i.id]?.cantidad) || 0),
+        Math.min(
+          Math.max(Number(devoluciones[i.id]?.cantidad) || 0, 0),
+          i.cantidad
+        ),
     0
   );
   return centavos / 100;

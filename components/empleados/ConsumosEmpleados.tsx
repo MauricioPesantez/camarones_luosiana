@@ -115,6 +115,10 @@ export default function ConsumosEmpleados() {
     }
   };
   const visibles = filtrarConsumos(consumos, periodo, filtroEmpleado);
+  // La API devuelve los pendientes aunque sean viejos; el filtro puede ocultarlos.
+  const pendientesFuera = consumos.filter(
+    c => estadoConsumo(c).texto === 'Por regularizar' && !visibles.includes(c)
+  ).length;
   const recargo = calcularRecargoEnvases(
     tipoOrden,
     items.map(i => ({
@@ -382,6 +386,16 @@ export default function ConsumosEmpleados() {
               ))}
             </select>
           </div>
+          {pendientesFuera > 0 && (
+            <p
+              role="status"
+              className="rounded-lg bg-amber-50 p-3 text-amber-900"
+            >
+              Hay {pendientesFuera}{' '}
+              {pendientesFuera === 1 ? 'consumo' : 'consumos'} por regularizar
+              fuera de este filtro. Cambie el período o el empleado para verlos.
+            </p>
+          )}
           {visibles.length === 0 && (
             <p className="py-3 text-slate-600">Sin consumos en este período.</p>
           )}
@@ -393,6 +407,7 @@ export default function ConsumosEmpleados() {
               admin={usuario.rol === 'admin'}
               ocupado={ocupado}
               error={error}
+              limpiarError={() => setError('')}
               periodo={periodo}
               accion={(ruta, cuerpo) =>
                 ejecutar(async () => {
@@ -444,6 +459,7 @@ function ConsumoRegistrado({
   empleados,
   ocupado,
   error,
+  limpiarError,
   periodo,
   accion
 }: {
@@ -452,6 +468,7 @@ function ConsumoRegistrado({
   empleados: Empleado[];
   ocupado: boolean;
   error: string;
+  limpiarError: () => void;
   periodo: Periodo;
   accion: (ruta: string, cuerpo: Record<string, unknown>) => Promise<boolean>;
 }) {
@@ -469,7 +486,8 @@ function ConsumoRegistrado({
   const nombre =
     c.empleadoNombre ??
     c.empleado?.nombre ??
-    empleados.find(e => e.id === c.empleadoId)?.nombre;
+    empleados.find(e => e.id === c.empleadoId)?.nombre ??
+    'el empleado';
   const estado = estadoConsumo(c);
   const ref = refCorta(c.id, c.numeroDiario);
   const puedeCorregir =
@@ -505,7 +523,8 @@ function ConsumoRegistrado({
         : ''
     } a ${nombre}.`,
     reasignar: `Se moverá el cargo de ${dinero(c.total)} de ${nombre} a ${
-      empleados.find(e => e.id === nuevoEmpleadoId)?.nombre
+      empleados.find(e => e.id === nuevoEmpleadoId)?.nombre ??
+      'el empleado seleccionado'
     }.`
   };
   const confirmar = async (p: Paso) => {
@@ -553,7 +572,10 @@ function ConsumoRegistrado({
             <button
               className={botonSecundario}
               disabled={ocupado}
-              onClick={() => setAbierto(true)}
+              onClick={() => {
+                limpiarError(); // el error de la página no es de esta operación
+                setAbierto(true);
+              }}
             >
               Corregir…
             </button>
