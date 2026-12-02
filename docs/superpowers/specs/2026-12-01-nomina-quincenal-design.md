@@ -50,7 +50,10 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 - **Falta:** descuenta un valor día completo. Solo se puede anotar en un día laborable según horario.
 - **Descuento de deuda:** el saldo pendiente total del estado de cuenta (adelantos + consumos, `accountBalance`) al momento de pagar, limitado a lo que queda por pagar. El resto se arrastra a la siguiente quincena mediante el descuento parcial que ya existe.
 - **Pago el mismo día del cierre de quincena:** se puede pagar desde el último día de la quincena, aunque el turno siga abierto; los días sin novedad cuentan como cumplidos.
-- **Novedad tardía → ajuste** (decisión del dueño): una novedad sobre un día de una quincena ya pagada se acepta. El pago hecho no se toca; la diferencia aparece como línea "ajuste quincena anterior" en la siguiente quincena que se pague.
+- **Novedad tardía → ajuste** (decisión del dueño): una novedad sobre un día de una quincena ya pagada se acepta. El pago hecho no se toca; la diferencia aparece como línea "ajuste quincena anterior" en la siguiente quincena del empleado.
+- **Pago en orden** (decisión del dueño, 2026-12-01): no se puede pagar una quincena si el mismo empleado tiene una anterior sin pagar (con días contratados o ajustes pendientes). Así el ajuste siempre cae en la quincena pendiente más próxima a la original.
+- **Empleado que ya salió:** si queda un ajuste pendiente y no hay días contratados después, la quincena siguiente a su salida aparece en Nómina con base $0 y solo el ajuste, y se paga como liquidación final.
+- **Fecha de salida:** es el último día trabajado e incluido en el cálculo. Se guarda como una versión de ficha inactiva que rige desde el día siguiente.
 - **Neto** = base + extras − tiempo descontado − faltas ± ajustes de quincenas anteriores − descuento de deuda.
 
 ## Enfoques considerados
@@ -65,11 +68,11 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 
 - **Estado de cuenta** (`MovimientoCuentaEmpleado`, `lib/employee-account.ts`): saldo pendiente y bloqueo por empleado (`lockEmployeeAccount`).
 - **Descuento de sueldo** (`LiquidacionEmpleado`, `app/api/empleados/[id]/liquidaciones/route.ts`) y su reverso (`.../revertir`). Su cuerpo transaccional se extrae a una función de `lib/` para que la ruta existente y el pago de quincena lo compartan; la ruta existente debe seguir comportándose igual. Desde el pago, la función recibe `fechaDescuento` = fecha local del pago y usa la `cuentaRevision` leída dentro de la misma transacción (ya bloqueada), sin `expectedRevision` externo: la protección contra cambios la da `calculoHash`, que incluye el saldo pendiente.
-- **Descuento de sueldo suelto vs. nómina:** para un empleado **con ficha de nómina** la ruta suelta de descuento se rechaza (409) y el botón se oculta; el descuento de deuda solo ocurre dentro del pago de quincena. Si no, un descuento suelto a mitad de quincena bajaría la deuda sin bajar el pago y la deuda quedaría perdonada. Empleados sin ficha siguen usando la ruta suelta como hoy. _(Decisión del diseñador.)_
+- **Descuento de sueldo suelto vs. nómina:** para un empleado **con ficha de nómina vigente hoy** (activa y con `vigenteDesde` ≤ hoy) la ruta suelta de descuento se rechaza (409) y el botón se oculta; el descuento de deuda solo ocurre dentro del pago de quincena. Si no, un descuento suelto a mitad de quincena bajaría la deuda sin bajar el pago y la deuda quedaría perdonada. Empleados sin ficha, o con ficha que empieza a regir en el futuro, siguen usando la ruta suelta como hoy. _(Decisión del dueño, 2026-12-01.)_
 - **Retiro de caja** (`RetiroCaja`): la parte en efectivo del pago es un retiro con categoría nueva `sueldo` y el empleado como beneficiario. El cuadre ya resta los retiros del día (`lib/cuadre-server.ts`), así que no hay que tocar el cuadre. A diferencia de `adelanto`, un retiro `sueldo` **no** genera cargo en la cuenta del empleado. Se crea desde el servidor dentro del pago, no desde el formulario de retiros (que sigue siendo solo para meseros y no debe ofrecer la categoría `sueldo`).
 - **Caja**: `bloquearCajaAbierta(tx)` + `obtenerDatosCuadre(fecha, tx)` / `resumirDatosCuadre(...).efectivoEnCaja` dan el efectivo esperado bajo candado (el corte de turno los usa para guardar el esperado). La validación "el efectivo alcanza" **no existe hoy** en ningún flujo, retiros incluidos: es código nuevo, solo para el pago de quincena.
 - **Anulación de retiros:** `PATCH /api/retiros/[id]/anular` debe rechazar retiros de categoría `sueldo`; solo se anulan a través del reverso del pago, para que `PagoQuincena` nunca quede `pagado` sin el efectivo detrás.
-- **Comprobantes**: `lib/employee-print.ts` y la cola de `PrintJob`.
+- **Comprobantes**: `lib/employee-print.ts` y la cola de `PrintJob`. Al pagar la quincena se imprime **un solo** ticket, el de nómina, que ya muestra la deuda descontada; el descuento de sueldo que se crea dentro del pago no encola su propio ticket.
 
 ### Datos nuevos (migración aditiva, sin tocar migraciones aplicadas)
 
@@ -84,8 +87,8 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 
 - **Base con sueldo cambiante o ingreso/salida a mitad de quincena:** base = Σ por cada día contratado de la quincena de `sueldo_del_día / (2 × días_de_la_quincena)`. Una quincena completa con sueldo fijo da exactamente sueldo ÷ 2 (sea de 13, 15 o 16 días). _(Decisión del diseñador.)_
 - **Extras, descuentos y faltas** usan el sueldo de la ficha vigente ese día.
-- **Trabajo en día de descanso:** si el admin anota entrada y salida en un día de descanso, todo el tiempo trabajado (menos almuerzo) cuenta como extra. _(Decisión del diseñador.)_
-- **Ajustes:** para cada quincena pagada (no revertida) del empleado, ajuste pendiente = (recalcular esa quincena con las novedades actuales, sin deuda) − (sus totales en el snapshot del pago) − (ajustes de esa quincena ya incluidos en pagos posteriores no revertidos). Cada `PagoQuincena` guarda en su snapshot qué ajustes aplicó y de qué periodo. Si un pago se revierte, sus ajustes vuelven a quedar pendientes solos. Para que el ajuste salga solo de novedades, una ficha nueva no puede tener `vigenteDesde` dentro de una quincena ya pagada (el sueldo cambia hacia adelante, como acordó el dueño).
+- **Trabajo en día de descanso:** si el admin anota entrada y salida en un día de descanso, todo el tiempo trabajado (menos almuerzo) cuenta como extra. El almuerzo que se resta es el más largo de los días laborables de su horario. _(Decisión del diseñador.)_
+- **Ajustes:** para cada quincena pagada (no revertida) del empleado, ajuste pendiente = (recalcular esa quincena con las novedades actuales, sin deuda) − (sus totales en el snapshot del pago) − (ajustes de esa quincena ya incluidos en pagos posteriores no revertidos). Cada `PagoQuincena` guarda en su snapshot qué ajustes aplicó y de qué periodo. Si un pago se revierte, sus ajustes vuelven a quedar pendientes solos. Si se revierte y se vuelve a pagar la quincena **original**, el nuevo pago ya incluye la novedad; el ajuste ya pagado en una quincena posterior aparece entonces como ajuste negativo en la siguiente, con el texto "ya pagado en <periodo>", para que no se pague dos veces. Para que el ajuste salga solo de novedades, una ficha nueva no puede tener `vigenteDesde` dentro de una quincena ya pagada (el sueldo cambia hacia adelante, como acordó el dueño).
 - **Bruto negativo** (más faltas que base): el cálculo lo muestra y el pago se rechaza con un mensaje claro. _(Decisión del diseñador.)_
 - `calculoHash` = hash del resultado del cálculo (no de la petición), para detectar que algo cambió entre ver y pagar.
 
@@ -142,9 +145,10 @@ Nombres exactos de tablas/campos/rutas, forma del JSON de horario, diseño visua
 - Base por días: Σ sueldo_día / (2 × días de la quincena).
 - Trabajo en día de descanso = todo extra.
 - Bruto negativo bloquea el pago.
+- Almuerzo en día de descanso = el más largo de la semana.
 - El retiro `sueldo` no genera cargo en la cuenta y no aparece en el formulario de retiros del mesero.
 - Comprobante impreso del pago con espacio para firma.
 - Vista del empleado en Mis descuentos queda fuera de esta versión.
-- Empleados con ficha: el descuento de sueldo suelto se bloquea; solo descuenta el pago de quincena.
+- Empleados con ficha vigente hoy: el descuento de sueldo suelto se bloquea; solo descuenta el pago de quincena (decidido por el dueño).
 - Retiros `sueldo` no se anulan sueltos, solo con el reverso del pago.
 - Redondeo una vez por línea total, no por día.

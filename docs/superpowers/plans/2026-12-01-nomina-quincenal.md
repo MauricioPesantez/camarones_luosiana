@@ -35,6 +35,22 @@ Cada punto tiene su prueba en la tarea dueña (marcada **[RF n]**).
 
 ---
 
+## Mapa historias → tareas
+
+Historias: `docs/superpowers/plans/Storys__nomina-quincenal.md`. El plan va por capas; cada historia queda lista cuando terminan sus tareas.
+
+| Historia                                  | Tareas     |
+| ----------------------------------------- | ---------- |
+| 1 Ficha inicial                           | 3, 5, 7    |
+| 2 Neto estimado                           | 1, 2, 5, 7 |
+| 3 Cambios de condiciones (incluye salida) | 2, 5, 7    |
+| 4 Novedades                               | 1, 5, 7    |
+| 5 Corregir novedades                      | 5, 7       |
+| 6 Confirmar pago                          | 4, 6, 7    |
+| 7 Revertir pago                           | 4, 6, 7    |
+| 8 Ajuste tardío                           | 2, 5, 6, 7 |
+| 9 Comprobante                             | 3, 4, 6    |
+
 ## Estructura de archivos
 
 | Archivo                                            | Responsabilidad                                                     |
@@ -121,7 +137,7 @@ Reglas de `calcularDia`:
 - `laborable` = horario del día de la semana (`new Date(fecha+'T12:00:00Z').getUTCDay()`) no es `null`.
 - `FALTA` → `falta=true`, minutos en 0.
 - Día laborable: jornada = `minutosTrabajados(h.entrada, h.salida, h.almuerzoMin)`; trabajado = `minutosTrabajados(nov.entradaReal ?? h.entrada, nov.salidaReal ?? h.salida, h.almuerzoMin)`; dif = trabajado − jornada; positivo → `minutosExtra = floor(dif/15)*15`; negativo → `minutosDescontados = floor(-dif/15)*15`.
-- Día de descanso con `HORARIO` → jornada 0; almuerzo = `almuerzoMin` del primer día no nulo en orden lunes→domingo; todo el bloque trabajado es extra (redondeado a 15).
+- Día de descanso con `HORARIO` → jornada 0; almuerzo = el `almuerzoMin` más largo entre los días laborables del horario; todo el bloque trabajado es extra (redondeado a 15).
 
 - [ ] **Step 1: Escribir las pruebas que fallan** en `lib/nomina/calculo.test.ts` (estilo `lib/employee-account.test.ts`: `main()` + `node:assert/strict`):
   ```ts
@@ -143,6 +159,8 @@ Reglas de `calcularDia`:
   const noche = { ...ficha, horario: [null, ...Array(6).fill({ entrada: '18:00', salida: '02:00', almuerzoMin: 0 })] as HorarioSemanal };
   assert.equal(calcularDia('2026-12-01', noche, nov({ salidaReal: '03:15' })).minutosExtra, 75);
   assert.equal(calcularDia('2026-12-06', ficha, nov({ entradaReal: '12:00', salidaReal: '16:00' })).minutosExtra, 180); // domingo de descanso, −60 almuerzo
+  const mixta = { ...ficha, horario: [null, H, H, H, H, H, { ...H, almuerzoMin: 30 }] as HorarioSemanal };
+  assert.equal(calcularDia('2026-12-06', mixta, nov({ entradaReal: '12:00', salidaReal: '16:00' })).minutosExtra, 180); // usa el almuerzo más largo (60)
   assert.equal(calcularDia('2026-12-01', ficha, nov({ tipo: 'FALTA' })).falta, true);
   assert.equal(novedadVigente([nov({ createdAt: t1 }), nov({ tipo: 'ANULACION', createdAt: t2 })], '2026-12-01'), null);
   assert.equal(calcularDia('2026-12-01', { ...ficha, activa: false }, null).contratado, false);
@@ -238,6 +256,12 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
   // ya aplicado en un pago posterior → no se repite
   const yaAplicado = { id: 'p2', periodo: '2026-12-2', lineas: q2.lineas, ajustesAplicados: { '2026-12-1': '5.00' } };
   assert.equal(calcularQuincena({ periodo: '2027-01-1', ..., pagosPrevios: [previo, yaAplicado] }).ajustes.length, 0);
+  // Q1 revertida y vuelta a pagar ya con la novedad (extras 5): el +5 pagado en Q2 vuelve como −5
+  const repago = { id: 'p3', periodo: '2026-12-1', lineas: { ...previo.lineas, extras: D(5) }, ajustesAplicados: {} };
+  assert.deepEqual(calcularQuincena({ periodo: '2027-01-1', ..., pagosPrevios: [repago, yaAplicado] }).ajustes.map(a => [a.periodo, a.monto.toFixed(2)]), [['2026-12-1', '-5.00']]);
+  // empleado que salió: sin días contratados, solo el ajuste
+  const salio = calcularQuincena({ periodo: '2026-12-2', fichas: [ficha, { ...ficha, id: 'f9', vigenteDesde: '2026-12-16', activa: false }], novedades: [nov({ salidaReal: '23:30' })], saldoPendiente: D(0), pagosPrevios: [previo] });
+  assert.equal(salio.lineas.base.toFixed(2), '0.00'); assert.equal(salio.neto.toFixed(2), '5.00'); assert.equal(salio.pagable, true);
   ```
 - [ ] **Step 2: Correr** `npm run test:nomina-calculo`. Esperado: FAIL (`calcularQuincena` no existe).
 - [ ] **Step 3: Implementar** `calcularLineasTiempo`, `netoTiempo` y `calcularQuincena`; redondeo `toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)` solo al cerrar cada línea y cada ajuste.
@@ -290,15 +314,15 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 **Interfaces:**
 
 - Consumes: Task 3 (modelos `FichaNomina`, `PagoQuincena`).
-- Produces: `createEmployeeSettlement(tx: AccountTx, input: { empleado: { id: string; nombre: string; cuentaRevision: number }; actor: AccountActor; cents: number; fecha: string; idempotencyKey: string; requestHash: string }): Promise<LiquidacionEmpleado>`. Es el cuerpo actual desde la validación de saldo hasta `enqueueEmployeeReceipt`, inclusive (anterior, snapshot, create, `appendEmployeeMovement` `DESCUENTO_SUELDO`, encolado). No incluye la búsqueda idempotente ni la verificación de `expectedRevision`: quedan en la ruta.
+- Produces: `createEmployeeSettlement(tx: AccountTx, input: { empleado: { id: string; nombre: string; cuentaRevision: number }; actor: AccountActor; cents: number; fecha: string; idempotencyKey: string; requestHash: string; imprimir?: boolean }): Promise<LiquidacionEmpleado>`. `imprimir` vale `true` por defecto; el pago de quincena pasa `false` para que salga un solo ticket. Es el cuerpo actual desde la validación de saldo hasta `enqueueEmployeeReceipt`, inclusive (anterior, snapshot, create, `appendEmployeeMovement` `DESCUENTO_SUELDO`, encolado). No incluye la búsqueda idempotente ni la verificación de `expectedRevision`: quedan en la ruta.
 
 - [ ] **Step 1: Pruebas que fallan** en `lib/employee-account-routes.test.cjs`. Ampliar el `fakeTx` con `fichaNomina.findFirst`, `pagoQuincena.findFirst` y `retiroCaja.findUnique` según haga falta:
-  - descuento suelto a un empleado con ficha → 409 y mensaje `'Este empleado está en nómina: el descuento se aplica al pagar la quincena'`.
+  - descuento suelto a un empleado con ficha **vigente hoy** (activa, `vigenteDesde` ≤ hoy) → 409 y mensaje `'Este empleado está en nómina: el descuento se aplica al pagar la quincena'`. Con ficha que rige desde mañana, el descuento suelto sigue funcionando.
   - reverso suelto de una liquidación referenciada por un `PagoQuincena` → 409 `'Este descuento pertenece a un pago de quincena: revierte el pago'`.
   - anular retiro `categoria: 'sueldo'` → 409 `'Este retiro es un pago de quincena: revierte el pago desde Nómina'` (en una prueba de la ruta de anular, o en el mismo archivo con su stub).
   - las pruebas existentes de liquidación siguen pasando sin cambios.
 - [ ] **Step 2: Correr** `npm run test:employee-account-routes`. Esperado: fallan solo las nuevas.
-- [ ] **Step 3: Implementar** `createEmployeeSettlement` y usarlo en la ruta; agregar las tres guardas; en `GET /api/empleados/cuentas` agregar `enNomina: boolean` por empleado (`fichaNomina` existente); en `CuentasEmpleados.tsx` ocultar "Registrar descuento de sueldo" cuando `enNomina`, con el texto "Se descuenta al pagar la quincena en Nómina".
+- [ ] **Step 3: Implementar** `createEmployeeSettlement` y usarlo en la ruta; agregar las tres guardas; en `GET /api/empleados/cuentas` agregar `enNomina: boolean` por empleado (ficha activa con `vigenteDesde` ≤ hoy, usando `fichaVigente` de la Tarea 1); en `CuentasEmpleados.tsx` ocultar "Registrar descuento de sueldo" cuando `enNomina`, con el texto "Se descuenta al pagar la quincena en Nómina".
 - [ ] **Step 4: Correr** `npm run test:employee-account-routes && npm run test:employee-account && npx tsc --noEmit`. Esperado: PASS.
 - [ ] **Step 5: Commit** `refactor(empleados): extraer liquidacion y bloquear caminos sueltos para nomina`.
 
@@ -327,11 +351,12 @@ Reglas de validación:
 - `HH:MM` 00:00–23:59. Sueldo > 0 y ≤ 9999.99. `almuerzoMin` entero 0–180. Al menos un día laborable.
 - Novedad: `fecha ≤ hoy` (fecha futura → 400). `HORARIO` requiere al menos `entradaReal` o `salidaReal`. **[RF 2]** Rechazar si el tiempo trabajado resultante es ≤ 0 o > 960 min (`'La hora no es válida: revisa entrada y salida'`); el chequeo usa el horario vigente y vive en la ruta, porque necesita la ficha.
 - En la ruta: `FALTA` solo en día laborable; día sin ficha activa → 409; `HORARIO` en descanso requiere entrada y salida.
+- Salida: la UI pide el "último día trabajado" y la ruta guarda una versión `activa: false` con `vigenteDesde` = ese día + 1 (`moverFecha`).
 - Ficha: `vigenteDesde` posterior al `hasta` del último periodo con pago `pagado` del empleado; si no, 409 `'No se puede cambiar una ficha dentro de una quincena ya pagada'`.
 
 Rutas (todas solo admin):
 
-- `GET /api/admin/nomina?periodo=` → `{ periodo, desde, hasta, sePuedePagar: hoy >= hasta, empleados: [{ empleadoId, nombre, estado: 'abierta' | 'pagada', resultado, calculoHash, pagoId }] }` para empleados con al menos una ficha.
+- `GET /api/admin/nomina?periodo=` → `{ periodo, desde, hasta, sePuedePagar: hoy >= hasta, empleados: [{ empleadoId, nombre, estado: 'abierta' | 'pagada', resultado, calculoHash, pagoId }] }` para empleados con días contratados en el periodo **o** con ajustes pendientes ≠ 0 en un periodo posterior a su salida (liquidación final). Además produce en `servidor.ts`: `quincenaPendienteAnterior(db, empleadoId: string, periodo: string): Promise<string | null>` = el periodo más antiguo, anterior a `periodo`, con días contratados y sin pago `pagado`.
 - `GET /api/admin/nomina/[empleadoId]?periodo=` → lo mismo para uno, más `fichas`, `novedades` del periodo (todas, con historial) y `efectivoEnCaja: string | null` (null si la caja de hoy no está abierta; usa `obtenerDatosCuadre` + `resumirDatosCuadre`).
 - `GET/POST /api/admin/nomina/fichas`, `POST /api/admin/nomina/novedades`: idempotencia por `idempotencyKey`, igual que liquidaciones.
 
@@ -363,11 +388,11 @@ Orden de `registrarPagoQuincena`:
 1. Si `montoCaja > 0`, `bloquearCajaAbierta(tx)`.
 2. `lockEmployeeAccount(tx, empleadoId, false)`.
 3. Idempotencia: buscar `PagoQuincena` por `idempotencyKey`. Si existe con el mismo `requestHash`, devolverlo con `created=false`; si existe con otro hash, 409.
-4. `hoy < hasta` → 409 `'La quincena se paga desde su último día'`.
+4. `hoy < hasta` → 409 `'La quincena se paga desde su último día'`. Si `quincenaPendienteAnterior` devuelve un periodo → 409 `'Primero paga la quincena <periodo>'`.
 5. Pago `pagado` del periodo ya existente → 409 `'Esta quincena ya está pagada'`.
 6. `cargarQuincena`. Hash distinto → 409 `'La quincena cambió, revisa antes de pagar'`. `!pagable` → 409 con `motivoNoPagable`.
 7. Exigir `montoCaja + montoFuera === neto` (Decimal `equals`), si no 400. Exigir `montoCaja ≤ efectivoEnCaja`, si no 409 `'No hay suficiente efectivo en caja ($X disponible)'`.
-8. Si `descuentoDeuda > 0`: `createEmployeeSettlement` con `idempotencyKey: 'nomina:' + clientRequestId` y `fecha: hoy`.
+8. Si `descuentoDeuda > 0`: `createEmployeeSettlement` con `idempotencyKey: 'nomina:' + clientRequestId`, `fecha: hoy` e `imprimir: false`.
 9. Si `montoCaja > 0`: crear `RetiroCaja` con `categoria: CATEGORIA_SUELDO`, el beneficiario, `motivo: 'Pago quincena ' + periodo`, `clientRequestId: 'nomina:' + clientRequestId` y el actor como usuario. **Sin** movimiento de cuenta.
 10. Crear `PagoQuincena`. Su `snapshot` guarda `{ version: 1, resultado: serializarResultado(r), ajustesAplicados: { [periodo]: monto } }`.
 11. `enqueueEmployeeReceipt(tx, { documentId: pago.id, pagoQuincenaId: pago.id, lines })`.
@@ -383,6 +408,8 @@ La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como l
 
 - [ ] **Step 1: Pruebas que fallan** en `pago.test.cjs`. Usar un `$transaction` simulado con candado y copia, como `employee-account-routes.test.cjs`; stubbear `./db`, `./session`, `./caja`, `./cuadre-server`, `./employee-print`.
   - Pago completo: neto 240, `montoCaja` 100, `montoFuera` 140. Crea un retiro `sueldo` de 100 y un pago `pagado`, y no agrega movimiento `ADELANTO`.
+  - Con deuda: hay **un solo** `PrintJob`, el del pago (con `pagoQuincenaId`), ninguno con `liquidacionId`.
+  - Pagar `2027-01-1` con `2026-12-2` sin pagar → 409 `'Primero paga la quincena 2026-12-2'`.
   - Con deuda 35.50: se crea la liquidación de 35.50 y el neto queda 204.50.
   - Hash viejo → 409.
   - `montoCaja + montoFuera ≠ neto` → 400.
