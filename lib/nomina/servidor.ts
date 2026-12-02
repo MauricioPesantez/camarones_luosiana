@@ -40,6 +40,7 @@ export function serializarResultado(r: ResultadoQuincena) {
       descontar: s2(d.descontar)
     })),
     descuentoDeuda: s2(r.descuentoDeuda),
+    pendienteTotal: s2(r.deudas.reduce((a, d) => a.plus(d.pendiente), D(0))),
     quedaPendiente: s2(r.quedaPendiente),
     neto: s2(r.neto)
   };
@@ -294,4 +295,18 @@ export async function listarQuincena(db: Db, periodo: string) {
     });
   }
   return filas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+/** Totales de la lista de la quincena; los calcula el servidor para que la UI solo los muestre. */
+export function totalesQuincena(
+  filas: Awaited<ReturnType<typeof listarQuincena>>
+) {
+  const suma = (xs: string[]) => xs.reduce((a, x) => a.plus(x), D(0));
+  const abiertas = filas.filter(f => f.estado === 'abierta');
+  return {
+    porPagar: s2(suma(abiertas.map(f => f.resultado.neto))),
+    pagados: filas.length - abiertas.length,
+    total: filas.length,
+    deudaQueda: s2(suma(filas.map(f => f.resultado.quedaPendiente)))
+  };
 }

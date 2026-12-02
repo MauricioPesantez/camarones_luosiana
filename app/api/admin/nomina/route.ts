@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db';
 import { obtenerFechaEcuador } from '@/lib/fecha-ecuador';
 import { periodoDeFecha, rangoPeriodo } from '@/lib/nomina/calculo';
 import { exigirAdmin, responderError } from '@/lib/nomina/ruta';
-import { listarQuincena } from '@/lib/nomina/servidor';
+import { listarQuincena, totalesQuincena } from '@/lib/nomina/servidor';
 import { validarPeriodo } from '@/lib/nomina/validacion';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +22,7 @@ export async function GET(request: Request) {
       desde,
       hasta,
       sePuedePagar: hoy >= hasta,
+      totales: totalesQuincena(empleados),
       empleados
     });
   } catch (e) {
