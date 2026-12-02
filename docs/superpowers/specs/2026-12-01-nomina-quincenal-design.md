@@ -48,13 +48,14 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 - **Bloques de 15 minutos completos**, en ambos sentidos: `floor(|diferencia| / 15) × 15`. 14 minutos no cuentan ni a favor ni en contra.
 - **Turno que pasa de medianoche:** una salida anterior a la entrada se interpreta como del día siguiente y pertenece al día en que empezó el turno.
 - **Falta:** descuenta un valor día completo. Solo se puede anotar en un día laborable según horario.
-- **Descuento de deuda:** el saldo pendiente total del estado de cuenta (adelantos + consumos, `accountBalance`) al momento de pagar, limitado a lo que queda por pagar. El resto se arrastra a la siguiente quincena mediante el descuento parcial que ya existe.
+- **Descuento de deuda — el admin elige qué descontar** (decisión del dueño, 2026-12-01): al pagar se muestran **todos** los adelantos, consumos y el saldo de apertura pendientes, uno por fila, marcados por defecto. El admin desmarca lo que no quiere descontar esta quincena o descuenta solo una parte de un documento ("Descontar menos"). Lo no descontado sigue pendiente para la próxima quincena. Si todo lo pendiente no cabe en lo ganado, la propuesta marca completos los documentos del más antiguo al más nuevo hasta cubrirlo; el primero que no entra completo va parcial y el resto queda sin marcar. La suma elegida nunca puede superar lo ganado.
+- **Deuda por documento:** hoy la cuenta es un saldo corrido. El servidor reconstruye cuánto queda de cada documento (`lib/employee-debt.ts`): los reversos restan de su documento de origen, los descuentos de Nómina guardan exactamente qué descontaron de cada documento (`detalle.asignacion` del movimiento `DESCUENTO_SUELDO`) y los descuentos manuales anteriores, que no tienen asignación, cubren primero lo más antiguo. La suma de los pendientes siempre es igual al saldo de la cuenta.
 - **Pago el mismo día del cierre de quincena:** se puede pagar desde el último día de la quincena, aunque el turno siga abierto; los días sin novedad cuentan como cumplidos.
 - **Novedad tardía → ajuste** (decisión del dueño): una novedad sobre un día de una quincena ya pagada se acepta. El pago hecho no se toca; la diferencia aparece como línea "ajuste quincena anterior" en la siguiente quincena del empleado.
 - **Pago en orden** (decisión del dueño, 2026-12-01): no se puede pagar una quincena si el mismo empleado tiene una anterior sin pagar (con días contratados o ajustes pendientes). Así el ajuste siempre cae en la quincena pendiente más próxima a la original.
 - **Empleado que ya salió:** si queda un ajuste pendiente y no hay días contratados después, la quincena siguiente a su salida aparece en Nómina con base $0 y solo el ajuste, y se paga como liquidación final.
 - **Fecha de salida:** es el último día trabajado e incluido en el cálculo. Se guarda como una versión de ficha inactiva que rige desde el día siguiente.
-- **Neto** = base + extras − tiempo descontado − faltas ± ajustes de quincenas anteriores − descuento de deuda.
+- **Neto** = base + extras − tiempo descontado − faltas ± ajustes de quincenas anteriores − deudas elegidas.
 
 ## Enfoques considerados
 
@@ -98,7 +99,8 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 - `GET /api/admin/nomina?periodo=` — lista de empleados con ficha y su cálculo (o el snapshot si ya está pagado) + `calculoHash`.
 - `GET /api/admin/nomina/[empleadoId]?periodo=` — detalle por día.
 - `POST /api/admin/nomina/novedades` — agregar, corregir o anular novedad. Acepta fechas de quincenas pagadas (generan ajuste); rechaza fechas futuras.
-- `POST /api/admin/nomina/pagos` — `{ empleadoId, periodo, calculoHash, montoCaja, montoFuera, notaFuera?, clientRequestId }`.
+- `POST /api/admin/nomina/[empleadoId]/previsualizar` — `{ periodo, seleccion, montoCaja? }` → el cálculo con esa selección y `montoFuera`. No escribe; la UI lo llama en cada cambio para no calcular en el navegador.
+- `POST /api/admin/nomina/pagos` — `{ empleadoId, periodo, calculoHash, seleccion: [{ movimientoId, monto }], montoCaja, montoFuera, notaFuera?, clientRequestId }`. `calculoHash` cubre lo que puede cambiar por detrás (novedades, ajustes, deudas pendientes), no la selección.
 - `POST /api/admin/nomina/pagos/[id]/revertir` — `{ razon, clientRequestId }`.
 
 **Transacción del pago** (orden de candados como el resto del código: caja antes que empleado):
@@ -107,7 +109,7 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 2. `lockEmployeeAccount(tx, empleadoId, false)`; idempotencia por `clientRequestId` + `requestHash`.
 3. Recalcular con datos leídos dentro de la transacción; si `calculoHash` difiere → 409 "La quincena cambió, revisa antes de pagar".
 4. Validar `montoCaja + montoFuera = neto`, ambos ≥ 0, y `montoCaja ≤ efectivoEnCaja`.
-5. Si `descuentoDeuda > 0`: registrar el descuento de sueldo (función extraída).
+5. Si hay deudas elegidas: registrar el descuento de sueldo (función extraída) con su asignación por documento y sin ticket propio.
 6. Si `montoCaja > 0`: crear `RetiroCaja` categoría `sueldo`.
 7. Crear `PagoQuincena` con snapshot y encolar comprobante (impresión después del commit, como las liquidaciones).
 
@@ -115,12 +117,12 @@ Todas las fechas y horas son locales de `America/Guayaquil` (usar `lib/fecha-ecu
 
 ### Interfaz
 
-Admin → Equipo → **Nómina**:
+Admin → Equipo → **Nómina**. Boceto revisado con crítica de diseño: `docs/superpowers/specs/mockups/nomina-quincenal.html`.
 
 - Selector de quincena; tabla de empleados con base, extras, descuentos, deuda, neto y estado (abierta / pagada).
 - Detalle de un empleado: sus días con horario vs. real; anotar entrada/salida/falta en un día; historial de correcciones.
 - Ficha: sueldo y horario semanal, con "rige desde".
-- Diálogo de pago: neto, efectivo disponible en caja, reparto caja / fuera de caja, confirmación.
+- Pago: ganado (plegable), **qué le descuento** con una fila por deuda (casilla + descontar menos), resumen con lo que queda pendiente, forma de pago Caja / Fuera / Mixto con efectivo disponible, y botón "Pagar $X a <nombre>".
 
 La UI no suma ni resta nada; si necesita un número, la API lo da. Consultar el plugin Modern Web Guidance antes de construir la UI (Node 22 de nvm).
 

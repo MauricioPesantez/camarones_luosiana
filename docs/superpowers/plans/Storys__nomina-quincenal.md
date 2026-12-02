@@ -10,6 +10,7 @@ Documentos de referencia. [Plan de nómina](2026-12-01-nomina-quincenal.md) · [
 - **Transición del descuento manual (historia 6).** El flujo manual sigue disponible mientras el empleado no tenga ficha o su primera ficha empiece a regir en el futuro. Desde el día en que la ficha rige, la deuda solo se descuenta al confirmar el pago de quincena. No hay un interruptor de "solo consulta".
 - **Pago en orden (historias 6 y 8).** No se puede pagar una quincena si el mismo empleado tiene una anterior sin pagar. Por eso el ajuste tardío siempre cae en la quincena pendiente más próxima después de la original: si corresponde a la primera de diciembre y la segunda sigue pendiente, va en la segunda de diciembre, y enero no se puede pagar antes.
 - **Empleado que ya salió (historia 8).** Si le queda un ajuste y no tiene más días contratados, la quincena siguiente a su salida aparece en Nómina con base $0 y solo el ajuste, y se paga como liquidación final.
+- **Elegir qué deudas descontar (historia 6b).** Al pagar se ven todos los adelantos, consumos y el saldo de apertura pendientes, marcados por defecto. El administrador puede desmarcar alguno o descontar solo una parte para dejar el resto a la siguiente quincena, a pedido del empleado. Lo no descontado sigue pendiente. Boceto: [nomina-quincenal.html](../specs/mockups/nomina-quincenal.html).
 - **Un solo ticket (historia 9).** Al pagar la quincena se imprime solo el comprobante de nómina, que ya muestra la deuda descontada; el descuento interno no imprime el suyo.
 
 ## Backlog
@@ -20,6 +21,7 @@ Documentos de referencia. [Plan de nómina](2026-12-01-nomina-quincenal.md) · [
 4. **Registrar novedades de asistencia.** Como administrador, quiero registrar entradas, salidas o faltas excepcionales y ver su efecto en la quincena, para pagar según el tiempo trabajado. Requiere #2. [Propuesta de refinamiento](#historia-4-registrar-novedades-de-asistencia).
 5. **Corregir novedades.** Como administrador, quiero corregir o anular una novedad y consultar su historial, para rectificar errores y saber qué cambió. Requiere #4. [Propuesta de refinamiento](#historia-5-corregir-novedades).
 6. **Confirmar el pago de la quincena.** Como administrador, quiero confirmar el pago con su desglose, aplicar el descuento de deuda y registrar cuánto salió de caja y cuánto se pagó por fuera, para conciliar la cuenta del empleado y el cuadre. Requiere #2. [Propuesta de refinamiento](#historia-6-confirmar-el-pago-de-la-quincena).
+   6b. **Elegir qué deudas descontar.** Como administrador, quiero ver al pagar cada adelanto y consumo pendiente ya marcado y poder desmarcarlo o descontar solo una parte, para dejar deuda para la siguiente quincena cuando el empleado lo pide. Requiere #6. [Propuesta de refinamiento](#historia-6b-elegir-qué-deudas-descontar).
 7. **Revertir un pago.** Como administrador, quiero revertir un pago con un motivo y volver a liquidar la quincena, para corregir el pago, la cuenta del empleado y el cuadre. Requiere #6. [Propuesta de refinamiento](#historia-7-revertir-un-pago).
 8. **Aplicar un ajuste tardío.** Como administrador, quiero que una novedad tardía se aplique a la quincena posterior pendiente más próxima, para liquidar la diferencia y conservar el pago original. Requiere #4 y #6. [Propuesta de refinamiento](#historia-8-aplicar-un-ajuste-tardío).
 9. **Obtener el comprobante de pago.** Como administrador, quiero obtener un comprobante impreso del pago con espacio para firma, para dejar constancia de lo entregado. Requiere #6. [Propuesta de refinamiento](#historia-9-obtener-el-comprobante-de-pago).
@@ -60,8 +62,8 @@ Como administrador, quiero consultar el neto estimado de un empleado con los ade
 
 ### Criterios de aceptación
 
-- [ ] Dado un administrador con empleados que tienen ficha de nómina, cuando abre Nómina, entonces ve la quincena actual y puede cambiar a la anterior o siguiente. Para la quincena elegida ve, por empleado, el sueldo base, la deuda a descontar y el neto estimado. La base es la mitad del sueldo mensual para una quincena completa y se prorratea si la ficha empieza a regir durante el período.
-- [ ] Dado un empleado con adelantos o consumos registrados en su estado de cuenta, cuando el administrador consulta de nuevo la quincena, entonces la estimación refleja el saldo actualizado. El descuento se limita a lo ganado en la quincena (base + extras − descuentos ± ajustes; en esta historia, la base): si la deuda lo cubre por completo, el neto es $0 y el excedente queda pendiente. Si hay saldo a favor, el descuento es $0. La consulta es de solo lectura.
+- [ ] Dado un administrador con empleados que tienen ficha de nómina, cuando abre Nómina, entonces ve la quincena actual y puede cambiar a la anterior o siguiente. Para la quincena elegida ve, por empleado, lo ganado, la deuda que se propone descontar y el neto estimado, más los totales de la quincena (por pagar, pagados y deuda que queda). La base es la mitad del sueldo mensual para una quincena completa y se prorratea si la ficha empieza a regir durante el período.
+- [ ] Dado un empleado con adelantos o consumos registrados en su estado de cuenta, cuando el administrador consulta de nuevo la quincena, entonces la estimación refleja el saldo actualizado. El descuento se limita a lo ganado en la quincena (base + extras − descuentos ± ajustes; en esta historia, la base): la propuesta descuenta los documentos completos del más antiguo al más nuevo hasta cubrirlo (el que no entra completo, parcial) y el resto queda pendiente; si la deuda cubre todo lo ganado, el neto es $0. Si hay saldo a favor, el descuento es $0. La consulta es de solo lectura.
 - [ ] Dada una persona sin sesión de administrador, cuando intenta consultar la nómina, entonces se deniega el acceso a los importes de los empleados.
 
 ### Plan
@@ -168,7 +170,7 @@ Como administrador, quiero confirmar el pago con su desglose, aplicar el descuen
 
 ### Criterios de aceptación
 
-- [ ] Dada una quincena pendiente que llegó a su último día, cuando el administrador confirma importes válidos que suman el neto, entonces la quincena queda pagada con un desglose fijo, la cuenta refleja la deuda descontada y el cuadre registra únicamente el efectivo entregado desde caja como pago de sueldo. Se admite pagar todo por fuera con la caja cerrada y confirmar $0 si la deuda absorbió el importe a pagar. La deuda que exceda el descuento queda pendiente.
+- [ ] Dada una quincena pendiente que llegó a su último día, cuando el administrador confirma importes válidos que suman el neto, entonces la quincena queda pagada con un desglose fijo, la cuenta refleja la deuda descontada (por defecto, la propuesta del servidor; la selección se cubre en la historia 6b) y el cuadre registra únicamente el efectivo entregado desde caja como pago de sueldo. Se admite pagar todo por fuera con la caja cerrada y confirmar $0 si la deuda absorbió el importe a pagar. La deuda que exceda el descuento queda pendiente.
 - [ ] Dada una confirmación anticipada, una quincena anterior del mismo empleado sin pagar, un cálculo que cambió, un bruto negativo, un reparto que no suma el neto o un retiro solicitado con la caja cerrada o sin efectivo suficiente, cuando el administrador confirma, entonces ve el motivo y el pago, la cuenta y el cuadre siguen sin cambios. Si repite una confirmación exitosa, los registros financieros se contabilizan una sola vez.
 - [ ] Dado un empleado con ficha, cuando el administrador intenta aplicar un descuento manual, entonces puede seguir usando ese flujo mientras la ficha empiece a regir en el futuro. Desde el día en que la ficha rige, ve que la deuda se descuenta al confirmar la quincena.
 
@@ -184,6 +186,34 @@ Como administrador, quiero confirmar el pago con su desglose, aplicar el descuen
 ### Fuera de alcance
 
 - Reverso, ajustes por novedades tardías e impresión (historias 7 a 9).
+
+## Historia 6b. Elegir qué deudas descontar
+
+**Estado de la propuesta** — Pendiente de aprobación.
+
+### Historia
+
+Como administrador, quiero ver al pagar cada adelanto y consumo pendiente ya marcado y poder desmarcarlo o descontar solo una parte, para dejar deuda para la siguiente quincena cuando el empleado lo pide.
+
+### Criterios de aceptación
+
+- [ ] Dado un empleado con adelantos, consumos o saldo de apertura pendientes, cuando el administrador abre el pago, entonces ve una fila por documento con tipo, descripción, fecha y lo que queda de él, marcada según la propuesta del servidor, y el total "N de M · pendiente total $X".
+- [ ] Dado el pago abierto, cuando el administrador desmarca un documento o descuenta solo una parte ("Descontar menos"), entonces el descuento, lo que "queda pendiente para la próxima" y el monto a pagar se actualizan con importes calculados por el servidor. Ejemplo: deuda de $150 con un adelanto de $100 y consumos de $50; desmarcar los consumos descuenta $100 y deja $50 pendientes.
+- [ ] Dada una selección confirmada, cuando el administrador consulta la quincena siguiente, entonces lo no descontado aparece pendiente con su monto restante, y lo descontado ya no aparece.
+- [ ] Dada una selección que supera lo ganado, un monto parcial mayor que lo que queda de ese documento o un documento que cambió desde que se abrió el pago (por ejemplo, un consumo corregido), cuando el administrador confirma, entonces ve el motivo y no se registra nada.
+- [ ] Dado un pago revertido, cuando el administrador vuelve a abrir el pago, entonces los documentos que ese pago había descontado vuelven a estar pendientes con su monto anterior.
+
+### Plan
+
+- Reconstruir en el servidor cuánto queda de cada adelanto, consumo y apertura, respetando reversos y descuentos anteriores (los manuales cubren primero lo más antiguo).
+- Guardar en cada descuento de Nómina qué se descontó de cada documento.
+- Previsualizar en el servidor cada cambio de selección; la pantalla no hace cuentas.
+- Mostrar en el comprobante cada documento descontado y lo que queda pendiente.
+
+### Fuera de alcance
+
+- Elegir deudas en el descuento manual de empleados sin nómina (sigue descontando lo más antiguo primero).
+- Cuotas automáticas (por ejemplo, "descontar $50 cada quincena").
 
 ## Historia 7. Revertir un pago
 
@@ -260,7 +290,7 @@ Como administrador, quiero obtener un comprobante impreso del pago con espacio p
 
 ### Plan
 
-- Preparar el comprobante con el desglose guardado al confirmar e incluir base, extras, tiempo descontado, faltas, ajustes, deuda, neto y reparto cuando correspondan.
+- Preparar el comprobante con el desglose guardado al confirmar e incluir base, extras, tiempo descontado, faltas, ajustes, cada deuda descontada con su fecha, lo que queda pendiente, neto y reparto cuando correspondan.
 - Reutilizar el flujo de impresión de empleados para emitir el comprobante después de guardar el pago.
 - Asociar el comprobante al pago para evitar duplicados por reintentos y descartar impresiones pendientes al revertirlo.
 - Verificar el ticket con el formato de la impresora y revisar los casos de reintento y reverso antes de imprimir.

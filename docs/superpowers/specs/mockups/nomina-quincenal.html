@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nómina v2</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        background: #f1f5f9;
+        color: #0f172a;
+        margin: 0;
+        padding: 16px;
+        font-size: 15px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0;
+      }
+      h3 {
+        font-size: 14px;
+        margin: 0;
+        color: #475569;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .screens {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+        gap: 20px;
+        align-items: start;
+      }
+      .label {
+        font-size: 12px;
+        color: #64748b;
+        margin: 0 0 6px;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+      }
+      .btn {
+        min-height: 44px;
+        border-radius: 8px;
+        border: 0;
+        background: #1d4ed8;
+        color: #fff;
+        font-weight: 600;
+        padding: 0 16px;
+        font-size: 15px;
+      }
+      .btn.big {
+        min-height: 52px;
+        width: 100%;
+        font-size: 16px;
+      }
+      .btn2 {
+        min-height: 44px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: #1e293b;
+        font-weight: 600;
+        padding: 0 14px;
+      }
+      .nav {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .kpis {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .kpi {
+        background: #f8fafc;
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      .kpi b {
+        display: block;
+        font-size: 18px;
+        font-variant-numeric: tabular-nums;
+      }
+      .kpi span {
+        font-size: 12px;
+        color: #475569;
+      }
+      .emp {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        padding: 12px 0;
+        border-top: 1px solid #e2e8f0;
+        align-items: center;
+      }
+      .emp .n {
+        font-weight: 600;
+      }
+      .emp .s {
+        font-size: 13px;
+        color: #475569;
+        font-variant-numeric: tabular-nums;
+      }
+      .emp .neto {
+        font-size: 18px;
+        font-weight: 700;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .pill {
+        font-size: 12px;
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-weight: 600;
+      }
+      .pill.ok {
+        background: #dcfce7;
+        color: #14532d;
+      }
+      .pill.wait {
+        background: #fef3c7;
+        color: #78350f;
+      }
+      .pill.adj {
+        background: #e0e7ff;
+        color: #312e81;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        background: #f1f5f9;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .chip.pos {
+        background: #dcfce7;
+        color: #14532d;
+      }
+      .chip.neg {
+        background: #fee2e2;
+        color: #7f1d1d;
+      }
+      .day {
+        display: grid;
+        grid-template-columns: 64px 1fr auto;
+        gap: 8px;
+        align-items: center;
+        min-height: 44px;
+        padding: 4px 8px;
+        border-radius: 8px;
+      }
+      .day.normal {
+        color: #64748b;
+      }
+      .day.exc {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+      }
+      .day .eff {
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+      .debt {
+        display: grid;
+        grid-template-columns: 28px 1fr auto;
+        gap: 10px;
+        align-items: center;
+        min-height: 52px;
+        padding: 6px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .debt input {
+        width: 22px;
+        height: 22px;
+        accent-color: #1d4ed8;
+      }
+      .debt.off {
+        background: #f8fafc;
+        color: #64748b;
+      }
+      .debt .amt {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        text-align: right;
+      }
+      .debt small {
+        display: block;
+        color: #64748b;
+        font-size: 12px;
+      }
+      .partial {
+        font-size: 13px;
+        color: #1d4ed8;
+        background: none;
+        border: 0;
+        padding: 0;
+        text-decoration: underline;
+        min-height: 24px;
+      }
+      .sum {
+        display: grid;
+        gap: 4px;
+        background: #f8fafc;
+        border-radius: 10px;
+        padding: 12px;
+      }
+      .sum .r {
+        display: flex;
+        justify-content: space-between;
+        font-variant-numeric: tabular-nums;
+      }
+      .sum .t {
+        font-size: 20px;
+        font-weight: 700;
+        border-top: 1px solid #cbd5e1;
+        padding-top: 6px;
+        margin-top: 4px;
+      }
+      .seg {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .seg button {
+        min-height: 44px;
+        border: 0;
+        background: #fff;
+        font-weight: 600;
+        color: #1e293b;
+      }
+      .seg button[aria-pressed='true'] {
+        background: #1d4ed8;
+        color: #fff;
+      }
+      .field {
+        display: grid;
+        gap: 4px;
+        font-size: 14px;
+      }
+      .field input {
+        min-height: 44px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 0 10px;
+        font-size: 16px;
+      }
+      .hint {
+        font-size: 13px;
+        color: #475569;
+      }
+      .warn {
+        background: #fef3c7;
+        color: #78350f;
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+      }
+      details summary {
+        cursor: pointer;
+        min-height: 32px;
+        color: #1d4ed8;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 style="margin-bottom: 12px">Nómina — mockup v2</h1>
+    <div class="screens">
+      <div>
+        <p class="label">1 · Lista de la quincena</p>
+        <section class="card">
+          <div class="nav">
+            <button class="btn2" aria-label="Quincena anterior">‹</button>
+            <div style="text-align: center">
+              <h2>1 – 15 dic 2026</h2>
+              <span class="hint">Se paga desde el 15 dic</span>
+            </div>
+            <button class="btn2" aria-label="Quincena siguiente">›</button>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><span>Por pagar</span><b>$266,25</b></div>
+            <div class="kpi"><span>Pagados</span><b>1 de 3</b></div>
+            <div class="kpi"><span>Deuda que queda</span><b>$40,00</b></div>
+          </div>
+          <div>
+            <div class="emp">
+              <div>
+                <span class="n">Juan</span>
+                <span class="pill wait">Por pagar</span>
+              </div>
+              <div class="neto">$101,25</div>
+              <div class="s">Ganado $251,25 · Deuda −$150,00</div>
+              <button class="btn">Pagar</button>
+            </div>
+            <div class="emp">
+              <div>
+                <span class="n">Pedro</span>
+                <span class="pill wait">Por pagar</span>
+              </div>
+              <div class="neto">$165,00</div>
+              <div class="s">Ganado $205,00 · Deuda −$40,00</div>
+              <button class="btn">Pagar</button>
+            </div>
+            <div class="emp">
+              <div>
+                <span class="n">María</span> <span class="pill ok">Pagada</span>
+                <span class="pill adj">Ajuste +$5</span>
+              </div>
+              <div class="neto">$211,25</div>
+              <div class="s">$100 caja · $111,25 transferencia</div>
+              <button class="btn2">Ver</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <p class="label">2 · Detalle de Juan</p>
+        <section class="card">
+          <div class="nav">
+            <h2>Juan · 1 – 15 dic</h2>
+            <button class="btn2">Ficha</button>
+          </div>
+          <div class="chips">
+            <span class="chip">Base $240,00</span
+            ><span class="chip pos">Extras +$11,25</span
+            ><span class="chip neg">Tiempo −$0,00</span
+            ><span class="chip neg">Faltas −$0,00</span>
+          </div>
+          <button class="btn">+ Anotar novedad</button>
+          <h3>Días con novedad</h3>
+          <div class="day exc">
+            <span>Mar 2</span
+            ><span>Salió 23:30 <small class="hint">(horario 21:00)</small></span
+            ><span class="eff" style="color: #14532d">+2 h 30 · $7,50</span>
+          </div>
+          <div class="day exc">
+            <span>Vie 12</span
+            ><span>Salió 22:15 <small class="hint">(horario 21:00)</small></span
+            ><span class="eff" style="color: #14532d">+1 h 15 · $3,75</span>
+          </div>
+          <details>
+            <summary>Ver los 15 días</summary>
+            <div class="day normal">
+              <span>Lun 1</span><span>12:00–21:00</span><span>Normal</span>
+            </div>
+            <div class="day normal">
+              <span>Dom 7</span><span>Descanso</span><span>—</span>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <div>
+        <p class="label">3 · Pagar a Juan</p>
+        <section class="card">
+          <h2>Pagar a Juan · 1 – 15 dic</h2>
+          <details>
+            <summary>Ganado en la quincena: <b>$251,25</b></summary>
+            <div class="chips" style="margin-top: 6px">
+              <span class="chip">Base $240,00</span
+              ><span class="chip pos">Extras +$11,25</span>
+            </div>
+          </details>
+          <div class="nav">
+            <h3>Qué le descuento</h3>
+            <span class="hint">3 de 4 · pendiente total $190,00</span>
+          </div>
+          <label class="debt"
+            ><input type="checkbox" checked /><span
+              >Adelanto en efectivo<small>3 dic · Retiro de caja</small></span
+            ><span class="amt"
+              >$100,00<br /><button class="partial" type="button">
+                Descontar menos
+              </button></span
+            ></label
+          >
+          <label class="debt"
+            ><input type="checkbox" checked /><span
+              >Consumo: combo + cola<small>5 dic</small></span
+            ><span class="amt">$6,75</span></label
+          >
+          <label class="debt"
+            ><input type="checkbox" checked /><span
+              >Consumo: almuerzo x2<small>9 dic</small></span
+            ><span class="amt">$43,25</span></label
+          >
+          <label class="debt off"
+            ><input type="checkbox" /><span
+              >Adelanto en efectivo<small
+                >13 dic · queda para la próxima</small
+              ></span
+            ><span class="amt">$40,00</span></label
+          >
+          <div class="sum">
+            <div class="r"><span>Ganado</span><span>$251,25</span></div>
+            <div class="r">
+              <span>Descuento seleccionado</span><span>−$150,00</span>
+            </div>
+            <div class="r hint">
+              <span>Queda pendiente para la próxima</span><span>$40,00</span>
+            </div>
+            <div class="r t"><span>A pagar</span><span>$101,25</span></div>
+          </div>
+          <h3>Cómo se paga</h3>
+          <div class="seg" role="group" aria-label="Forma de pago">
+            <button aria-pressed="false">Caja</button
+            ><button aria-pressed="false">Fuera de caja</button
+            ><button aria-pressed="true">Mixto</button>
+          </div>
+          <label class="field"
+            >Sale de la caja<input inputmode="decimal" value="60,00"
+          /></label>
+          <div class="hint">
+            En caja hay $320,40 · Fuera de caja: <b>$41,25</b>
+          </div>
+          <label class="field"
+            >Nota (opcional)<input placeholder="Ej.: transferencia Pichincha"
+          /></label>
+          <button class="btn big">Pagar $101,25 a Juan</button>
+        </section>
+      </div>
+    </div>
+  </body>
+</html>

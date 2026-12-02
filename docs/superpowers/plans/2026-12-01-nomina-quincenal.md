@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** El servidor calcula el neto quincenal de cada empleado (media quincena ± tiempo según horario fijo y novedades − deuda) y registra su pago, mixto entre caja y fuera de caja, de forma atómica e idempotente.
+**Goal:** El servidor calcula el neto quincenal de cada empleado (media quincena ± tiempo según horario fijo y novedades − los adelantos y consumos que el admin elige descontar) y registra su pago, mixto entre caja y fuera de caja, de forma atómica e idempotente.
 
 **Architecture:** Cálculo puro en `lib/nomina/calculo.ts` (sin Prisma ni reloj). Un cargador del servidor arma sus entradas desde la base y un servicio transaccional registra y revierte pagos, reutilizando `RetiroCaja` (categoría `sueldo`), `LiquidacionEmpleado` y la cola de `PrintJob`. Nada se persiste como total vivo: solo fichas, novedades y pagos con snapshot.
 
@@ -29,7 +29,7 @@
 2. **Hora mal tipeada:** una novedad cuyo tiempo trabajado resulta ≤ 0 o > 16 h (p. ej. entrada 12:00, salida "11:00" leída como día siguiente) se rechaza con 400 al anotarla, no produce 23 h extra.
 3. **Doble clic / dos pestañas pagando:** el mismo `clientRequestId` devuelve el mismo pago; otro `clientRequestId` para el mismo periodo da 409; nunca dos retiros.
 4. **Caja cerrada o sin abrir:** con `montoCaja > 0` → 409 claro; con `montoCaja = 0` el pago funciona sin caja.
-5. **Deuda mayor que el bruto o saldo a favor:** deuda > bruto → descuento = bruto, neto $0 y pago de $0 permitido; saldo a favor (negativo) → descuento $0.
+5. **Deuda mayor que lo ganado o saldo a favor:** la selección por defecto descuenta documentos completos del más antiguo al más nuevo hasta cubrir lo ganado (el que no entra completo, parcial); neto $0 y pago de $0 permitido; una selección que supera lo ganado → 409; saldo a favor → no hay documentos pendientes.
 
 Cada punto tiene su prueba en la tarea dueña (marcada **[RF n]**).
 
@@ -39,17 +39,18 @@ Cada punto tiene su prueba en la tarea dueña (marcada **[RF n]**).
 
 Historias: `docs/superpowers/plans/Storys__nomina-quincenal.md`. El plan va por capas; cada historia queda lista cuando terminan sus tareas.
 
-| Historia                                  | Tareas     |
-| ----------------------------------------- | ---------- |
-| 1 Ficha inicial                           | 3, 5, 7    |
-| 2 Neto estimado                           | 1, 2, 5, 7 |
-| 3 Cambios de condiciones (incluye salida) | 2, 5, 7    |
-| 4 Novedades                               | 1, 5, 7    |
-| 5 Corregir novedades                      | 5, 7       |
-| 6 Confirmar pago                          | 4, 6, 7    |
-| 7 Revertir pago                           | 4, 6, 7    |
-| 8 Ajuste tardío                           | 2, 5, 6, 7 |
-| 9 Comprobante                             | 3, 4, 6    |
+| Historia                                  | Tareas           |
+| ----------------------------------------- | ---------------- |
+| 1 Ficha inicial                           | 4, 6, 8          |
+| 2 Neto estimado                           | 1, 2, 3, 6, 8    |
+| 3 Cambios de condiciones (incluye salida) | 2, 6, 8          |
+| 4 Novedades                               | 1, 6, 8          |
+| 5 Corregir novedades                      | 6, 8             |
+| 6 Confirmar pago                          | 3, 5, 7, 8       |
+| 6b Elegir qué deudas descontar            | 2, 3, 5, 6, 7, 8 |
+| 7 Revertir pago                           | 5, 7, 8          |
+| 8 Ajuste tardío                           | 2, 6, 7, 8       |
+| 9 Comprobante                             | 4, 5, 7          |
 
 ## Estructura de archivos
 
@@ -64,6 +65,7 @@ Historias: `docs/superpowers/plans/Storys__nomina-quincenal.md`. El plan va por 
 | `lib/nomina/pago.ts`                               | `registrarPagoQuincena` y `revertirPagoQuincena` (transaccionales). |
 | `lib/nomina/comprobante.ts`                        | Líneas del comprobante de pago.                                     |
 | `lib/nomina/pago.test.cjs`                         | Pruebas del servicio de pago con transacción simulada.              |
+| `lib/employee-debt.ts`                             | Deuda pendiente por documento (adelanto, consumo, apertura). Puro.  |
 | `lib/employee-settlement.ts`                       | Cuerpo extraído de la liquidación (descuento de sueldo).            |
 | `app/api/admin/nomina/**`                          | Rutas finas.                                                        |
 | `app/admin/nomina/page.tsx`, `components/nomina/*` | UI.                                                                 |
@@ -181,7 +183,7 @@ Reglas de `calcularDia`:
 
 **Interfaces:**
 
-- Consumes: Task 1.
+- Consumes: Task 1. Crea en `lib/employee-debt.ts` solo el tipo `PendienteDocumento` (ver Task 3), que la Task 3 completa con la función. En las pruebas, `pend(id, tipo, fecha, monto)` es un helper local que arma un `PendienteDocumento` con `pendiente = montoOriginal`.
 - Produces (en `tipos.ts`):
   ```ts
   export type LineasTiempo = {
@@ -197,6 +199,8 @@ Reglas de `calcularDia`:
     ajustesAplicados: Record<string, string>;
   }; // periodo → monto string
   export type AjustePeriodo = { periodo: string; monto: Prisma.Decimal };
+  export type SeleccionDeuda = { movimientoId: string; monto: string }; // "0.00"
+  export type DeudaEnPago = PendienteDocumento & { descontar: Prisma.Decimal }; // PendienteDocumento viene de lib/employee-debt.ts (Task 3)
   export type ResultadoQuincena = {
     periodo: string;
     desde: string;
@@ -206,7 +210,9 @@ Reglas de `calcularDia`:
     ajustes: AjustePeriodo[];
     totalAjustes: Prisma.Decimal;
     bruto: Prisma.Decimal;
+    deudas: DeudaEnPago[]; // todos los documentos pendientes, con lo que se descuenta de cada uno
     descuentoDeuda: Prisma.Decimal;
+    quedaPendiente: Prisma.Decimal;
     neto: Prisma.Decimal;
     pagable: boolean;
     motivoNoPagable: string | null;
@@ -214,7 +220,7 @@ Reglas de `calcularDia`:
   ```
 - Produces (en `calculo.ts`):
   - `calcularLineasTiempo(periodo: string, fichas: FichaVersion[], novedades: Novedad[]): { dias: DiaCalculado[]; lineas: LineasTiempo }`
-  - `calcularQuincena(input: { periodo: string; fichas: FichaVersion[]; novedades: Novedad[]; saldoPendiente: Prisma.Decimal; pagosPrevios: PagoPrevio[] }): ResultadoQuincena`
+  - `calcularQuincena(input: { periodo: string; fichas: FichaVersion[]; novedades: Novedad[]; pendientes: PendienteDocumento[]; seleccion?: SeleccionDeuda[]; pagosPrevios: PagoPrevio[] }): ResultadoQuincena`. Lanza `NominaCalculoError(mensaje, status)` ante una selección inválida.
   - `netoTiempo(l: LineasTiempo): Prisma.Decimal` = base + extras − tiempoDescontado − faltas.
 
 Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = días del periodo), acumuladas exactas y redondeadas una vez al final:
@@ -225,13 +231,15 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 - faltas = Σ (falta) `S_d / 30`
 - Por cada `PagoPrevio` con `periodo < input.periodo`: ajuste = `netoTiempo(calcularLineasTiempo(prev.periodo, fichas, novedades).lineas) − netoTiempo(prev.lineas) − Σ ajustesAplicados[prev.periodo]` de todos los `pagosPrevios`; se incluye solo si ≠ 0.
 - bruto = netoTiempo(lineas) + totalAjustes. Si bruto < 0 → `pagable=false`, `motivoNoPagable='Las faltas y descuentos superan lo ganado en la quincena'`, descuentoDeuda = 0, neto = bruto.
-- descuentoDeuda = min(max(saldoPendiente, 0), bruto); neto = bruto − descuentoDeuda.
+- **Sin `seleccion`** (propuesta por defecto): recorrer `pendientes` del más antiguo al más nuevo y marcar cada uno completo mientras quepa en el bruto; el primero que no cabe se descuenta parcial hasta llegar al bruto; los siguientes quedan en 0. Si todo cabe, todos quedan marcados completos.
+- **Con `seleccion`**: cada `movimientoId` debe estar en `pendientes` (si no, 409 `'La deuda cambió, revisa antes de pagar'`); cada monto > 0, con 2 decimales y ≤ su pendiente (si no, 400); la suma ≤ bruto (si no, 409 `'El descuento supera lo ganado en la quincena'`). Lo no seleccionado queda en 0.
+- descuentoDeuda = Σ descontar; quedaPendiente = Σ pendiente − descuentoDeuda; neto = bruto − descuentoDeuda.
 
 - [ ] **Step 1: Pruebas que fallan** (agregar al mismo archivo):
   ```ts
-  const r = calcularQuincena({ periodo: '2026-12-1', fichas: [ficha], novedades: [], saldoPendiente: D(0), pagosPrevios: [] });
+  const r = calcularQuincena({ periodo: '2026-12-1', fichas: [ficha], novedades: [], pendientes: [], pagosPrevios: [] });
   assert.equal(r.lineas.base.toFixed(2), '240.00');
-  const r16 = calcularQuincena({ periodo: '2026-12-2', fichas: [{ ...ficha, sueldoMensual: D(450) }], novedades: [], saldoPendiente: D(0), pagosPrevios: [] });
+  const r16 = calcularQuincena({ periodo: '2026-12-2', fichas: [{ ...ficha, sueldoMensual: D(450) }], novedades: [], pendientes: [], pagosPrevios: [] });
   assert.equal(r16.lineas.base.toFixed(2), '225.00');                   // 16 días, sin error de redondeo
   assert.equal(calcularQuincena({ periodo: '2026-02-2', /* 13 días */ ... }).lineas.base.toFixed(2), '240.00');
   // extras: 150 min con 480 → 150 × 480 / 14400 = 5.00
@@ -241,17 +249,27 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
   assert.equal(calcularQuincena({ periodo: '2026-12-1', fichas: [ficha, { ...ficha, id: 'f2', vigenteDesde: '2026-12-08', sueldoMensual: D(600) }], ... }).lineas.base.toFixed(2), '272.00');
   // ingreso 2026-12-11: 5 días × 480/30 = 80.00
   assert.equal(calcularQuincena({ periodo: '2026-12-1', fichas: [{ ...ficha, vigenteDesde: '2026-12-11' }], ... }).lineas.base.toFixed(2), '80.00');
-  // [RF 5] deuda mayor que el bruto y saldo a favor
-  const deuda = calcularQuincena({ ..., saldoPendiente: D(500) });
-  assert.equal(deuda.descuentoDeuda.toFixed(2), '240.00'); assert.equal(deuda.neto.toFixed(2), '0.00');
-  assert.equal(calcularQuincena({ ..., saldoPendiente: D(-20) }).descuentoDeuda.toFixed(2), '0.00');
-  // bruto negativo
+  // deudas: por defecto todas marcadas si caben
+  const adel = pend('m1', 'ADELANTO', '2026-12-03', '100.00'), c1 = pend('m2', 'CONSUMO', '2026-12-05', '6.75'), c2 = pend('m3', 'CONSUMO', '2026-12-09', '43.25'), adel2 = pend('m4', 'ADELANTO', '2026-12-13', '40.00');
+  const todas = calcularQuincena({ ..., pendientes: [adel, c1, c2, adel2] });
+  assert.equal(todas.descuentoDeuda.toFixed(2), '190.00'); assert.equal(todas.neto.toFixed(2), '50.00'); assert.equal(todas.quedaPendiente.toFixed(2), '0.00');
+  // el admin desmarca el adelanto del 13: se descuentan 150, quedan 40 para la próxima
+  const elegido = calcularQuincena({ ..., pendientes: [adel, c1, c2, adel2], seleccion: [{ movimientoId: 'm1', monto: '100.00' }, { movimientoId: 'm2', monto: '6.75' }, { movimientoId: 'm3', monto: '43.25' }] });
+  assert.equal(elegido.descuentoDeuda.toFixed(2), '150.00'); assert.equal(elegido.quedaPendiente.toFixed(2), '40.00'); assert.equal(elegido.neto.toFixed(2), '90.00');
+  // descuento parcial de un solo adelanto de 150: solo 100 esta quincena
+  assert.equal(calcularQuincena({ ..., pendientes: [pend('m5', 'ADELANTO', '2026-12-02', '150.00')], seleccion: [{ movimientoId: 'm5', monto: '100.00' }] }).quedaPendiente.toFixed(2), '50.00');
+  assert.throws(() => calcularQuincena({ ..., pendientes: [adel], seleccion: [{ movimientoId: 'm1', monto: '100.01' }] }));
+  assert.throws(() => calcularQuincena({ ..., pendientes: [adel], seleccion: [{ movimientoId: 'otro', monto: '1.00' }] }));
+  // [RF 5] deuda mayor que lo ganado (240): el adelanto de 300 entra parcial por 240, neto 0
+  const grande = calcularQuincena({ ..., pendientes: [pend('m6', 'ADELANTO', '2026-12-02', '300.00'), c1] });
+  assert.equal(grande.deudas[0].descontar.toFixed(2), '240.00'); assert.equal(grande.deudas[1].descontar.toFixed(2), '0.00'); assert.equal(grande.neto.toFixed(2), '0.00');
+  assert.throws(() => calcularQuincena({ ..., pendientes: [pend('m6', 'ADELANTO', '2026-12-02', '300.00')], seleccion: [{ movimientoId: 'm6', monto: '250.00' }] }));
   // bruto negativo: en quincena de 16 días la base diaria (480/32 = 15) es menor que una falta (480/30 = 16)
   const malo = calcularQuincena({ periodo: '2026-12-2', fichas: [{ ...ficha, vigenteDesde: '2026-12-31' }], novedades: [falta('2026-12-31')], ... });
   assert.equal(malo.bruto.toFixed(2), '-1.00'); assert.equal(malo.pagable, false);
   // ajuste: Q1 pagada con base 240 y sin extras; luego se anota +150 min el 2026-12-01
   const previo = { id: 'p1', periodo: '2026-12-1', lineas: { base: D(240), extras: D(0), tiempoDescontado: D(0), faltas: D(0) }, ajustesAplicados: {} };
-  const q2 = calcularQuincena({ periodo: '2026-12-2', fichas: [ficha], novedades: [nov({ salidaReal: '23:30' })], saldoPendiente: D(0), pagosPrevios: [previo] });
+  const q2 = calcularQuincena({ periodo: '2026-12-2', fichas: [ficha], novedades: [nov({ salidaReal: '23:30' })], pendientes: [], pagosPrevios: [previo] });
   assert.deepEqual(q2.ajustes.map(a => [a.periodo, a.monto.toFixed(2)]), [['2026-12-1', '5.00']]);
   // ya aplicado en un pago posterior → no se repite
   const yaAplicado = { id: 'p2', periodo: '2026-12-2', lineas: q2.lineas, ajustesAplicados: { '2026-12-1': '5.00' } };
@@ -260,7 +278,7 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
   const repago = { id: 'p3', periodo: '2026-12-1', lineas: { ...previo.lineas, extras: D(5) }, ajustesAplicados: {} };
   assert.deepEqual(calcularQuincena({ periodo: '2027-01-1', ..., pagosPrevios: [repago, yaAplicado] }).ajustes.map(a => [a.periodo, a.monto.toFixed(2)]), [['2026-12-1', '-5.00']]);
   // empleado que salió: sin días contratados, solo el ajuste
-  const salio = calcularQuincena({ periodo: '2026-12-2', fichas: [ficha, { ...ficha, id: 'f9', vigenteDesde: '2026-12-16', activa: false }], novedades: [nov({ salidaReal: '23:30' })], saldoPendiente: D(0), pagosPrevios: [previo] });
+  const salio = calcularQuincena({ periodo: '2026-12-2', fichas: [ficha, { ...ficha, id: 'f9', vigenteDesde: '2026-12-16', activa: false }], novedades: [nov({ salidaReal: '23:30' })], pendientes: [], pagosPrevios: [previo] });
   assert.equal(salio.lineas.base.toFixed(2), '0.00'); assert.equal(salio.neto.toFixed(2), '5.00'); assert.equal(salio.pagable, true);
   ```
 - [ ] **Step 2: Correr** `npm run test:nomina-calculo`. Esperado: FAIL (`calcularQuincena` no existe).
@@ -270,7 +288,68 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 
 ---
 
-### Task 3: Esquema y migración
+### Task 3: Deuda pendiente por documento
+
+**Files:**
+
+- Create: `lib/employee-debt.ts`, `lib/employee-debt.test.ts`
+- Modify: `package.json` (`test:employee-debt`)
+
+**Interfaces:**
+
+- Produces:
+  ```ts
+  export type MovimientoDeuda = {
+    id: string;
+    secuencia: number;
+    tipo: string;
+    monto: Prisma.Decimal;
+    movimientoOrigenId: string | null;
+    detalle: unknown;
+    fecha: string;
+    descripcion: string;
+  };
+  export type PendienteDocumento = {
+    movimientoId: string;
+    tipo: 'APERTURA' | 'ADELANTO' | 'CONSUMO';
+    fecha: string;
+    descripcion: string;
+    montoOriginal: Prisma.Decimal;
+    pendiente: Prisma.Decimal;
+  };
+  export function pendientesPorDocumento(
+    movimientos: MovimientoDeuda[]
+  ): PendienteDocumento[];
+  ```
+  Devuelve solo documentos con pendiente > 0, ordenados por `secuencia`.
+
+Hoy la cuenta es un saldo corrido: no sabe cuánto queda de cada adelanto o consumo. Esta función lo reconstruye de forma determinista, recorriendo por `secuencia`:
+
+- Cargos-documento: `APERTURA`, `ADELANTO`, `CONSUMO` → abren un pendiente igual a su monto.
+- `REVERSO_ADELANTO` / `REVERSO_CONSUMO` con `movimientoOrigenId` → restan del documento de origen. Sin origen → se aplican como abono por antigüedad.
+- `DESCUENTO_SUELDO` que tiene un `REVERSO_LIQUIDACION` posterior apuntándolo (`movimientoOrigenId`) → se ignoran los dos.
+- `DESCUENTO_SUELDO` con `detalle.asignacion: SeleccionDeuda[]` (los que crea Nómina) → resta exactamente esos montos de esos documentos.
+- `DESCUENTO_SUELDO` sin asignación (descuentos manuales anteriores) → abono por antigüedad: cubre primero el documento pendiente más antiguo.
+- Un abono que sobra queda como crédito y cubre cargos posteriores por antigüedad (saldo a favor).
+
+Invariante: Σ pendiente = max(saldo de la cuenta, 0).
+
+- [ ] **Step 1: Pruebas que fallan** en `lib/employee-debt.test.ts`:
+  - adelanto 100 + consumo 6.75 → dos pendientes de 100 y 6.75;
+  - descuento manual de 50 sin asignación → el adelanto queda en 50 y el consumo en 6.75;
+  - descuento con asignación `[{ m2, 6.75 }]` → el consumo desaparece y el adelanto sigue en 100;
+  - descuento revertido → se restauran los pendientes;
+  - `REVERSO_CONSUMO` con origen → ese consumo baja; sin origen → abono por antigüedad;
+  - abono de 120 con 106.75 de deuda, luego un consumo de 20 → solo quedan 6.75 de ese consumo;
+  - en cada caso, Σ pendiente = max(Σ monto, 0).
+- [ ] **Step 2: Correr** `npm run test:employee-debt` (script `ts-node` como `test:employee-account`). Esperado: FAIL.
+- [ ] **Step 3: Implementar** `pendientesPorDocumento` con `Prisma.Decimal`.
+- [ ] **Step 4: Correr** `npm run test:employee-debt`. Esperado: PASS.
+- [ ] **Step 5: Commit** `feat(empleados): deuda pendiente por documento`.
+
+---
+
+### Task 4: Esquema y migración
 
 **Files:**
 
@@ -304,7 +383,7 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 
 ---
 
-### Task 4: Extraer liquidación y cerrar caminos sueltos
+### Task 5: Extraer liquidación y cerrar caminos sueltos
 
 **Files:**
 
@@ -313,8 +392,8 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 
 **Interfaces:**
 
-- Consumes: Task 3 (modelos `FichaNomina`, `PagoQuincena`).
-- Produces: `createEmployeeSettlement(tx: AccountTx, input: { empleado: { id: string; nombre: string; cuentaRevision: number }; actor: AccountActor; cents: number; fecha: string; idempotencyKey: string; requestHash: string; imprimir?: boolean }): Promise<LiquidacionEmpleado>`. `imprimir` vale `true` por defecto; el pago de quincena pasa `false` para que salga un solo ticket. Es el cuerpo actual desde la validación de saldo hasta `enqueueEmployeeReceipt`, inclusive (anterior, snapshot, create, `appendEmployeeMovement` `DESCUENTO_SUELDO`, encolado). No incluye la búsqueda idempotente ni la verificación de `expectedRevision`: quedan en la ruta.
+- Consumes: Task 4 (modelos `FichaNomina`, `PagoQuincena`).
+- Produces: `createEmployeeSettlement(tx: AccountTx, input: { empleado: { id: string; nombre: string; cuentaRevision: number }; actor: AccountActor; cents: number; fecha: string; idempotencyKey: string; requestHash: string; imprimir?: boolean; asignacion?: SeleccionDeuda[] }): Promise<LiquidacionEmpleado>`. Si llega `asignacion`, su suma debe ser igual a `cents` y se guarda en el `detalle` del movimiento `DESCUENTO_SUELDO` como `{ asignacion }` (lo lee `pendientesPorDocumento`). `imprimir` vale `true` por defecto; el pago de quincena pasa `false` para que salga un solo ticket. Es el cuerpo actual desde la validación de saldo hasta `enqueueEmployeeReceipt`, inclusive (anterior, snapshot, create, `appendEmployeeMovement` `DESCUENTO_SUELDO`, encolado). No incluye la búsqueda idempotente ni la verificación de `expectedRevision`: quedan en la ruta.
 
 - [ ] **Step 1: Pruebas que fallan** en `lib/employee-account-routes.test.cjs`. Ampliar el `fakeTx` con `fichaNomina.findFirst`, `pagoQuincena.findFirst` y `retiroCaja.findUnique` según haga falta:
   - descuento suelto a un empleado con ficha **vigente hoy** (activa, `vigenteDesde` ≤ hoy) → 409 y mensaje `'Este empleado está en nómina: el descuento se aplica al pagar la quincena'`. Con ficha que rige desde mañana, el descuento suelto sigue funcionando.
@@ -322,13 +401,13 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
   - anular retiro `categoria: 'sueldo'` → 409 `'Este retiro es un pago de quincena: revierte el pago desde Nómina'` (en una prueba de la ruta de anular, o en el mismo archivo con su stub).
   - las pruebas existentes de liquidación siguen pasando sin cambios.
 - [ ] **Step 2: Correr** `npm run test:employee-account-routes`. Esperado: fallan solo las nuevas.
-- [ ] **Step 3: Implementar** `createEmployeeSettlement` y usarlo en la ruta; agregar las tres guardas; en `GET /api/empleados/cuentas` agregar `enNomina: boolean` por empleado (ficha activa con `vigenteDesde` ≤ hoy, usando `fichaVigente` de la Tarea 1); en `CuentasEmpleados.tsx` ocultar "Registrar descuento de sueldo" cuando `enNomina`, con el texto "Se descuenta al pagar la quincena en Nómina".
+- [ ] **Step 3: Implementar** `createEmployeeSettlement` y usarlo en la ruta; agregar las tres guardas; en `GET /api/empleados/cuentas` agregar `enNomina: boolean` por empleado (ficha activa con `vigenteDesde` ≤ hoy, usando `fichaVigente` de la Task 1); en `CuentasEmpleados.tsx` ocultar "Registrar descuento de sueldo" cuando `enNomina`, con el texto "Se descuenta al pagar la quincena en Nómina".
 - [ ] **Step 4: Correr** `npm run test:employee-account-routes && npm run test:employee-account && npx tsc --noEmit`. Esperado: PASS.
 - [ ] **Step 5: Commit** `refactor(empleados): extraer liquidacion y bloquear caminos sueltos para nomina`.
 
 ---
 
-### Task 5: Validación, cargador y rutas de fichas, novedades y consulta
+### Task 6: Validación, cargador y rutas de fichas, novedades y consulta
 
 **Files:**
 
@@ -337,13 +416,13 @@ Fórmulas (por día contratado `d`, sueldo `S_d` de su ficha vigente, `N` = día
 
 **Interfaces:**
 
-- Consumes: Tasks 1–3.
+- Consumes: Tasks 1–4.
 - Produces:
   - `validarFicha(body: unknown): { empleadoId: string; vigenteDesde: string; sueldoMensual: string; horario: HorarioSemanal; activa: boolean }`
   - `validarNovedad(body: unknown, hoy: string): { empleadoId: string; fecha: string; tipo: TipoNovedad; entradaReal: string | null; salidaReal: string | null; motivo: string | null; reemplazaId: string | null; clientRequestId: string }`
-  - `validarPago(body: unknown): { empleadoId: string; periodo: string; calculoHash: string; montoCaja: string; montoFuera: string; notaFuera: string | null; clientRequestId: string }`
+  - `validarPago(body: unknown): { empleadoId: string; periodo: string; calculoHash: string; montoCaja: string; montoFuera: string; notaFuera: string | null; seleccion: SeleccionDeuda[]; clientRequestId: string }`
   - Todas lanzan `NominaValidationError` (400).
-  - `cargarQuincena(db: Prisma.TransactionClient, empleadoId: string, periodo: string): Promise<{ resultado: ResultadoQuincena; calculoHash: string; pago: PagoQuincena | null }>`. Si existe un pago `pagado` del periodo, `resultado` sale de su `snapshot`. `calculoHash = requestHash(resultado)` (de `lib/employee-account.ts`) e incluye `saldoPendiente`, porque el saldo está dentro del resultado.
+  - `cargarQuincena(db: Prisma.TransactionClient, empleadoId: string, periodo: string, seleccion?: SeleccionDeuda[]): Promise<{ resultado: ResultadoQuincena; calculoHash: string; pago: PagoQuincena | null }>`. Arma `pendientes` con `pendientesPorDocumento` sobre todos los movimientos del empleado; la descripción sale del consumo (productos de la orden) o del adelanto (motivo del retiro). Si existe un pago `pagado` del periodo, `resultado` sale de su `snapshot`. `calculoHash = requestHash({ lineas, ajustes, pendientes })` (de `lib/employee-account.ts`): **no** incluye la selección, que es decisión del admin, pero sí todo lo que puede cambiar por detrás.
   - `serializarResultado(r: ResultadoQuincena)`: Decimals → strings `"0.00"`.
 
 Reglas de validación:
@@ -358,9 +437,10 @@ Rutas (todas solo admin):
 
 - `GET /api/admin/nomina?periodo=` → `{ periodo, desde, hasta, sePuedePagar: hoy >= hasta, empleados: [{ empleadoId, nombre, estado: 'abierta' | 'pagada', resultado, calculoHash, pagoId }] }` para empleados con días contratados en el periodo **o** con ajustes pendientes ≠ 0 en un periodo posterior a su salida (liquidación final). Además produce en `servidor.ts`: `quincenaPendienteAnterior(db, empleadoId: string, periodo: string): Promise<string | null>` = el periodo más antiguo, anterior a `periodo`, con días contratados y sin pago `pagado`.
 - `GET /api/admin/nomina/[empleadoId]?periodo=` → lo mismo para uno, más `fichas`, `novedades` del periodo (todas, con historial) y `efectivoEnCaja: string | null` (null si la caja de hoy no está abierta; usa `obtenerDatosCuadre` + `resumirDatosCuadre`).
+- `POST /api/admin/nomina/[empleadoId]/previsualizar` → `{ periodo, seleccion, montoCaja? }` devuelve el `resultado` con esa selección, más `montoFuera = neto − montoCaja` calculado en el servidor y `errores` si la selección no es válida (sin lanzar). La UI lo llama en cada cambio de selección, monto parcial o monto de caja (con debounce de 250 ms). No escribe nada.
 - `GET/POST /api/admin/nomina/fichas`, `POST /api/admin/nomina/novedades`: idempotencia por `idempotencyKey`, igual que liquidaciones.
 
-- [ ] **Step 1: Pruebas que fallan** en `validacion.test.ts`: hora `24:00` rechazada; sueldo `0` rechazado; horario de siete `null` rechazado; novedad de mañana rechazada; `HORARIO` sin horas rechazado; periodo `2026-12-3` rechazado; `montoCaja: '-1'` rechazado; montos con 3 decimales rechazados.
+- [ ] **Step 1: Pruebas que fallan** en `validacion.test.ts`: hora `24:00` rechazada; sueldo `0` rechazado; horario de siete `null` rechazado; novedad de mañana rechazada; `HORARIO` sin horas rechazado; periodo `2026-12-3` rechazado; `montoCaja: '-1'` rechazado; montos con 3 decimales rechazados; `seleccion` con un `movimientoId` repetido rechazada; `seleccion` que no es un arreglo rechazada.
 - [ ] **Step 2: Correr** `npm run test:nomina-validacion`. Esperado: FAIL.
 - [ ] **Step 3: Implementar** validación, `cargarQuincena` y las rutas.
 - [ ] **Step 4: Correr** `npm run test:nomina-validacion && npx tsc --noEmit && npm run lint`. Esperado: PASS.
@@ -368,7 +448,7 @@ Rutas (todas solo admin):
 
 ---
 
-### Task 6: Pago, reverso y comprobante
+### Task 7: Pago, reverso y comprobante
 
 **Files:**
 
@@ -377,11 +457,11 @@ Rutas (todas solo admin):
 
 **Interfaces:**
 
-- Consumes: `cargarQuincena`, `validarPago` (Task 5), `createEmployeeSettlement` (Task 4), `bloquearCajaAbierta`, `obtenerDatosCuadre`, `resumirDatosCuadre`, `lockEmployeeAccount`, `appendEmployeeMovement`, `enqueueEmployeeReceipt`.
+- Consumes: `cargarQuincena`, `validarPago` (Task 6), `createEmployeeSettlement` (Task 5), `bloquearCajaAbierta`, `obtenerDatosCuadre`, `resumirDatosCuadre`, `lockEmployeeAccount`, `appendEmployeeMovement`, `enqueueEmployeeReceipt`.
 - Produces:
   - `registrarPagoQuincena(tx: AccountTx, input: ReturnType<typeof validarPago> & { actor: AccountActor; hoy: string }): Promise<{ pago: PagoQuincena; created: boolean; lines: string[] }>`
   - `revertirPagoQuincena(tx: AccountTx, input: { pagoId: string; razon: string; clientRequestId: string; actor: AccountActor }): Promise<{ pago: PagoQuincena; created: boolean }>`
-  - `buildPagoQuincenaLines(pago: PagoQuincena): string[]`: base, extras, descuentos, faltas, ajustes, deuda, neto, caja/fuera, `'Firma: ____________________'`.
+  - `buildPagoQuincenaLines(pago: PagoQuincena): string[]`: base, extras, descuentos, faltas, ajustes, una línea por documento descontado (fecha, tipo y monto), `Queda pendiente: $X`, neto, caja/fuera, `'Firma: ____________________'`.
 
 Orden de `registrarPagoQuincena`:
 
@@ -390,11 +470,11 @@ Orden de `registrarPagoQuincena`:
 3. Idempotencia: buscar `PagoQuincena` por `idempotencyKey`. Si existe con el mismo `requestHash`, devolverlo con `created=false`; si existe con otro hash, 409.
 4. `hoy < hasta` → 409 `'La quincena se paga desde su último día'`. Si `quincenaPendienteAnterior` devuelve un periodo → 409 `'Primero paga la quincena <periodo>'`.
 5. Pago `pagado` del periodo ya existente → 409 `'Esta quincena ya está pagada'`.
-6. `cargarQuincena`. Hash distinto → 409 `'La quincena cambió, revisa antes de pagar'`. `!pagable` → 409 con `motivoNoPagable`.
+6. `cargarQuincena(tx, empleadoId, periodo, seleccion)`. Hash distinto → 409 `'La quincena cambió, revisa antes de pagar'`. `!pagable` → 409 con `motivoNoPagable`.
 7. Exigir `montoCaja + montoFuera === neto` (Decimal `equals`), si no 400. Exigir `montoCaja ≤ efectivoEnCaja`, si no 409 `'No hay suficiente efectivo en caja ($X disponible)'`.
-8. Si `descuentoDeuda > 0`: `createEmployeeSettlement` con `idempotencyKey: 'nomina:' + clientRequestId`, `fecha: hoy` e `imprimir: false`.
+8. Si `descuentoDeuda > 0`: `createEmployeeSettlement` con `idempotencyKey: 'nomina:' + clientRequestId`, `fecha: hoy`, `imprimir: false` y `asignacion` = la selección (solo montos > 0).
 9. Si `montoCaja > 0`: crear `RetiroCaja` con `categoria: CATEGORIA_SUELDO`, el beneficiario, `motivo: 'Pago quincena ' + periodo`, `clientRequestId: 'nomina:' + clientRequestId` y el actor como usuario. **Sin** movimiento de cuenta.
-10. Crear `PagoQuincena`. Su `snapshot` guarda `{ version: 1, resultado: serializarResultado(r), ajustesAplicados: { [periodo]: monto } }`.
+10. Crear `PagoQuincena`. Su `snapshot` guarda `{ version: 1, resultado: serializarResultado(r), ajustesAplicados: { [periodo]: monto } }`; `resultado.deudas` ya guarda qué se descontó de cada documento y qué quedó pendiente.
 11. `enqueueEmployeeReceipt(tx, { documentId: pago.id, pagoQuincenaId: pago.id, lines })`.
 
 La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como liquidaciones.
@@ -411,6 +491,8 @@ La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como l
   - Con deuda: hay **un solo** `PrintJob`, el del pago (con `pagoQuincenaId`), ninguno con `liquidacionId`.
   - Pagar `2027-01-1` con `2026-12-2` sin pagar → 409 `'Primero paga la quincena 2026-12-2'`.
   - Con deuda 35.50: se crea la liquidación de 35.50 y el neto queda 204.50.
+  - Selección que desmarca un adelanto de 40: la liquidación es de 150, el movimiento `DESCUENTO_SUELDO` lleva `detalle.asignacion` con los tres documentos, y al consultar la quincena siguiente `pendientes` contiene solo el adelanto de 40.
+  - Selección que supera lo ganado → 409; con un documento que ya no está pendiente → 409, y no se crea nada.
   - Hash viejo → 409.
   - `montoCaja + montoFuera ≠ neto` → 400.
   - `montoCaja` 300 con 250 en caja → 409.
@@ -427,7 +509,7 @@ La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como l
 
 ---
 
-### Task 7: Interfaz de Nómina
+### Task 8: Interfaz de Nómina
 
 **Files:**
 
@@ -436,19 +518,26 @@ La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como l
 
 **Interfaces:**
 
-- Consumes: las rutas de las Tasks 5–6, con sus formas de respuesta.
+- Consumes: las rutas de las Tasks 6–7, con sus formas de respuesta. Boceto aprobado: `docs/superpowers/specs/mockups/nomina-quincenal.html`.
 
 - [ ] **Step 1:** Consultar Modern Web Guidance (Node 22 vía nvm) para el diálogo de pago, la tabla y los inputs de hora. Seguir los patrones de `components/admin/ModalFormulario.tsx` y `components/empleados/ui.tsx`.
 - [ ] **Step 2: Actualizar** `lib/navegacion.test.ts` y correr `npm run test:navegacion`. Esperado: FAIL. Agregar el ítem y volver a correr. Esperado: PASS.
 - [ ] **Step 3: Implementar la UI:**
-  - **Lista:** selector de quincena, por defecto la que contiene hoy, con anterior y siguiente. Tabla con nombre, base, extras, descuentos, faltas, ajustes, deuda, neto y estado.
-  - **Detalle:** días con horario vs. real; anotar entrada, salida, falta o anular; historial de cada día; aviso cuando la novedad cae en una quincena pagada ("Se aplicará como ajuste en la próxima quincena").
+  - **Lista** (boceto, pantalla 1): navegación ‹ quincena ›, por defecto la que contiene hoy, con "Se paga desde el <día>". Tres totales arriba (por pagar, pagados X de Y, deuda que queda). Una fila por empleado: nombre, estado (Por pagar / Pagada / Ajuste), neto grande, "Ganado $X · Deuda −$Y" y botón **Pagar** o **Ver**. Sin tabla de nueve columnas: el desglose va en el detalle. En móvil es la misma lista.
+  - **Detalle** (pantalla 2): chips de desglose (base, extras, tiempo, faltas), un solo botón **+ Anotar novedad** con selector de día, "Días con novedad" resaltados con efecto en tiempo y dinero, y los días normales plegados en "Ver los N días"; anotar entrada, salida, falta o anular; historial de cada día; aviso cuando la novedad cae en una quincena pagada ("Se aplicará como ajuste en la próxima quincena").
   - **Ficha:** sueldo, siete días (descanso o entrada/salida/almuerzo) y "rige desde".
-  - **Diálogo de pago:** neto, efectivo disponible (o "Caja cerrada") y dos campos, caja y fuera de caja. Para mostrar "Falta $X", la UI resta neto − caja como guía visual; el servidor valida la suma. Nota opcional y botón confirmar deshabilitado mientras `sePuedePagar` sea falso. Ante 409 de hash, recargar y avisar.
+  - **Pago** (pantalla 3, hoja completa en móvil):
+    - "Ganado en la quincena" plegable, con su desglose.
+    - **Qué le descuento:** todas las deudas pendientes como filas con casilla, marcadas según la propuesta del servidor. Cada fila es completa clicable (≥ 52 px de alto, casilla de 22 px), con tipo, descripción, fecha y monto, y "Descontar menos" para un monto parcial. Ese botón va fuera del `<label>`, como control propio de 44 px. Encabezado "N de M · pendiente total $X".
+    - Resumen con ganado, descuento seleccionado, "Queda pendiente para la próxima" y **A pagar** en grande. Todos los números vienen de `previsualizar`.
+    - **Cómo se paga:** segmento Caja / Fuera de caja / Mixto. En Mixto, un campo "Sale de la caja"; "Fuera de caja" lo devuelve el servidor. Se muestra "En caja hay $X" o "Caja cerrada", y con caja cerrada se deshabilitan Caja y Mixto.
+    - Nota opcional. Botón **Pagar $X a <nombre>**, deshabilitado si `sePuedePagar` es falso, si hay `errores` o si hay una previsualización en curso. Ante 409 de hash: "Algo cambió (una novedad o un consumo nuevo). Revisa y vuelve a confirmar", y se recarga la propuesta.
+    - Montos con coma decimal (`es-EC`) en los inputs, enviados como `"0.00"`.
   - Cada envío lleva `clientRequestId` de `crypto.randomUUID()`, que se reutiliza en reintentos del mismo envío.
 - [ ] **Step 4: Verificar** con la vista previa (`preview_start`):
   - crear la ficha de un empleado de prueba;
   - anotar una salida tardía y comprobar que el extra mostrado coincide con la API;
+  - desmarcar una deuda y comprobar que el neto y "queda pendiente" vienen del servidor (pestaña Network) y que en la quincena siguiente esa deuda sigue pendiente;
   - pagar mixto con caja abierta y ver el retiro "Pago de sueldo" en el cuadre;
   - revertir el pago;
   - revisar la consola sin errores y la vista móvil de 390 px.
@@ -456,7 +545,7 @@ La ruta imprime después del commit con `sendEmployeeReceiptAfterCommit`, como l
 
 ---
 
-### Task 8: Verificación final y documentación
+### Task 9: Verificación final y documentación
 
 **Files:**
 
