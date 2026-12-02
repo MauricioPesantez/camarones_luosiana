@@ -14,14 +14,14 @@ export function esCategoriaCombo(categoria: unknown): boolean {
 
 export function calcularRecargoEnvases(
   tipoOrden: TipoOrden,
-  items: readonly { cantidad: number; categoria: string }[],
+  items: readonly { cantidad: number; categoria: string }[]
 ): number {
   if (tipoOrden === 'local') return 0;
 
   const cantidadCombos = items.reduce(
     (total, item) =>
       esCategoriaCombo(item.categoria) ? total + item.cantidad : total,
-    0,
+    0
   );
   return cantidadCombos * RECARGO_RECIPIENTES;
 }
@@ -31,7 +31,7 @@ export const NIVELES_PICANTE = [
   { value: 'leve', label: 'Leve' },
   { value: 'picante_1', label: 'Picante 1' },
   { value: 'picante_2', label: 'Picante 2' },
-  { value: 'picante_3', label: 'Picante 3' },
+  { value: 'picante_3', label: 'Picante 3' }
 ] as const;
 
 export type NivelPicante = (typeof NIVELES_PICANTE)[number]['value'];
@@ -39,12 +39,12 @@ export type NivelPicante = (typeof NIVELES_PICANTE)[number]['value'];
 export function esNivelPicante(valor: unknown): valor is NivelPicante {
   return (
     typeof valor === 'string' &&
-    NIVELES_PICANTE.some((nivel) => nivel.value === valor)
+    NIVELES_PICANTE.some(nivel => nivel.value === valor)
   );
 }
 
 export function obtenerEtiquetaNivelPicante(nivel: NivelPicante): string {
-  return NIVELES_PICANTE.find((opcion) => opcion.value === nivel)?.label ?? nivel;
+  return NIVELES_PICANTE.find(opcion => opcion.value === nivel)?.label ?? nivel;
 }
 
 /**
@@ -81,7 +81,9 @@ export type MetodoPago = 'efectivo' | 'transferencia';
 export const METODOS_PAGO: MetodoPago[] = ['efectivo', 'transferencia'];
 
 export function esMetodoPago(valor: unknown): valor is MetodoPago {
-  return typeof valor === 'string' && METODOS_PAGO.includes(valor as MetodoPago);
+  return (
+    typeof valor === 'string' && METODOS_PAGO.includes(valor as MetodoPago)
+  );
 }
 
 function aCentavosOrden(valor: number | string | null | undefined): number {
@@ -113,7 +115,7 @@ export interface LiquidacionDomicilio {
  */
 export function calcularLiquidacionDomicilio(
   orden: { tipoOrden?: string | null; costoEnvio?: number | string | null },
-  efectivoCobrado: number | string,
+  efectivoCobrado: number | string
 ): LiquidacionDomicilio | null {
   if (orden.tipoOrden !== 'domicilio') return null;
 
@@ -123,7 +125,10 @@ export function calcularLiquidacionDomicilio(
 
   const entregaLocal = Math.max(0, diferencia);
   const entregaMotorizado = Math.max(0, -diferencia);
-  return { entregaElLocal: entregaLocal / 100, entregaElMotorizado: entregaMotorizado / 100 };
+  return {
+    entregaElLocal: entregaLocal / 100,
+    entregaElMotorizado: entregaMotorizado / 100
+  };
 }
 
 /** Lo que falta por cobrar. Nunca negativo. */
@@ -131,7 +136,8 @@ export function calcularSaldo(orden: {
   total: number | string;
   montoPagado?: number | string | null;
 }): number {
-  const pendiente = aCentavosOrden(orden.total) - aCentavosOrden(orden.montoPagado);
+  const pendiente =
+    aCentavosOrden(orden.total) - aCentavosOrden(orden.montoPagado);
   return pendiente > 0 ? pendiente / 100 : 0;
 }
 
@@ -146,7 +152,9 @@ export interface DescuentoSolicitado {
 /** Únicos roles que aplican descuentos: admin en su panel, digital al crear. */
 export const ROLES_DESCUENTO = ['admin', 'digital'];
 
-export function esDescuentoSolicitado(valor: unknown): valor is DescuentoSolicitado {
+export function esDescuentoSolicitado(
+  valor: unknown
+): valor is DescuentoSolicitado {
   if (typeof valor !== 'object' || valor === null) return false;
   const { tipo, valor: monto } = valor as Record<string, unknown>;
   return (
@@ -165,7 +173,7 @@ export function esDescuentoSolicitado(valor: unknown): valor is DescuentoSolicit
  */
 export function calcularDescuento(
   descuento: DescuentoSolicitado | null | undefined,
-  subtotalProductos: number,
+  subtotalProductos: number
 ): number {
   if (!descuento) return 0;
   const subtotal = aCentavosOrden(subtotalProductos);
@@ -181,12 +189,17 @@ export function descuentoDeOrden(orden: {
   descuentoTipo?: string | null;
   descuentoValor?: unknown;
 }): DescuentoSolicitado | null {
-  const descuento = { tipo: orden.descuentoTipo, valor: Number(orden.descuentoValor ?? NaN) };
+  const descuento = {
+    tipo: orden.descuentoTipo,
+    valor: Number(orden.descuentoValor ?? NaN)
+  };
   return esDescuentoSolicitado(descuento) ? descuento : null;
 }
 
 export function etiquetaDescuento(descuento: DescuentoSolicitado): string {
-  return descuento.tipo === 'porcentaje' ? `${descuento.valor}%` : `$${descuento.valor.toFixed(2)}`;
+  return descuento.tipo === 'porcentaje'
+    ? `${descuento.valor}%`
+    : `$${descuento.valor.toFixed(2)}`;
 }
 
 export type EstadoOrden =
@@ -201,15 +214,20 @@ export type EstadoOrden =
 export interface DesglosePrecio {
   subtotalProductos: number;
   cantidadEnvases: number;
-  recargo: number;       // $1.25 por cada unidad de combo para llevar/domicilio
-  costoEnvio: number;    // Solo para domicilio
-  total: number;         // subtotalProductos + recargo + costoEnvio
+  recargo: number; // $1.25 por cada unidad de combo para llevar/domicilio
+  costoEnvio: number; // Solo para domicilio
+  total: number; // subtotalProductos + recargo + costoEnvio
 }
 
 export const MAX_ESPERA_MOTO_MIN = 120;
 
 export function esEsperaMotoValida(minutos: unknown): minutos is number {
-  return typeof minutos === 'number' && Number.isInteger(minutos) && minutos >= 0 && minutos <= MAX_ESPERA_MOTO_MIN;
+  return (
+    typeof minutos === 'number' &&
+    Number.isInteger(minutos) &&
+    minutos >= 0 &&
+    minutos <= MAX_ESPERA_MOTO_MIN
+  );
 }
 
 export interface CrearOrdenRequest {
@@ -225,6 +243,9 @@ export interface CrearOrdenRequest {
   metodoPagoPrevisto?: MetodoPago;
   /** Confirmación operativa de que el dinero ya ingresó al crear el domicilio. */
   transferenciaConfirmada?: boolean;
+  /** Solo Digital: transferencia recibida al crear una orden con saldo en efectivo. */
+  montoTransferenciaInicial?: number;
+  claveCreacionMixta?: string;
   /** Solo domicilio: enlace de Google Maps, si ya se conoce. */
   ubicacionUrl?: string;
   referenciaEntrega?: string;

@@ -1,0 +1,6 @@
+print-agent-python/
+prisma/migrations/
+package-lock.json
+.claude/
+.kiro/
+graphify-out/

@@ -1,5 +1,7 @@
 import { esMetodoPago, type MetodoPago } from './orden';
 
+export const ORIGEN_TRANSFERENCIA_PARCIAL = 'creacion_mixto';
+
 export interface MovimientosPago {
   /** Lo que el cliente entrego en efectivo en este pago, en bruto. */
   efectivoRecibido: number;
@@ -87,9 +89,7 @@ export function montoARepartirEnMixto(input: {
   costoEnvio?: number | string | null;
   esPrimerPago: boolean;
 }): number {
-  return aDolares(
-    aCentavos(input.saldo) - envioNoRepartidoEnCentavos(input),
-  );
+  return aDolares(aCentavos(input.saldo) - envioNoRepartidoEnCentavos(input));
 }
 
 /**
@@ -117,8 +117,8 @@ export function partesDeCobroMixto(input: {
     { metodoPago: 'efectivo', monto: aDolares(efectivoCentavos) },
     {
       metodoPago: 'transferencia',
-      monto: aDolares(saldoCentavos - efectivoCentavos),
-    },
+      monto: aDolares(saldoCentavos - efectivoCentavos)
+    }
   ];
 }
 
@@ -142,12 +142,12 @@ function envioNoRepartidoEnCentavos(input: {
  * lo usa: el dinero se cuenta sumando las filas de `Cobro`.
  */
 export function resumirMetodoPago(
-  pagos: readonly { metodoPago: string }[],
+  pagos: readonly { metodoPago: string }[]
 ): MetodoPago | 'mixto' | null {
   const metodos = new Set(
     pagos
-      .map((pago) => pago.metodoPago)
-      .filter((metodo): metodo is MetodoPago => esMetodoPago(metodo)),
+      .map(pago => pago.metodoPago)
+      .filter((metodo): metodo is MetodoPago => esMetodoPago(metodo))
   );
 
   if (metodos.size === 0) return null;

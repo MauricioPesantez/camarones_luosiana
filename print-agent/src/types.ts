@@ -1,4 +1,5 @@
-export type PrintJobType = 'ORDER' | 'AMENDMENT' | 'REPRINT' | 'CASH_WITHDRAWAL' | 'EMPLOYEE_RECEIPT';
+export type PrintJobType =
+  'ORDER' | 'AMENDMENT' | 'REPRINT' | 'CASH_WITHDRAWAL' | 'EMPLOYEE_RECEIPT';
 
 export interface PrintOrderSnapshot {
   employeeConsumption?: boolean;
@@ -23,6 +24,7 @@ export interface PrintOrderSnapshot {
    * generados antes de esta funcionalidad no traen el campo.
    */
   paymentMethod?: 'efectivo' | 'transferencia' | null;
+  pendingCash?: number;
   /** Opcional para compatibilidad con trabajos creados antes del cobro QR. */
   paymentUrl?: string | null;
   total: number;
@@ -31,7 +33,8 @@ export interface PrintOrderSnapshot {
     productName: string;
     quantity: number;
     observations: string | null;
-    spiceLevel?: 'natural' | 'leve' | 'picante_1' | 'picante_2' | 'picante_3' | null;
+    spiceLevel?:
+      'natural' | 'leve' | 'picante_1' | 'picante_2' | 'picante_3' | null;
     complimentary: boolean;
   }>;
 }
@@ -53,7 +56,8 @@ export interface PrintJobPayload {
     amountDelta?: number;
     surchargeDelta?: number;
     observations: string | null;
-    spiceLevel?: 'natural' | 'leve' | 'picante_1' | 'picante_2' | 'picante_3' | null;
+    spiceLevel?:
+      'natural' | 'leve' | 'picante_1' | 'picante_2' | 'picante_3' | null;
     complimentary?: boolean;
   }>;
   reason?: string;
@@ -74,7 +78,8 @@ export interface EmployeeReceiptPayload {
   lines: string[];
 }
 
-export type AnyPrintJobPayload = PrintJobPayload | WithdrawalPrintPayload | EmployeeReceiptPayload;
+export type AnyPrintJobPayload =
+  PrintJobPayload | WithdrawalPrintPayload | EmployeeReceiptPayload;
 
 export interface ClaimedPrintJob {
   id: string;

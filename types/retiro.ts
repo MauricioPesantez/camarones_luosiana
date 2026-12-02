@@ -6,7 +6,7 @@ export const CATEGORIAS_RETIRO = [
   { value: 'mantenimiento', label: 'Mantenimiento' },
   { value: 'transporte', label: 'Transporte' },
   { value: 'adelanto', label: 'Adelanto a empleado' },
-  { value: 'otro', label: 'Otro' },
+  { value: 'otro', label: 'Otro' }
 ] as const;
 
 export type CategoriaRetiro = (typeof CATEGORIAS_RETIRO)[number]['value'];
@@ -17,13 +17,17 @@ export const CATEGORIA_ADELANTO: CategoriaRetiro = 'adelanto';
 export function esCategoriaRetiro(valor: unknown): valor is CategoriaRetiro {
   return (
     typeof valor === 'string' &&
-    CATEGORIAS_RETIRO.some((categoria) => categoria.value === valor)
+    CATEGORIAS_RETIRO.some(categoria => categoria.value === valor)
   );
 }
 
+/** Categoría interna del pago de nómina; no está en el formulario del mesero. */
+export const CATEGORIA_SUELDO = 'sueldo';
+
 export function obtenerEtiquetaCategoriaRetiro(categoria: string): string {
+  if (categoria === CATEGORIA_SUELDO) return 'Pago de sueldo';
   return (
-    CATEGORIAS_RETIRO.find((opcion) => opcion.value === categoria)?.label ??
+    CATEGORIAS_RETIRO.find(opcion => opcion.value === categoria)?.label ??
     categoria
   );
 }

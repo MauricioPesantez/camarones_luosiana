@@ -1,7 +1,11 @@
 import net from 'node:net';
 
 import { loadLogoRaster } from './logo.js';
-import type { AgentConfig, AnyPrintJobPayload, PrintJobPayload } from './types.js';
+import type {
+  AgentConfig,
+  AnyPrintJobPayload,
+  PrintJobPayload
+} from './types.js';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -20,7 +24,7 @@ let logoWarningShown = false;
 export class PrinterError extends Error {
   constructor(
     message: string,
-    readonly code: string,
+    readonly code: string
   ) {
     super(message);
     this.name = 'PrinterError';
@@ -38,11 +42,16 @@ function ascii(value: unknown): string {
 function ticketTextLines(value: string, prefix = ''): string[] {
   const lines: string[] = [];
   let currentPrefix = prefix;
-  for (const paragraph of ascii(value.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')).split('\n')) {
+  for (const paragraph of ascii(
+    value.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+  ).split('\n')) {
     let remaining = paragraph.trim();
     while (remaining) {
       const width = LINE_WIDTH - currentPrefix.length;
-      const space = remaining.length > width ? remaining.lastIndexOf(' ', width) : remaining.length;
+      const space =
+        remaining.length > width
+          ? remaining.lastIndexOf(' ', width)
+          : remaining.length;
       const end = space > 0 ? space : width;
       lines.push(currentPrefix + remaining.slice(0, end));
       remaining = remaining.slice(end).trimStart();
@@ -65,7 +74,10 @@ function amountLine(label: string, amount: number): string {
   return `${cleanLabel}${' '.repeat(padding)}${value}`;
 }
 
-function amendmentReference(order: PrintJobPayload['order'], revision: number): string {
+function amendmentReference(
+  order: PrintJobPayload['order'],
+  revision: number
+): string {
   const visibleOrderNumber = order.dailyNumber ?? order.shortCode;
   const dateParts = order.dailyDate?.match(/^\d{4}-(\d{2})-(\d{2})$/);
   const visibleDate = dateParts ? `${dateParts[2]}-${dateParts[1]}` : null;
@@ -73,7 +85,7 @@ function amendmentReference(order: PrintJobPayload['order'], revision: number): 
 }
 
 function amendmentQuantityDelta(
-  change: NonNullable<PrintJobPayload['changes']>[number],
+  change: NonNullable<PrintJobPayload['changes']>[number]
 ): number {
   if (
     typeof change.quantityDelta === 'number' &&
@@ -86,18 +98,22 @@ function amendmentQuantityDelta(
 }
 
 function amendmentAmountDelta(
-  change: NonNullable<PrintJobPayload['changes']>[number],
+  change: NonNullable<PrintJobPayload['changes']>[number]
 ): number | null {
-  return typeof change.amountDelta === 'number' && Number.isFinite(change.amountDelta)
+  return typeof change.amountDelta === 'number' &&
+    Number.isFinite(change.amountDelta)
     ? change.amountDelta
     : null;
 }
 
 function paymentMethodLabel(
-  order: PrintJobPayload['order'],
+  order: PrintJobPayload['order']
 ): 'efectivo' | 'transferencia' | null {
   if (order.type !== 'domicilio') return null;
-  if (order.paymentMethod !== 'efectivo' && order.paymentMethod !== 'transferencia') {
+  if (
+    order.paymentMethod !== 'efectivo' &&
+    order.paymentMethod !== 'transferencia'
+  ) {
     return null;
   }
   return order.paymentMethod;
@@ -118,8 +134,10 @@ function amountLinesForOrder(order: PrintJobPayload['order']): string[] {
   const separator = '-'.repeat(LINE_WIDTH);
   const discount = order.discount ?? 0;
   // El total ya trae el descuento restado; el ticket muestra los productos sin él.
-  const subtotal = order.total - order.surcharge - order.deliveryCost + discount;
-  const discountLines = discount > 0 ? [amountLine('Descuento:', -discount)] : [];
+  const subtotal =
+    order.total - order.surcharge - order.deliveryCost + discount;
+  const discountLines =
+    discount > 0 ? [amountLine('Descuento:', -discount)] : [];
 
   if (order.type === 'local') {
     return [separator, ...discountLines, amountLine('TOTAL:', order.total)];
@@ -132,7 +150,7 @@ function amountLinesForOrder(order: PrintJobPayload['order']): string[] {
       ...discountLines,
       amountLine('Recipientes:', order.surcharge),
       separator,
-      amountLine('TOTAL:', order.total),
+      amountLine('TOTAL:', order.total)
     ];
   }
 
@@ -150,7 +168,7 @@ function amountLinesForOrder(order: PrintJobPayload['order']): string[] {
       separator,
       'DELIVERY:',
       amountLine('Envio:', order.deliveryCost),
-      amountLine('Cobra al cliente:', totalLocal + order.deliveryCost),
+      amountLine('Cobra al cliente:', totalLocal + order.deliveryCost)
     ];
   }
 
@@ -162,7 +180,7 @@ function amountLinesForOrder(order: PrintJobPayload['order']): string[] {
 }
 
 function spiceLevelLabel(
-  value: PrintJobPayload['order']['spiceLevel'] | null,
+  value: PrintJobPayload['order']['spiceLevel'] | null
 ): string | null {
   if (!value) return null;
   if (value === 'leve') return 'LEVE';
@@ -173,36 +191,83 @@ function spiceLevelLabel(
 }
 
 function linesForPayload(payload: AnyPrintJobPayload): string[] {
-  if (payload.jobType === 'CASH_WITHDRAWAL' || payload.jobType === 'EMPLOYEE_RECEIPT') {
-    if (payload.payloadVersion !== 1 || !(payload.jobType === 'CASH_WITHDRAWAL' ? payload.withdrawalId : payload.documentId) || !Array.isArray(payload.lines) ||
-        payload.lines.length === 0 || payload.lines.some((line) => typeof line !== 'string' || line.length > LINE_WIDTH || /[^\x20-\x7E]/.test(line))) {
-      throw new PrinterError('Comprobante de retiro no valido', 'INVALID_PAYLOAD');
+  if (
+    payload.jobType === 'CASH_WITHDRAWAL' ||
+    payload.jobType === 'EMPLOYEE_RECEIPT'
+  ) {
+    if (
+      payload.payloadVersion !== 1 ||
+      !(payload.jobType === 'CASH_WITHDRAWAL'
+        ? payload.withdrawalId
+        : payload.documentId) ||
+      !Array.isArray(payload.lines) ||
+      payload.lines.length === 0 ||
+      payload.lines.some(
+        line =>
+          typeof line !== 'string' ||
+          line.length > LINE_WIDTH ||
+          /[^\x20-\x7E]/.test(line)
+      )
+    ) {
+      throw new PrinterError(
+        'Comprobante de retiro no valido',
+        'INVALID_PAYLOAD'
+      );
     }
     return payload.lines;
   }
   if (payload.payloadVersion !== 1 || !payload.order?.id) {
-    throw new PrinterError('Payload de impresion no soportado', 'INVALID_PAYLOAD');
+    throw new PrinterError(
+      'Payload de impresion no soportado',
+      'INVALID_PAYLOAD'
+    );
   }
 
   const order = payload.order;
   const visibleOrderNumber = order.dailyNumber ?? order.shortCode;
-  const titleLines = payload.jobType === 'ORDER'
-    ? [centered(`ORDEN #${visibleOrderNumber}`)]
-    : [
-        centered(payload.ticketLabel),
-        centered(amendmentReference(order, payload.revision)),
-      ];
+  const titleLines =
+    payload.jobType === 'ORDER'
+      ? [centered(`ORDEN #${visibleOrderNumber}`)]
+      : [
+          centered(payload.ticketLabel),
+          centered(amendmentReference(order, payload.revision))
+        ];
   const lines = [
     '='.repeat(LINE_WIDTH),
     ...titleLines,
-    ...(order.employeeConsumption ? ['EMPLEADO - A CUENTA', `Empleado: ${order.employeeName ?? ''}`] : []),
+    ...(order.employeeConsumption
+      ? ['EMPLEADO - A CUENTA', `Empleado: ${order.employeeName ?? ''}`]
+      : []),
     '='.repeat(LINE_WIDTH),
     ...(order.type === 'local'
       ? []
-      : [`Tipo: ${order.type === 'para_llevar' ? 'PARA LLEVAR' : 'DOMICILIO'}`]),
+      : [
+          `Tipo: ${order.type === 'para_llevar' ? 'PARA LLEVAR' : 'DOMICILIO'}`
+        ]),
     ...(paymentMethodLabel(order)
       ? [`Pago: ${paymentMethodLabel(order)!.toUpperCase()}`]
       : []),
+    ...(order.pendingCash == null
+      ? []
+      : [
+          'Pago: MIXTO',
+          ...(order.pendingCash > 0
+            ? [amountLine('Efectivo del cliente:', order.pendingCash)]
+            : []),
+          ...(order.type !== 'domicilio' || order.pendingCash <= 0
+            ? []
+            : [
+                order.pendingCash < order.deliveryCost
+                  ? amountLine(
+                      'Caja completa carrera:',
+                      order.deliveryCost - order.pendingCash
+                    )
+                  : amountLine(
+                      'Motorizado entrega a caja:',
+                      order.pendingCash - order.deliveryCost
+                    )
+              ])
+        ]),
     ...(order.type === 'local'
       ? [`Mesa: ${order.tableNumber ?? '-'}`]
       : order.customerName
@@ -210,10 +275,10 @@ function linesForPayload(payload: AnyPrintJobPayload): string[] {
         : []),
     ...(order.customerPhone ? [`Telefono: ${order.customerPhone}`] : []),
     `${payload.jobType === 'AMENDMENT' ? 'Hora mod.' : 'Hora'}: ${new Date(
-      payload.jobType === 'AMENDMENT' ? payload.generatedAt : order.createdAt,
+      payload.jobType === 'AMENDMENT' ? payload.generatedAt : order.createdAt
     ).toLocaleString('es-EC')}`,
     ...(payload.jobType === 'REPRINT' ? ['COPIA - NO PREPARAR DE NUEVO'] : []),
-    '-'.repeat(LINE_WIDTH),
+    '-'.repeat(LINE_WIDTH)
   ];
 
   if (payload.jobType === 'AMENDMENT') {
@@ -228,12 +293,17 @@ function linesForPayload(payload: AnyPrintJobPayload): string[] {
       const productText = `${prefix} ${Math.abs(quantityDelta)}x ${change.productName}${
         change.complimentary ? ' [CORTESIA]' : ''
       }`;
-      lines.push(...ticketTextLines(
-        removal ? `RETIRAR / NO PREPARAR:\n${productText}` : productText, '[ ] ',
-      ));
+      lines.push(
+        ...ticketTextLines(
+          removal ? `RETIRAR / NO PREPARAR:\n${productText}` : productText,
+          '[ ] '
+        )
+      );
       const changeSpiceLevel = spiceLevelLabel(change.spiceLevel);
       if (changeSpiceLevel) {
-        lines.push(`${removal ? '  ' : '  [ ] '}Salsa Louisiana: ${changeSpiceLevel}`);
+        lines.push(
+          `${removal ? '  ' : '  [ ] '}Salsa Louisiana: ${changeSpiceLevel}`
+        );
       }
       if (amountDelta !== null) {
         hasAmountDelta = true;
@@ -246,7 +316,12 @@ function linesForPayload(payload: AnyPrintJobPayload): string[] {
         lines.push(amountLine('  Envases:', surchargeDelta));
       }
       if (change.observations?.trim()) {
-        lines.push(...ticketTextLines(`Obs: ${change.observations}`, removal ? '  ' : '  [ ] '));
+        lines.push(
+          ...ticketTextLines(
+            `Obs: ${change.observations}`,
+            removal ? '  ' : '  [ ] '
+          )
+        );
       }
     }
 
@@ -254,12 +329,14 @@ function linesForPayload(payload: AnyPrintJobPayload): string[] {
       '-'.repeat(LINE_WIDTH),
       hasAmountDelta
         ? amountLine('AJUSTE PRODUCTOS:', totalDelta)
-        : 'AJUSTE NO DISPONIBLE - REVISAR',
+        : 'AJUSTE NO DISPONIBLE - REVISAR'
     );
     if (totalSurchargeDelta !== 0) {
       lines.push(amountLine('AJUSTE ENVASES:', totalSurchargeDelta));
       if (hasAmountDelta) {
-        lines.push(amountLine('AJUSTE TOTAL:', totalDelta + totalSurchargeDelta));
+        lines.push(
+          amountLine('AJUSTE TOTAL:', totalDelta + totalSurchargeDelta)
+        );
       }
     }
     if (order.type !== 'local') {
@@ -267,33 +344,63 @@ function linesForPayload(payload: AnyPrintJobPayload): string[] {
     }
   } else {
     for (const item of order.items) {
-      lines.push(...ticketTextLines(`${item.quantity}x ${item.productName}${item.complimentary ? ' [CORTESIA]' : ''}`, '[ ] '));
+      lines.push(
+        ...ticketTextLines(
+          `${item.quantity}x ${item.productName}${item.complimentary ? ' [CORTESIA]' : ''}`,
+          '[ ] '
+        )
+      );
       const itemSpiceLevel = spiceLevelLabel(item.spiceLevel);
-      if (itemSpiceLevel) lines.push(`  [ ] Salsa Louisiana: ${itemSpiceLevel}`);
-      if (item.observations?.trim()) lines.push(...ticketTextLines(`Obs: ${item.observations}`, '  [ ] '));
+      if (itemSpiceLevel)
+        lines.push(`  [ ] Salsa Louisiana: ${itemSpiceLevel}`);
+      if (item.observations?.trim())
+        lines.push(...ticketTextLines(`Obs: ${item.observations}`, '  [ ] '));
     }
   }
 
   // Compatibilidad con payloads históricos sin picante por item.
-  const hasItemSpice = order.items.some((item) => spiceLevelLabel(item.spiceLevel));
+  const hasItemSpice = order.items.some(item =>
+    spiceLevelLabel(item.spiceLevel)
+  );
   const legacySpiceLevel = spiceLevelLabel(order.spiceLevel);
   if (payload.jobType !== 'AMENDMENT' && !hasItemSpice && legacySpiceLevel) {
-    lines.push('-'.repeat(LINE_WIDTH), `[ ] Salsa Louisiana: ${legacySpiceLevel}`);
+    lines.push(
+      '-'.repeat(LINE_WIDTH),
+      `[ ] Salsa Louisiana: ${legacySpiceLevel}`
+    );
   }
 
   if (order.observations?.trim()) {
-    const label = payload.jobType === 'AMENDMENT' ? 'OBSERVACIONES (REFERENCIA):' : 'OBSERVACIONES:';
-    lines.push('-'.repeat(LINE_WIDTH), ...ticketTextLines(
-      `${label}\n${order.observations}`, payload.jobType === 'AMENDMENT' ? '' : '[ ] ',
-    ));
+    const label =
+      payload.jobType === 'AMENDMENT'
+        ? 'OBSERVACIONES (REFERENCIA):'
+        : 'OBSERVACIONES:';
+    lines.push(
+      '-'.repeat(LINE_WIDTH),
+      ...ticketTextLines(
+        `${label}\n${order.observations}`,
+        payload.jobType === 'AMENDMENT' ? '' : '[ ] '
+      )
+    );
   }
-  if (payload.reason) lines.push('-'.repeat(LINE_WIDTH), `Motivo: ${payload.reason}`);
+  if (payload.reason)
+    lines.push('-'.repeat(LINE_WIDTH), `Motivo: ${payload.reason}`);
   if (payload.requestedBy) lines.push(`Solicita: ${payload.requestedBy}`);
   if (payload.jobType !== 'AMENDMENT') {
     lines.push(...amountLinesForOrder(order));
   }
 
-  lines.push('-'.repeat(LINE_WIDTH), '', '', 'Responsable: ________________', '', '='.repeat(LINE_WIDTH), '', '', '');
+  lines.push(
+    '-'.repeat(LINE_WIDTH),
+    '',
+    '',
+    'Responsable: ________________',
+    '',
+    '='.repeat(LINE_WIDTH),
+    '',
+    '',
+    ''
+  );
   return lines.map(ascii);
 }
 
@@ -309,7 +416,7 @@ function encodeTicketLines(lines: string[]): Buffer {
         INVERT_ON,
         Buffer.from(emphasizedLabel[0].toUpperCase(), 'ascii'),
         INVERT_OFF,
-        Buffer.from(`${line.slice(emphasizedLabel[0].length)}\n`, 'ascii'),
+        Buffer.from(`${line.slice(emphasizedLabel[0].length)}\n`, 'ascii')
       );
     } else if (selectedValue) {
       // La opcion elegida se resalta en negro con letras blancas.
@@ -318,7 +425,7 @@ function encodeTicketLines(lines: string[]): Buffer {
         INVERT_ON,
         Buffer.from(` ${selectedValue[2]} `, 'ascii'),
         INVERT_OFF,
-        Buffer.from('\n', 'ascii'),
+        Buffer.from('\n', 'ascii')
       );
     } else {
       chunks.push(Buffer.from(`${line}\n`, 'ascii'));
@@ -349,25 +456,36 @@ export function encodeEscPosQr(data: string): Buffer {
       (storeLength >> 8) & 0xff,
       0x31,
       0x50,
-      0x30,
+      0x30
     ]),
     value,
     Buffer.from([GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30]),
-    Buffer.from('\nSe requiere iniciar sesion\nCamarones Louisiana 2026 v1.0\n\n\n', 'ascii'),
-    ALIGN_LEFT,
+    Buffer.from(
+      '\nSe requiere iniciar sesion\nCamarones Louisiana 2026 v1.0\n\n\n',
+      'ascii'
+    ),
+    ALIGN_LEFT
   ]);
 }
 
 export function buildEscPosTicket(payload: AnyPrintJobPayload): Buffer {
   const text = encodeTicketLines(linesForPayload(payload));
   const paymentQr =
-    payload.jobType !== 'CASH_WITHDRAWAL' && payload.jobType !== 'EMPLOYEE_RECEIPT' && payload.jobType !== 'AMENDMENT' && !payload.order.employeeConsumption && payload.order.paymentUrl
+    payload.jobType !== 'CASH_WITHDRAWAL' &&
+    payload.jobType !== 'EMPLOYEE_RECEIPT' &&
+    payload.jobType !== 'AMENDMENT' &&
+    !payload.order.employeeConsumption &&
+    payload.order.paymentUrl
       ? encodeEscPosQr(payload.order.paymentUrl)
       : Buffer.alloc(0);
   let logo: ReturnType<typeof loadLogoRaster> | null = null;
 
   try {
-    logo = (payload.jobType === 'CASH_WITHDRAWAL' || payload.jobType === 'EMPLOYEE_RECEIPT') ? null : loadLogoRaster();
+    logo =
+      payload.jobType === 'CASH_WITHDRAWAL' ||
+      payload.jobType === 'EMPLOYEE_RECEIPT'
+        ? null
+        : loadLogoRaster();
   } catch (error) {
     if (!logoWarningShown) {
       logoWarningShown = true;
@@ -381,7 +499,7 @@ export function buildEscPosTicket(payload: AnyPrintJobPayload): Buffer {
     ALIGN_LEFT,
     text,
     paymentQr,
-    Buffer.from([GS, 0x56, 0x42, 0x05]),
+    Buffer.from([GS, 0x56, 0x42, 0x05])
   ]);
 }
 
@@ -394,14 +512,14 @@ function errorCode(error: unknown): string {
 
 export async function sendToPrinter(
   config: AgentConfig,
-  payload: AnyPrintJobPayload,
+  payload: AnyPrintJobPayload
 ): Promise<void> {
   const ticket = buildEscPosTicket(payload);
 
   await new Promise<void>((resolve, reject) => {
     const socket = net.createConnection({
       host: config.printerIp,
-      port: config.printerPort,
+      port: config.printerPort
     });
     let settled = false;
 
@@ -413,14 +531,16 @@ export async function sendToPrinter(
         reject(
           new PrinterError(
             error instanceof Error ? error.message : String(error),
-            errorCode(error),
-          ),
+            errorCode(error)
+          )
         );
       } else resolve();
     };
 
     socket.setTimeout(config.printerTimeoutMs);
-    socket.once('timeout', () => finish(new PrinterError('Timeout de impresora', 'ETIMEDOUT')));
+    socket.once('timeout', () =>
+      finish(new PrinterError('Timeout de impresora', 'ETIMEDOUT'))
+    );
     socket.once('error', finish);
     socket.once('connect', () => {
       socket.end(ticket, () => finish());
