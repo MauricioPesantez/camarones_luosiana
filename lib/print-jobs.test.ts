@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ORIGEN_TRANSFERENCIA_PARCIAL } from '../types/cobro';
 
 import {
   PRINT_JOB_TYPES,
@@ -16,7 +17,7 @@ import {
   isPrintQueueEnabled,
   shouldEnqueuePrintJob,
   type PrintJobTransaction,
-  type PrintOrderSource,
+  type PrintOrderSource
 } from './print-jobs';
 
 const FIXED_NOW = new Date('2026-07-31T19:00:00.000Z');
@@ -47,9 +48,9 @@ function createOrder(): PrintOrderSource {
         nivelPicante: 'picante_2',
         precioUnitario: '6.50',
         subtotal: '13.00',
-        producto: { id: 'product-1', nombre: 'Combo Simple' },
-      },
-    ],
+        producto: { id: 'product-1', nombre: 'Combo Simple' }
+      }
+    ]
   };
 }
 
@@ -57,7 +58,7 @@ async function run(): Promise<void> {
   const order = createOrder();
   const payload = buildOrderPrintPayload(order, {
     revision: 0,
-    generatedAt: FIXED_NOW,
+    generatedAt: FIXED_NOW
   });
 
   assert.equal(payload.jobType, 'ORDER');
@@ -71,16 +72,45 @@ async function run(): Promise<void> {
   assert.equal(payload.order.total, 17.5);
   assert.equal(
     payload.order.paymentUrl,
-    'https://pos.example.com/ordenes/cobrar/token-seguro',
+    'https://pos.example.com/ordenes/cobrar/token-seguro'
   );
   assert.equal(payload.order.items[0].unitPrice, 6.5);
   assert.equal(payload.generatedAt, FIXED_NOW.toISOString());
+
+  const mixto = buildOrderPrintPayload(
+    {
+      ...order,
+      montoPagado: 12.5,
+      origenCobro: ORIGEN_TRANSFERENCIA_PARCIAL
+    },
+    { revision: 0, generatedAt: FIXED_NOW }
+  );
+  assert.equal(mixto.order.pendingCash, 5);
+  assert.equal(mixto.order.paymentMethod, null);
+  assert.equal(mixto.order.paymentUrl, order.cobroUrl);
+  const mixtoPagado = buildReprintPrintPayload(
+    {
+      ...order,
+      montoPagado: order.total,
+      metodoPago: 'mixto',
+      cobrada: true,
+      transferenciaConfirmadaAlCrear: true
+    },
+    {
+      revision: 0,
+      generatedAt: FIXED_NOW,
+      reason: 'Verificación',
+      requestedBy: 'Caja'
+    }
+  );
+  assert.equal(mixtoPagado.order.pendingCash, 0);
+  assert.equal(mixtoPagado.order.paymentUrl, null);
 
   order.items[0].producto.nombre = 'Nombre cambiado';
   assert.equal(
     payload.order.items[0].productName,
     'Combo Simple',
-    'el payload debe ser un snapshot independiente de la orden',
+    'el payload debe ser un snapshot independiente de la orden'
   );
 
   const amendment = buildAmendmentPrintPayload(
@@ -95,15 +125,15 @@ async function run(): Promise<void> {
         quantityDelta: 1,
         unitPrice: 3.5,
         amountDelta: 3.5,
-        surchargeDelta: 1.25,
-      },
+        surchargeDelta: 1.25
+      }
     ],
     {
       revision: 1,
       generatedAt: FIXED_NOW,
       reason: 'Solicitud del cliente',
-      requestedBy: 'Maria',
-    },
+      requestedBy: 'Maria'
+    }
   );
 
   assert.equal(amendment.ticketLabel, 'MODIFICACION');
@@ -119,7 +149,7 @@ async function run(): Promise<void> {
     revision: 2,
     generatedAt: FIXED_NOW,
     reason: 'Ticket ilegible',
-    requestedBy: 'Admin',
+    requestedBy: 'Admin'
   });
 
   assert.equal(reprint.ticketLabel, 'REIMPRESION');
@@ -131,39 +161,39 @@ async function run(): Promise<void> {
   assert.equal(
     buildOrderPrintPayload(transferenciaPagada).order.paymentUrl,
     null,
-    'un domicilio pagado por transferencia no imprime QR',
+    'un domicilio pagado por transferencia no imprime QR'
   );
 
   assert.equal(
     buildDedupeKey('cm-order-abcdef', PRINT_JOB_TYPES.AMENDMENT, 1),
-    'cm-order-abcdef:AMENDMENT:1',
+    'cm-order-abcdef:AMENDMENT:1'
   );
   assert.throws(
     () => buildDedupeKey('cm-order-abcdef', PRINT_JOB_TYPES.ORDER, -1),
-    /revision/,
+    /revision/
   );
 
   assert.equal(
     canTransitionPrintJob(
       PRINT_JOB_STATUSES.PENDING,
-      PRINT_JOB_STATUSES.PROCESSING,
+      PRINT_JOB_STATUSES.PROCESSING
     ),
-    true,
+    true
   );
   assert.equal(
     canTransitionPrintJob(
       PRINT_JOB_STATUSES.SUCCEEDED,
-      PRINT_JOB_STATUSES.RETRY,
+      PRINT_JOB_STATUSES.RETRY
     ),
-    false,
+    false
   );
   assert.throws(
     () =>
       assertPrintJobTransition(
         PRINT_JOB_STATUSES.DISCARDED,
-        PRINT_JOB_STATUSES.PENDING,
+        PRINT_JOB_STATUSES.PENDING
       ),
-    /Transicion de impresion invalida/,
+    /Transicion de impresion invalida/
   );
 
   assert.equal(getConfiguredAutoPrintWindowMinutes(''), 5);
@@ -171,39 +201,36 @@ async function run(): Promise<void> {
   assert.equal(getConfiguredAutoPrintWindowMinutes('off'), null);
   assert.equal(
     calculateAutoPrintUntil(FIXED_NOW, 5).toISOString(),
-    '2026-07-31T19:05:00.000Z',
+    '2026-07-31T19:05:00.000Z'
   );
   assert.equal(calculateAutoPrintUntil(FIXED_NOW, null).getUTCFullYear(), 9999);
 
   assert.equal(
     isAfterPrintCutover(
       new Date('2026-07-31T19:00:00.000Z'),
-      '2026-07-31T18:00:00.000Z',
+      '2026-07-31T18:00:00.000Z'
     ),
-    true,
+    true
   );
   assert.equal(isAfterPrintCutover(FIXED_NOW, ''), false);
   assert.equal(isPrintQueueEnabled(''), false);
   assert.equal(isPrintQueueEnabled('true'), true);
   assert.equal(isPrintQueueEnabled('OFF'), false);
   assert.throws(() => isPrintQueueEnabled('quizas'), /true o false/);
-  assert.equal(
-    shouldEnqueuePrintJob(FIXED_NOW, { enabled: 'true' }),
-    true,
-  );
+  assert.equal(shouldEnqueuePrintJob(FIXED_NOW, { enabled: 'true' }), true);
   assert.equal(
     shouldEnqueuePrintJob(FIXED_NOW, {
       enabled: 'true',
-      cutoverAt: '2026-07-31T20:00:00.000Z',
+      cutoverAt: '2026-07-31T20:00:00.000Z'
     }),
-    false,
+    false
   );
   assert.equal(
     shouldEnqueuePrintJob(FIXED_NOW, {
       enabled: 'false',
-      cutoverAt: '2026-07-31T18:00:00.000Z',
+      cutoverAt: '2026-07-31T18:00:00.000Z'
     }),
-    false,
+    false
   );
 
   let capturedArguments: Record<string, unknown> | undefined;
@@ -212,15 +239,15 @@ async function run(): Promise<void> {
       upsert: async (args: Record<string, unknown>) => {
         capturedArguments = args;
         return args;
-      },
-    },
+      }
+    }
   } as unknown as PrintJobTransaction;
 
   await enqueueOrderPrintJob(tx, createOrder(), {
     type: PRINT_JOB_TYPES.ORDER,
     revision: 0,
     now: FIXED_NOW,
-    autoPrintWindowMinutes: 5,
+    autoPrintWindowMinutes: 5
   });
 
   const where = capturedArguments?.where as { dedupeKey: string };
@@ -245,7 +272,7 @@ async function run(): Promise<void> {
     now: FIXED_NOW,
     autoPrintWindowMinutes: null,
     reason: 'Prueba manual',
-    requestedBy: 'Admin',
+    requestedBy: 'Admin'
   });
 
   const disabledWindowCreate = capturedArguments?.create as {
@@ -258,9 +285,9 @@ async function run(): Promise<void> {
       buildAmendmentPrintPayload(createOrder(), [], {
         revision: 1,
         reason: 'Cambio',
-        requestedBy: 'Maria',
+        requestedBy: 'Maria'
       }),
-    /al menos un cambio/,
+    /al menos un cambio/
   );
 
   assert.throws(
@@ -275,22 +302,22 @@ async function run(): Promise<void> {
             quantity: 3,
             quantityDelta: 1,
             unitPrice: 6.5,
-            amountDelta: 6.5,
-          },
+            amountDelta: 6.5
+          }
         ],
         {
           revision: 2,
           reason: 'Cambio inválido',
-          requestedBy: 'Maria',
-        },
+          requestedBy: 'Maria'
+        }
       ),
-    /diferencia de cantidades/,
+    /diferencia de cantidades/
   );
 
   console.log('print-jobs: todas las pruebas pasaron');
 }
 
-run().catch((error) => {
+run().catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

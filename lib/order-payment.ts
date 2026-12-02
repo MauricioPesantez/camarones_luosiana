@@ -5,13 +5,13 @@ import { parseComprobanteKey } from '@/lib/comprobantes';
 import {
   bloquearCajaAbierta,
   CajaNoDisponibleError,
-  exigirCajaAbierta,
+  exigirCajaAbierta
 } from '@/lib/caja';
 import { prisma } from '@/lib/db';
 import {
   ActoDeCobroInvalido,
   derivarClaveIdempotencia,
-  validarActoDeCobro,
+  validarActoDeCobro
 } from '@/lib/order-payment-validaciones';
 import { getSignedReadUrl, objectExists } from '@/lib/storage';
 import { canCollectPayments, type AuthenticatedUser } from '@/lib/session';
@@ -21,8 +21,9 @@ import {
   aCentavos,
   aDolares,
   calcularMovimientosPago,
+  ORIGEN_TRANSFERENCIA_PARCIAL,
   resumirMetodoPago,
-  type PartePago,
+  type PartePago
 } from '@/types/cobro';
 import { calcularSaldo } from '@/types/orden';
 import { payableStates, paymentBlockReason } from './payment-policy';
@@ -33,7 +34,7 @@ export class PaymentNotFoundError extends Error {}
 export class PaymentForbiddenError extends Error {}
 
 const ORDER_WITH_ITEMS = {
-  items: { include: { producto: { select: PUBLIC_PRODUCT_SELECT } } },
+  items: { include: { producto: { select: PUBLIC_PRODUCT_SELECT } } }
 } satisfies Prisma.OrdenInclude;
 const VIGENCIA_COMPROBANTE_WHATSAPP_SEGUNDOS = 24 * 60 * 60;
 
@@ -47,7 +48,7 @@ export function canUserCollectOrder(user: AuthenticatedUser): boolean {
 // editar productos de una orden ajena es una acción distinta a cobrarla.
 export function canUserModifyOrder(
   user: AuthenticatedUser,
-  order: { creadorId?: string | null; mesero: string },
+  order: { creadorId?: string | null; mesero: string }
 ): boolean {
   return (
     user.rol === 'admin' ||
@@ -67,13 +68,16 @@ function validateOrderCanBePaid(
     montoPagado: Prisma.Decimal;
   },
   expectedRevision: number,
-  origen: 'qr' | 'lista',
+  origen: 'qr' | 'lista'
 ): void {
   const motivo = paymentBlockReason(order, origen);
-  if (motivo === 'Esta orden ya fue cobrada') throw new PaymentConflictError(motivo);
+  if (motivo === 'Esta orden ya fue cobrada')
+    throw new PaymentConflictError(motivo);
   if (motivo) throw new PaymentValidationError(motivo);
   if (order.printRevision !== expectedRevision) {
-    throw new PaymentConflictError('La orden cambió. Recárgala y confirma el total actualizado.');
+    throw new PaymentConflictError(
+      'La orden cambió. Recárgala y confirma el total actualizado.'
+    );
   }
 }
 
@@ -93,24 +97,29 @@ export async function collectOrderPayment(input: {
   }
 
   const claves = input.partes
-    .filter((parte) => parte.metodoPago === 'efectivo' || parte.metodoPago === 'transferencia')
-    .map((parte) => derivarClaveIdempotencia(input.idempotencyKey, parte.metodoPago));
+    .filter(
+      parte =>
+        parte.metodoPago === 'efectivo' || parte.metodoPago === 'transferencia'
+    )
+    .map(parte =>
+      derivarClaveIdempotencia(input.idempotencyKey, parte.metodoPago)
+    );
 
   // Reintento del mismo acto: las claves derivadas ya existen y apuntan a esta
   // orden. Se devuelve el estado guardado sin volver a cobrar.
   const yaRegistradas = claves.length
     ? await prisma.cobro.findMany({
         where: { idempotencyKey: { in: claves } },
-        select: { ordenId: true },
+        select: { ordenId: true }
       })
     : [];
   if (yaRegistradas.length > 0) {
-    if (yaRegistradas.some((cobro) => cobro.ordenId !== input.orderId)) {
+    if (yaRegistradas.some(cobro => cobro.ordenId !== input.orderId)) {
       throw new PaymentConflictError('La clave de cobro ya fue utilizada');
     }
     return prisma.orden.findUniqueOrThrow({
       where: { id: input.orderId },
-      include: ORDER_WITH_ITEMS,
+      include: ORDER_WITH_ITEMS
     });
   }
 
@@ -121,20 +130,30 @@ export async function collectOrderPayment(input: {
     await exigirCajaAbierta();
   } catch (error) {
     throw new PaymentConflictError(
-      error instanceof Error ? error.message : 'La caja no está disponible',
+      error instanceof Error ? error.message : 'La caja no está disponible'
     );
   }
 
-  const existing = await prisma.orden.findUnique({ where: { id: input.orderId } });
+  const existing = await prisma.orden.findUnique({
+    where: { id: input.orderId }
+  });
   if (!existing) throw new PaymentNotFoundError('Orden no encontrada');
   if (!canUserCollectOrder(input.user)) {
     throw new PaymentForbiddenError('Tu rol no puede cobrar órdenes');
   }
   validateOrderCanBePaid(existing, input.expectedRevision, input.origen);
+  if (
+    existing.origenCobro === ORIGEN_TRANSFERENCIA_PARCIAL &&
+    (input.partes.length !== 1 || input.partes[0].metodoPago !== 'efectivo')
+  ) {
+    throw new PaymentValidationError(
+      'El saldo de este pedido mixto se cobra en efectivo'
+    );
+  }
 
   const saldo = calcularSaldo({
     total: existing.total.toString(),
-    montoPagado: existing.montoPagado.toString(),
+    montoPagado: existing.montoPagado.toString()
   });
   try {
     validarActoDeCobro({ saldo, partes: input.partes });
@@ -146,7 +165,7 @@ export async function collectOrderPayment(input: {
   }
 
   const nuevoMontoPagado = aDolares(
-    aCentavos(existing.montoPagado.toString()) + aCentavos(saldo),
+    aCentavos(existing.montoPagado.toString()) + aCentavos(saldo)
   );
   const nuevoEstado =
     input.origen === 'qr' ||
@@ -158,7 +177,7 @@ export async function collectOrderPayment(input: {
   // `validarActoDeCobro` garantiza a lo sumo una parte por método en un mismo
   // acto, asi que nunca hay mas de una parte en transferencia que verificar aca.
   const parteTransferencia = input.partes.find(
-    (parte) => parte.metodoPago === 'transferencia',
+    parte => parte.metodoPago === 'transferencia'
   );
 
   // La key nunca se acepta como viene: solo cuenta si es un string de verdad (no
@@ -177,11 +196,15 @@ export async function collectOrderPayment(input: {
   if (comprobanteKey) {
     const parsed = parseComprobanteKey(comprobanteKey);
     if (!parsed || parsed.ordenId !== input.orderId) {
-      throw new PaymentValidationError('El comprobante no corresponde a esta orden');
+      throw new PaymentValidationError(
+        'El comprobante no corresponde a esta orden'
+      );
     }
     try {
       if (!(await objectExists(comprobanteKey))) {
-        throw new PaymentValidationError('El comprobante no se guardó, reintenta');
+        throw new PaymentValidationError(
+          'El comprobante no se guardó, reintenta'
+        );
       }
     } catch (error) {
       if (error instanceof PaymentValidationError) throw error;
@@ -192,7 +215,7 @@ export async function collectOrderPayment(input: {
       // ninguna key, igual que si el cliente nunca hubiera subido nada.
       console.error(
         'No se pudo verificar el comprobante en el storage, se cobra sin él:',
-        error,
+        error
       );
       comprobanteKey = null;
     }
@@ -206,14 +229,20 @@ export async function collectOrderPayment(input: {
   let enlaceComprobante: string | null = null;
   if (whatsapp?.habilitado && comprobanteKey) {
     try {
-      enlaceComprobante = await getSignedReadUrl(comprobanteKey, VIGENCIA_COMPROBANTE_WHATSAPP_SEGUNDOS);
+      enlaceComprobante = await getSignedReadUrl(
+        comprobanteKey,
+        VIGENCIA_COMPROBANTE_WHATSAPP_SEGUNDOS
+      );
     } catch (error) {
-      console.error('No se pudo firmar el enlace de WhatsApp para el comprobante:', error instanceof Error ? error.name : 'desconocido');
+      console.error(
+        'No se pudo firmar el enlace de WhatsApp para el comprobante:',
+        error instanceof Error ? error.name : 'desconocido'
+      );
     }
   }
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async tx => {
       await bloquearCajaAbierta(tx);
 
       // El filtro por `montoPagado` es el candado optimista del dinero: si otro
@@ -224,7 +253,7 @@ export async function collectOrderPayment(input: {
           anulada: false,
           printRevision: input.expectedRevision,
           montoPagado: existing.montoPagado,
-          estado: { in: estadosCobrables },
+          estado: { in: estadosCobrables }
         },
         data: {
           montoPagado: nuevoMontoPagado,
@@ -233,12 +262,12 @@ export async function collectOrderPayment(input: {
           cobradaPor: input.user.nombre,
           cobradaPorId: input.user.id,
           origenCobro: input.origen,
-          estado: nuevoEstado,
-        },
+          estado: nuevoEstado
+        }
       });
       if (updated.count !== 1) {
         throw new PaymentConflictError(
-          'La orden fue cobrada, anulada o modificada al mismo tiempo.',
+          'La orden fue cobrada, anulada o modificada al mismo tiempo.'
         );
       }
 
@@ -257,12 +286,12 @@ export async function collectOrderPayment(input: {
             origen: input.origen,
             idempotencyKey: derivarClaveIdempotencia(
               input.idempotencyKey,
-              parte.metodoPago,
+              parte.metodoPago
             ),
             comprobanteTransferenciaKey:
-              parte.metodoPago === 'transferencia' ? comprobanteKey : null,
+              parte.metodoPago === 'transferencia' ? comprobanteKey : null
           },
-          select: { id: true, monto: true },
+          select: { id: true, monto: true }
         });
 
         if (whatsapp?.habilitado && parte.metodoPago === 'transferencia') {
@@ -276,9 +305,12 @@ export async function collectOrderPayment(input: {
               texto: [
                 `Transferencia confirmada · Orden #${existing.numeroDiario ?? existing.id.slice(-6)}`,
                 `Monto transferido: ${dinero(cobro.monto)}`,
-                enlaceComprobante ?? (comprobanteKey ? 'Comprobante disponible en el POS' : 'Sin comprobante adjunto'),
-              ].join('\n'),
-            },
+                enlaceComprobante ??
+                  (comprobanteKey
+                    ? 'Comprobante disponible en el POS'
+                    : 'Sin comprobante adjunto')
+              ].join('\n')
+            }
           });
         }
       }
@@ -287,16 +319,16 @@ export async function collectOrderPayment(input: {
       // orden, no solo los de este acto.
       const pagos = await tx.cobro.findMany({
         where: { ordenId: input.orderId },
-        select: { metodoPago: true },
+        select: { metodoPago: true }
       });
       const metodoResumido = resumirMetodoPago(pagos);
       await tx.orden.update({
         where: { id: input.orderId },
-        data: { metodoPago: metodoResumido },
+        data: { metodoPago: metodoResumido }
       });
 
       const detallePartes = input.partes
-        .map((parte) => `${parte.metodoPago} $${Number(parte.monto).toFixed(2)}`)
+        .map(parte => `${parte.metodoPago} $${Number(parte.monto).toFixed(2)}`)
         .join(' + ');
       await tx.historialOrden.create({
         data: {
@@ -305,27 +337,27 @@ export async function collectOrderPayment(input: {
           descripcion: `Cobro de $${saldo.toFixed(2)} por ${input.user.nombre}: ${detallePartes}${sinComprobante ? ' · sin comprobante de transferencia' : ''}`,
           datosAntes: {
             montoPagado: Number(existing.montoPagado),
-            metodoPago: existing.metodoPago,
+            metodoPago: existing.metodoPago
           },
           datosDespues: {
             montoPagado: nuevoMontoPagado,
             metodoPago: metodoResumido,
             total: Number(existing.total),
             costoEnvio: Number(existing.costoEnvio ?? 0),
-            partes: input.partes.map((parte) => ({
+            partes: input.partes.map(parte => ({
               metodoPago: parte.metodoPago,
-              monto: Number(parte.monto),
-            })),
+              monto: Number(parte.monto)
+            }))
           },
           usuarioNombre: input.user.nombre,
           usuarioRol: input.user.rol,
-          diferenciaTotal: 0,
-        },
+          diferenciaTotal: 0
+        }
       });
 
       return tx.orden.findUniqueOrThrow({
         where: { id: input.orderId },
-        include: ORDER_WITH_ITEMS,
+        include: ORDER_WITH_ITEMS
       });
     });
   } catch (error) {
@@ -341,12 +373,15 @@ export async function collectOrderPayment(input: {
       // son de esta orden, el acto si se registro.
       const retry = await prisma.cobro.findMany({
         where: { idempotencyKey: { in: claves } },
-        select: { ordenId: true },
+        select: { ordenId: true }
       });
-      if (retry.length > 0 && retry.every((cobro) => cobro.ordenId === input.orderId)) {
+      if (
+        retry.length > 0 &&
+        retry.every(cobro => cobro.ordenId === input.orderId)
+      ) {
         return prisma.orden.findUniqueOrThrow({
           where: { id: input.orderId },
-          include: ORDER_WITH_ITEMS,
+          include: ORDER_WITH_ITEMS
         });
       }
       if (error instanceof PaymentConflictError) throw error;

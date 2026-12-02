@@ -19,31 +19,42 @@ import {
   esEsperaMotoValida,
   esMetodoPago,
   esNivelPicante,
-  etiquetaDescuento,
+  etiquetaDescuento
 } from '@/types/orden';
 import { notificarClientes } from '@/lib/sse';
 import {
   PRINT_JOB_TYPES,
   enqueueOrderPrintJob,
-  shouldEnqueuePrintJob,
+  shouldEnqueuePrintJob
 } from '@/lib/print-jobs';
 import { isDirectPrintEnabled } from '@/lib/print-config';
 import { allocateDailyOrderNumber } from '@/lib/daily-order-number';
 import { createPaymentLink } from '@/lib/payment-link';
 import type { AuthenticatedUser } from '@/lib/session';
-import { calcularMovimientosPago } from '@/types/cobro';
+import {
+  aCentavos,
+  aDolares,
+  calcularMovimientosPago,
+  ORIGEN_TRANSFERENCIA_PARCIAL
+} from '@/types/cobro';
 import { bloquearCajaAbierta, exigirCajaAbierta } from '@/lib/caja';
 import { ROL_ABRE_CAJA } from '@/types/caja';
-import { UbicacionInvalidaError, parsearUbicacionEntrega } from '@/lib/delivery-location';
-import { appendEmployeeMovement, lockEmployeeAccount } from '@/lib/employee-account';
+import {
+  UbicacionInvalidaError,
+  parsearUbicacionEntrega
+} from '@/lib/delivery-location';
+import {
+  appendEmployeeMovement,
+  lockEmployeeAccount
+} from '@/lib/employee-account';
 import { programarMotoDesdePos } from '@/lib/whatsapp-salidas';
 
 export const ORDEN_INCLUDE = {
   items: {
     include: {
-      producto: { select: PUBLIC_PRODUCT_SELECT },
-    },
-  },
+      producto: { select: PUBLIC_PRODUCT_SELECT }
+    }
+  }
 } satisfies Prisma.OrdenInclude;
 
 export class OrdenInvalidaError extends Error {}
@@ -53,7 +64,10 @@ export class StockConflictError extends Error {}
 export class StockInsuficienteError extends Error {
   constructor(readonly itemsSinStock: ItemSinStock[]) {
     const detalle = itemsSinStock
-      .map((item) => `${item.productoNombre} (pedido ${item.cantidadSolicitada}, disponible ${item.stockDisponible})`)
+      .map(
+        item =>
+          `${item.productoNombre} (pedido ${item.cantidadSolicitada}, disponible ${item.stockDisponible})`
+      )
       .join(', ');
     super(`Stock insuficiente: ${detalle}`);
   }
@@ -67,12 +81,32 @@ export async function prepararOrden(
   actor: AuthenticatedUser,
   body: CrearOrdenRequest,
   requestUrl: string,
-  db: Pick<Prisma.TransactionClient, 'producto'> = prisma,
+  db: Pick<Prisma.TransactionClient, 'producto'> = prisma
 ) {
   if ('tipoOperacion' in body && body.tipoOperacion !== 'VENTA_CLIENTE') {
-    throw new OrdenInvalidaError('Utiliza el registro de consumos de empleados');
+    throw new OrdenInvalidaError(
+      'Utiliza el registro de consumos de empleados'
+    );
   }
   const tipoOrden: TipoOrden = body.tipoOrden ?? 'local';
+  const transferenciaInicial = body.montoTransferenciaInicial;
+  if (
+    transferenciaInicial !== undefined &&
+    (actor.rol !== 'digital' ||
+      (tipoOrden !== 'domicilio' && tipoOrden !== 'para_llevar') ||
+      body.empleadoId != null ||
+      (body.metodoPagoPrevisto !== undefined &&
+        body.metodoPagoPrevisto !== 'efectivo') ||
+      body.transferenciaConfirmada !== true ||
+      typeof transferenciaInicial !== 'number' ||
+      !Number.isFinite(transferenciaInicial) ||
+      transferenciaInicial !== aDolares(aCentavos(transferenciaInicial)) ||
+      transferenciaInicial <= 0)
+  ) {
+    throw new OrdenInvalidaError(
+      'El pago mixto requiere una venta de Digital y una transferencia confirmada con un monto válido'
+    );
+  }
 
   if (!Array.isArray(body.items) || body.items.length === 0) {
     throw new OrdenInvalidaError('La orden debe incluir al menos un producto');
@@ -80,31 +114,48 @@ export async function prepararOrden(
 
   if (
     body.items.some(
-      (item) =>
+      item =>
         !item.productoId?.trim() ||
         !Number.isInteger(item.cantidad) ||
-        item.cantidad < 1,
+        item.cantidad < 1
     )
   ) {
-    throw new OrdenInvalidaError('Todos los items deben tener un producto y una cantidad válida');
+    throw new OrdenInvalidaError(
+      'Todos los items deben tener un producto y una cantidad válida'
+    );
   }
 
   // Validaciones por tipo de orden
   if (tipoOrden === 'local' && !body.numeroMesa) {
-    throw new OrdenInvalidaError('El número de mesa es requerido para órdenes locales');
+    throw new OrdenInvalidaError(
+      'El número de mesa es requerido para órdenes locales'
+    );
   }
-  if (tipoOrden === 'para_llevar' && !body.nombreCliente?.trim() && !body.empleadoId) {
+  if (
+    tipoOrden === 'para_llevar' &&
+    !body.nombreCliente?.trim() &&
+    !body.empleadoId
+  ) {
     throw new OrdenInvalidaError('El nombre del cliente es requerido');
   }
   if (tipoOrden === 'domicilio' && !body.telefonoCliente?.trim()) {
-    throw new OrdenInvalidaError('El teléfono del cliente es requerido para domicilio');
+    throw new OrdenInvalidaError(
+      'El teléfono del cliente es requerido para domicilio'
+    );
   }
-  if (tipoOrden === 'domicilio' && (body.costoEnvio === undefined || body.costoEnvio < 0)) {
-    throw new OrdenInvalidaError('El costo de envío es requerido para domicilio');
+  if (
+    tipoOrden === 'domicilio' &&
+    (typeof body.costoEnvio !== 'number' ||
+      !Number.isFinite(body.costoEnvio) ||
+      body.costoEnvio < 0)
+  ) {
+    throw new OrdenInvalidaError(
+      'El costo de envío es requerido para domicilio'
+    );
   }
   if (tipoOrden === 'domicilio' && !esMetodoPago(body.metodoPagoPrevisto)) {
     throw new OrdenInvalidaError(
-      'La modalidad de pago es requerida para domicilio. Use: efectivo o transferencia',
+      'La modalidad de pago es requerida para domicilio. Use: efectivo o transferencia'
     );
   }
   if (
@@ -112,16 +163,22 @@ export async function prepararOrden(
     body.metodoPagoPrevisto === 'transferencia' &&
     body.transferenciaConfirmada !== true
   ) {
-    throw new OrdenInvalidaError('Debe confirmar que la transferencia ya fue recibida');
+    throw new OrdenInvalidaError(
+      'Debe confirmar que la transferencia ya fue recibida'
+    );
   }
 
   const descuentoSolicitado = body.descuento ?? null;
   if (descuentoSolicitado !== null) {
     if (!ROLES_DESCUENTO.includes(actor.rol)) {
-      throw new OrdenInvalidaError('Solo admin o digital pueden aplicar descuentos');
+      throw new OrdenInvalidaError(
+        'Solo admin o digital pueden aplicar descuentos'
+      );
     }
     if (!esDescuentoSolicitado(descuentoSolicitado)) {
-      throw new OrdenInvalidaError('Descuento no válido: usa un monto en dólares o un porcentaje hasta 100%');
+      throw new OrdenInvalidaError(
+        'Descuento no válido: usa un monto en dólares o un porcentaje hasta 100%'
+      );
     }
   }
 
@@ -130,22 +187,34 @@ export async function prepararOrden(
   const empleadoId = body.empleadoId ?? null;
   if (empleadoId !== null) {
     if (actor.rol !== 'digital') {
-      throw new OrdenInvalidaError('Solo el canal digital crea órdenes a cuenta de empleado');
+      throw new OrdenInvalidaError(
+        'Solo el canal digital crea órdenes a cuenta de empleado'
+      );
     }
-    if (typeof empleadoId !== 'string' || !empleadoId.trim() || empleadoId.length > 150) {
+    if (
+      typeof empleadoId !== 'string' ||
+      !empleadoId.trim() ||
+      empleadoId.length > 150
+    ) {
       throw new OrdenInvalidaError('Empleado no válido');
     }
     if (tipoOrden !== 'para_llevar') {
-      throw new OrdenInvalidaError('Las órdenes a cuenta de empleado solo pueden ser para llevar');
+      throw new OrdenInvalidaError(
+        'Las órdenes a cuenta de empleado solo pueden ser para llevar'
+      );
     }
   }
 
-  let ubicacion = { ubicacionUrl: null as string | null, referenciaEntrega: null as string | null };
+  let ubicacion = {
+    ubicacionUrl: null as string | null,
+    referenciaEntrega: null as string | null
+  };
   if (tipoOrden === 'domicilio') {
     try {
       ubicacion = parsearUbicacionEntrega(body);
     } catch (error) {
-      if (error instanceof UbicacionInvalidaError) throw new OrdenInvalidaError(error.message);
+      if (error instanceof UbicacionInvalidaError)
+        throw new OrdenInvalidaError(error.message);
       throw error;
     }
   }
@@ -161,7 +230,9 @@ export async function prepararOrden(
   const costoEnvio = tipoOrden === 'domicilio' ? (body.costoEnvio ?? 0) : 0;
 
   // Obtener productos con sus tiempos de preparación y stock
-  const productosIds = body.items.map((item: { productoId: string }) => item.productoId);
+  const productosIds = body.items.map(
+    (item: { productoId: string }) => item.productoId
+  );
   const productos = await db.producto.findMany({
     where: { id: { in: productosIds } },
     select: {
@@ -175,38 +246,45 @@ export async function prepararOrden(
       stock: true,
       stockMinimo: true,
       createdAt: true,
-      updatedAt: true,
-    },
+      updatedAt: true
+    }
   });
 
-  const productosPorId = new Map(productos.map((producto) => [producto.id, producto]));
-  const productoInvalido = body.items.find((item) => {
+  const productosPorId = new Map(
+    productos.map(producto => [producto.id, producto])
+  );
+  const productoInvalido = body.items.find(item => {
     const producto = productosPorId.get(item.productoId);
     return !producto || !producto.disponible;
   });
   if (productoInvalido) {
-    throw new OrdenInvalidaError('Uno de los productos no existe o no está disponible');
+    throw new OrdenInvalidaError(
+      'Uno de los productos no existe o no está disponible'
+    );
   }
 
-  const itemComboSinPicante = body.items.find((item) => {
+  const itemComboSinPicante = body.items.find(item => {
     const producto = productosPorId.get(item.productoId);
-    return esCategoriaCombo(producto?.categoria) && !esNivelPicante(item.nivelPicante);
+    return (
+      esCategoriaCombo(producto?.categoria) &&
+      !esNivelPicante(item.nivelPicante)
+    );
   });
   if (itemComboSinPicante) {
     const producto = productosPorId.get(itemComboSinPicante.productoId);
     throw new OrdenInvalidaError(
-      `El nivel de picante es requerido para ${producto?.nombre ?? 'cada combo'}`,
+      `El nivel de picante es requerido para ${producto?.nombre ?? 'cada combo'}`
     );
   }
 
   const recargo = calcularRecargoEnvases(
     tipoOrden,
-    body.items.flatMap((item) => {
+    body.items.flatMap(item => {
       const producto = productosPorId.get(item.productoId);
       return producto
         ? [{ cantidad: item.cantidad, categoria: producto.categoria }]
         : [];
-    }),
+    })
   );
 
   // Varias líneas del mismo producto comparten existencias.
@@ -214,7 +292,7 @@ export async function prepararOrden(
   for (const item of body.items) {
     cantidadPorProducto.set(
       item.productoId,
-      (cantidadPorProducto.get(item.productoId) ?? 0) + item.cantidad,
+      (cantidadPorProducto.get(item.productoId) ?? 0) + item.cantidad
     );
   }
 
@@ -226,7 +304,7 @@ export async function prepararOrden(
         productoId,
         productoNombre: producto.nombre,
         cantidadSolicitada,
-        stockDisponible: producto.stock,
+        stockDisponible: producto.stock
       });
     }
   }
@@ -240,44 +318,47 @@ export async function prepararOrden(
   let tiempoBase = 0;
   let tiempoAdicional = 0;
 
-  const itemsData = body.items.map((item: {
-    productoId: string;
-    cantidad: number;
-    precioUnitario: number;
-    observaciones?: string;
-    nivelPicante?: string;
-  }) => {
-    // Buscar el producto para obtener su tiempo de preparación
-    const producto = productosPorId.get(item.productoId)!;
-    const precioUnitario = Number(producto.precio);
-    const subtotal = item.cantidad * precioUnitario;
-    total += subtotal;
-    const tiempoPreparacion = producto?.tiempoPreparacion || 0;
+  const itemsData = body.items.map(
+    (item: {
+      productoId: string;
+      cantidad: number;
+      precioUnitario: number;
+      observaciones?: string;
+      nivelPicante?: string;
+    }) => {
+      // Buscar el producto para obtener su tiempo de preparación
+      const producto = productosPorId.get(item.productoId)!;
+      const precioUnitario = Number(producto.precio);
+      const subtotal = item.cantidad * precioUnitario;
+      total += subtotal;
+      const tiempoPreparacion = producto?.tiempoPreparacion || 0;
 
-    // Calcular tiempo según categoría
-    if (producto?.categoria === 'Platos Fuertes') {
-      // Para platos fuertes, tomamos el tiempo máximo
-      tiempoBase = Math.max(tiempoBase, tiempoPreparacion);
-    } else if (
-      producto?.categoria === 'Acompañamientos' ||
-      producto?.categoria === 'Entradas'
-    ) {
-      // Para acompañamientos y entradas, sumamos el 10%
-      tiempoAdicional += tiempoPreparacion * 0.1;
+      // Calcular tiempo según categoría
+      if (producto?.categoria === 'Platos Fuertes') {
+        // Para platos fuertes, tomamos el tiempo máximo
+        tiempoBase = Math.max(tiempoBase, tiempoPreparacion);
+      } else if (
+        producto?.categoria === 'Acompañamientos' ||
+        producto?.categoria === 'Entradas'
+      ) {
+        // Para acompañamientos y entradas, sumamos el 10%
+        tiempoAdicional += tiempoPreparacion * 0.1;
+      }
+
+      return {
+        productoId: item.productoId,
+        cantidad: item.cantidad,
+        precioUnitario,
+        subtotal,
+        observaciones: item.observaciones,
+        nivelPicante:
+          esCategoriaCombo(producto?.categoria) &&
+          esNivelPicante(item.nivelPicante)
+            ? item.nivelPicante
+            : null
+      };
     }
-
-    return {
-      productoId: item.productoId,
-      cantidad: item.cantidad,
-      precioUnitario,
-      subtotal,
-      observaciones: item.observaciones,
-      nivelPicante:
-        esCategoriaCombo(producto?.categoria) && esNivelPicante(item.nivelPicante)
-          ? item.nivelPicante
-          : null,
-    };
-  });
+  );
 
   // Calcular tiempo estimado total (redondeado al entero más cercano)
   const tiempoEstimado = Math.ceil(tiempoBase + tiempoAdicional);
@@ -286,17 +367,29 @@ export async function prepararOrden(
   const subtotalProductos = total;
   if (
     descuentoSolicitado?.tipo === 'monto' &&
-    Math.round(descuentoSolicitado.valor * 100) > Math.round(subtotalProductos * 100)
+    Math.round(descuentoSolicitado.valor * 100) >
+      Math.round(subtotalProductos * 100)
   ) {
-    throw new OrdenInvalidaError('El descuento supera el subtotal de productos');
+    throw new OrdenInvalidaError(
+      'El descuento supera el subtotal de productos'
+    );
   }
   const descuento = calcularDescuento(descuentoSolicitado, subtotalProductos);
   const totalFinal = subtotalProductos - descuento + recargo + costoEnvio;
+  if (
+    transferenciaInicial !== undefined &&
+    aCentavos(transferenciaInicial) >= aCentavos(totalFinal)
+  ) {
+    throw new OrdenInvalidaError(
+      'La transferencia debe ser menor al total para dejar un saldo en efectivo'
+    );
+  }
 
   // Determinar el estado inicial de la orden
-  const estadoInicial = hayStockInsuficiente && solicitarAprobacion
-    ? 'pendiente_aprobacion_stock'
-    : 'pendiente';
+  const estadoInicial =
+    hayStockInsuficiente && solicitarAprobacion
+      ? 'pendiente_aprobacion_stock'
+      : 'pendiente';
   const paymentLink = createPaymentLink(requestUrl);
   // Una transferencia confirmada nace pagada, en domicilio o para llevar, incluso si requiere
   // aprobacion de stock. Si el admin la rechaza, el cobro queda como reembolso
@@ -337,8 +430,9 @@ export async function prepararOrden(
     estadoInicial,
     paymentLink,
     cobradaAlCrear,
+    transferenciaInicial,
     requiereCajaAbierta,
-    empleadoId,
+    empleadoId
   };
 }
 
@@ -346,7 +440,7 @@ export async function prepararOrden(
 export async function registrarOrden(
   tx: Prisma.TransactionClient,
   preparada: OrdenPreparada,
-  esperaMotoPos?: number | null,
+  esperaMotoPos?: number | null
 ) {
   const {
     actor: creador,
@@ -368,17 +462,25 @@ export async function registrarOrden(
     estadoInicial,
     paymentLink,
     cobradaAlCrear,
+    transferenciaInicial,
     requiereCajaAbierta,
-    empleadoId,
+    empleadoId
   } = preparada;
   const creadorNombre = creador.nombre;
-  const origenCobroAlCrear = `creacion_${tipoOrden}_transferencia`;
+  const montoTransferido =
+    transferenciaInicial ?? (cobradaAlCrear ? totalFinal : 0);
+  const origenCobroAlCrear =
+    transferenciaInicial === undefined
+      ? `creacion_${tipoOrden}_transferencia`
+      : ORIGEN_TRANSFERENCIA_PARCIAL;
 
   if (requiereCajaAbierta) {
     await bloquearCajaAbierta(tx);
   }
   // Valida que el empleado esté activo y con cuenta abierta antes de crear nada.
-  const empleado = empleadoId ? await lockEmployeeAccount(tx, empleadoId) : null;
+  const empleado = empleadoId
+    ? await lockEmployeeAccount(tx, empleadoId)
+    : null;
   const createdAt = new Date();
   const dailyNumber = await allocateDailyOrderNumber(tx, createdAt);
   const nuevaOrden = await tx.orden.create({
@@ -390,21 +492,30 @@ export async function registrarOrden(
       numeroMesa: tipoOrden === 'local' ? (body.numeroMesa ?? null) : null,
       nombreCliente: empleado
         ? empleado.nombre
-        : tipoOrden !== 'local' ? body.nombreCliente?.trim() || null : null,
+        : tipoOrden !== 'local'
+          ? body.nombreCliente?.trim() || null
+          : null,
       telefonoCliente:
         tipoOrden === 'domicilio' ? body.telefonoCliente?.trim() : null,
       ...ubicacion,
       recargo: recargo > 0 ? recargo : null,
       costoEnvio: costoEnvio > 0 ? costoEnvio : null,
       metodoPagoPrevisto,
-      transferenciaConfirmadaAlCrear: cobradaAlCrear,
-      metodoPago: cobradaAlCrear ? 'transferencia' : null,
-      montoPagado: cobradaAlCrear ? totalFinal : 0,
+      transferenciaConfirmadaAlCrear:
+        cobradaAlCrear || transferenciaInicial !== undefined,
+      metodoPago:
+        cobradaAlCrear || transferenciaInicial !== undefined
+          ? 'transferencia'
+          : null,
+      montoPagado: montoTransferido,
       cobrada: cobradaAlCrear,
       fechaCobro: cobradaAlCrear ? createdAt : null,
       cobradaPor: cobradaAlCrear ? creadorNombre : null,
       cobradaPorId: cobradaAlCrear ? creador.id : null,
-      origenCobro: cobradaAlCrear ? origenCobroAlCrear : null,
+      origenCobro:
+        cobradaAlCrear || transferenciaInicial !== undefined
+          ? origenCobroAlCrear
+          : null,
       // A cuenta de empleado: queda saldada sin `Cobro`, así no entra dinero al cuadre.
       ...(empleado
         ? {
@@ -415,7 +526,7 @@ export async function registrarOrden(
             fechaCobro: createdAt,
             cobradaPor: creadorNombre,
             cobradaPorId: creador.id,
-            origenCobro: 'cuenta_empleado',
+            origenCobro: 'cuenta_empleado'
           }
         : {}),
       cobroTokenHash: paymentLink.tokenHash,
@@ -429,20 +540,21 @@ export async function registrarOrden(
             descuentoTipo: descuentoSolicitado.tipo,
             descuentoValor: descuentoSolicitado.valor,
             descuento,
-            descuentoPor: creadorNombre,
+            descuentoPor: creadorNombre
           }
         : {}),
       total: totalFinal,
       tiempoEstimado,
       estado: estadoInicial,
-      itemsSinStock: (hayStockInsuficiente && solicitarAprobacion
-        ? (itemsSinStock as unknown as Prisma.InputJsonValue)
-        : Prisma.JsonNull),
+      itemsSinStock:
+        hayStockInsuficiente && solicitarAprobacion
+          ? (itemsSinStock as unknown as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
       items: {
-        create: itemsData,
-      },
+        create: itemsData
+      }
     },
-    include: ORDEN_INCLUDE,
+    include: ORDEN_INCLUDE
   });
 
   // Solo descontar stock si la orden fue creada con estado pendiente (con stock suficiente)
@@ -451,30 +563,32 @@ export async function registrarOrden(
       const resultado = await tx.producto.updateMany({
         where: {
           id: item.productoId,
-          stock: { gte: item.cantidad },
+          stock: { gte: item.cantidad }
         },
-        data: { stock: { decrement: item.cantidad } },
+        data: { stock: { decrement: item.cantidad } }
       });
 
       if (resultado.count !== 1) {
         throw new StockConflictError(
-          'El stock cambio mientras se creaba la orden. Intenta nuevamente.',
+          'El stock cambio mientras se creaba la orden. Intenta nuevamente.'
         );
       }
     }
   }
 
   const itemsDescripcion = nuevaOrden.items
-    .map((item) => `${item.cantidad}x ${item.producto.nombre}`)
+    .map(item => `${item.cantidad}x ${item.producto.nombre}`)
     .join(', ');
 
-  const tipoAccion = estadoInicial === 'pendiente_aprobacion_stock'
-    ? 'orden_creada_pendiente_stock'
-    : 'orden_creada';
+  const tipoAccion =
+    estadoInicial === 'pendiente_aprobacion_stock'
+      ? 'orden_creada_pendiente_stock'
+      : 'orden_creada';
 
-  const descripcion = estadoInicial === 'pendiente_aprobacion_stock'
-    ? `Orden creada pendiente de aprobación (sin stock) con ${nuevaOrden.items.length} items: ${itemsDescripcion}`
-    : `Orden creada con ${nuevaOrden.items.length} items: ${itemsDescripcion}`;
+  const descripcion =
+    estadoInicial === 'pendiente_aprobacion_stock'
+      ? `Orden creada pendiente de aprobación (sin stock) con ${nuevaOrden.items.length} items: ${itemsDescripcion}`
+      : `Orden creada con ${nuevaOrden.items.length} items: ${itemsDescripcion}`;
   const descripcionDescuento = descuentoSolicitado
     ? ` · Descuento ${etiquetaDescuento(descuentoSolicitado)} (-$${descuento.toFixed(2)})`
     : '';
@@ -486,30 +600,35 @@ export async function registrarOrden(
       descripcion: descripcion + descripcionDescuento,
       datosDespues: {
         tipoOrden,
-        items: nuevaOrden.items.map((item) => ({
+        items: nuevaOrden.items.map(item => ({
           nombre: item.producto.nombre,
           cantidad: item.cantidad,
           precio: Number(item.precioUnitario),
           subtotal: Number(item.subtotal),
-          nivelPicante: item.nivelPicante,
+          nivelPicante: item.nivelPicante
         })),
         subtotalProductos: Number(subtotalProductos),
         descuento,
-        descuentoSolicitado: descuentoSolicitado ? { ...descuentoSolicitado } : null,
+        descuentoSolicitado: descuentoSolicitado
+          ? { ...descuentoSolicitado }
+          : null,
         recargo: Number(recargo),
         costoEnvio: Number(costoEnvio),
-        ...(esperaMotoPos !== undefined ? { esperaMotoMin: esperaMotoPos } : {}),
+        ...(esperaMotoPos !== undefined
+          ? { esperaMotoMin: esperaMotoPos }
+          : {}),
         metodoPagoPrevisto,
         total: Number(totalFinal),
         tiempoEstimado,
-        itemsSinStock: hayStockInsuficiente && solicitarAprobacion
-          ? JSON.parse(JSON.stringify(itemsSinStock))
-          : null,
+        itemsSinStock:
+          hayStockInsuficiente && solicitarAprobacion
+            ? JSON.parse(JSON.stringify(itemsSinStock))
+            : null
       },
       usuarioNombre: creadorNombre,
       usuarioRol: creador.rol,
-      diferenciaTotal: Number(totalFinal),
-    },
+      diferenciaTotal: Number(totalFinal)
+    }
   });
 
   if (empleado) {
@@ -523,7 +642,7 @@ export async function registrarOrden(
         autor: creador,
         origenClave: `orden-empleado:${nuevaOrden.id}`,
         idempotencyKey: `orden-empleado:${nuevaOrden.id}`,
-        ordenId: nuevaOrden.id,
+        ordenId: nuevaOrden.id
       });
     }
     await tx.historialOrden.create({
@@ -531,24 +650,28 @@ export async function registrarOrden(
         ordenId: nuevaOrden.id,
         tipoAccion: 'orden_cargada_empleado',
         descripcion: `Total $${totalFinal.toFixed(2)} cargado a la cuenta de ${empleado.nombre}`,
-        datosDespues: { empleadoId: empleado.id, empleadoNombre: empleado.nombre, total: Number(totalFinal) },
+        datosDespues: {
+          empleadoId: empleado.id,
+          empleadoNombre: empleado.nombre,
+          total: Number(totalFinal)
+        },
         usuarioNombre: creador.nombre,
         usuarioRol: creador.rol,
-        diferenciaTotal: 0,
-      },
+        diferenciaTotal: 0
+      }
     });
   }
 
-  if (cobradaAlCrear) {
+  if (cobradaAlCrear || transferenciaInicial !== undefined) {
     const movimientos = calcularMovimientosPago({
       metodoPago: 'transferencia',
-      monto: totalFinal,
+      monto: montoTransferido
     });
     await tx.cobro.create({
       data: {
         ordenId: nuevaOrden.id,
         metodoPago: 'transferencia',
-        monto: totalFinal,
+        monto: montoTransferido,
         montoTotal: totalFinal,
         costoEnvio,
         ...movimientos,
@@ -556,24 +679,31 @@ export async function registrarOrden(
         cobradoPorNombre: creador.nombre,
         cobradoPorRol: creador.rol,
         origen: origenCobroAlCrear,
-        idempotencyKey: `auto_${nuevaOrden.id}`,
-      },
+        idempotencyKey:
+          transferenciaInicial === undefined
+            ? `auto_${nuevaOrden.id}`
+            : claveDeTransferenciaInicial(creador, body)
+      }
     });
     await tx.historialOrden.create({
       data: {
         ordenId: nuevaOrden.id,
-        tipoAccion: 'orden_cobrada_automaticamente',
-        descripcion: `${tipoOrden === 'domicilio' ? 'Domicilio' : 'Para llevar'} pagado por transferencia al crear la orden`,
+        tipoAccion: cobradaAlCrear
+          ? 'orden_cobrada_automaticamente'
+          : 'transferencia_parcial_confirmada',
+        descripcion: cobradaAlCrear
+          ? `${tipoOrden === 'domicilio' ? 'Domicilio' : 'Para llevar'} pagado por transferencia al crear la orden`
+          : `Transferencia de $${montoTransferido.toFixed(2)} recibida al crear la orden. Saldo a cobrar en efectivo.`,
         datosDespues: {
           metodoPago: 'transferencia',
           total: Number(totalFinal),
           costoEnvio: Number(costoEnvio),
-          ...movimientos,
+          ...movimientos
         },
         usuarioNombre: creador.nombre,
         usuarioRol: creador.rol,
-        diferenciaTotal: 0,
-      },
+        diferenciaTotal: 0
+      }
     });
   }
 
@@ -584,7 +714,7 @@ export async function registrarOrden(
   ) {
     await enqueueOrderPrintJob(tx, nuevaOrden, {
       type: PRINT_JOB_TYPES.ORDER,
-      revision: nuevaOrden.printRevision,
+      revision: nuevaOrden.printRevision
     });
     queued = true;
   }
@@ -606,7 +736,7 @@ export function notificarNuevaOrden(orden: OrdenRegistrada['orden']): void {
     mesero: orden.mesero,
     tiempoEstimado: orden.tiempoEstimado,
     itemsCount: orden.items.length,
-    createdAt: orden.createdAt,
+    createdAt: orden.createdAt
   });
 }
 
@@ -617,15 +747,16 @@ function mensajeDeError(error: unknown): string {
 /** Efectos posteriores al commit: la orden ya existe aunque alguno falle. */
 export async function ejecutarEfectosPosteriores(
   preparada: OrdenPreparada,
-  { orden, printJobQueued }: OrdenRegistrada,
+  { orden, printJobQueued }: OrdenRegistrada
 ) {
   const { estadoInicial } = preparada;
 
   // Solo imprimir comanda si la orden no está pendiente de aprobación
-  let resultadoImpresion: { success: boolean; data?: unknown; error?: string } = {
-    success: false,
-    error: 'Orden pendiente de aprobación',
-  };
+  let resultadoImpresion: { success: boolean; data?: unknown; error?: string } =
+    {
+      success: false,
+      error: 'Orden pendiente de aprobación'
+    };
 
   if (estadoInicial === 'pendiente' && isDirectPrintEnabled()) {
     try {
@@ -633,7 +764,7 @@ export async function ejecutarEfectosPosteriores(
       resultadoImpresion = await printer.imprimirComanda({
         ...orden,
         // Las órdenes nuevas imprimen el picante por item. El campo de Orden es legado.
-        nivelPicante: null,
+        nivelPicante: null
       });
     } catch (error) {
       console.error('Error al imprimir comanda:', error);
@@ -644,7 +775,7 @@ export async function ejecutarEfectosPosteriores(
       try {
         await prisma.orden.update({
           where: { id: orden.id },
-          data: { impresa: true },
+          data: { impresa: true }
         });
       } catch (error) {
         console.error('Error al marcar orden impresa:', error);
@@ -653,12 +784,12 @@ export async function ejecutarEfectosPosteriores(
   } else if (estadoInicial === 'pendiente' && printJobQueued) {
     resultadoImpresion = {
       success: true,
-      data: { mode: 'queue' },
+      data: { mode: 'queue' }
     };
   } else if (estadoInicial === 'pendiente') {
     resultadoImpresion = {
       success: false,
-      error: 'No hay ningun mecanismo de impresion activo',
+      error: 'No hay ningun mecanismo de impresion activo'
     };
   }
 
@@ -676,24 +807,82 @@ export async function ejecutarEfectosPosteriores(
   return { impresion: resultadoImpresion, notificacion };
 }
 
+function claveDeTransferenciaInicial(
+  actor: AuthenticatedUser,
+  body: CrearOrdenRequest
+): string {
+  if (
+    actor.rol !== 'digital' ||
+    typeof body.claveCreacionMixta !== 'string' ||
+    !/^[a-zA-Z0-9_-]{16,100}$/.test(body.claveCreacionMixta)
+  ) {
+    throw new OrdenInvalidaError(
+      'La clave de creación del pedido mixto no es válida'
+    );
+  }
+  return `${ORIGEN_TRANSFERENCIA_PARCIAL}:${actor.id}:${body.claveCreacionMixta}`;
+}
+
 /** Crea la orden completa. La respuesta incluye secretos de cobro: el llamador los filtra. */
 export async function crearOrden(
   actor: AuthenticatedUser,
   body: CrearOrdenRequest,
-  requestUrl: string,
+  requestUrl: string
 ) {
-  const esperaMotoPos = body.tipoOrden === 'domicilio' ? body.esperaMotoMin ?? null : undefined;
-  if (esperaMotoPos != null && !esEsperaMotoValida(esperaMotoPos)) {
-    throw new OrdenInvalidaError(`La espera para pedir moto debe ser un número entero de 0 a ${MAX_ESPERA_MOTO_MIN} minutos`);
+  const claveTransferencia =
+    body.montoTransferenciaInicial === undefined
+      ? null
+      : claveDeTransferenciaInicial(actor, body);
+  const buscarRegistrada = async (idempotencyKey: string) => {
+    const pago = await prisma.cobro.findUnique({
+      where: { idempotencyKey },
+      select: { orden: { include: ORDEN_INCLUDE } }
+    });
+    return pago ? { orden: pago.orden, yaRegistrada: true } : null;
+  };
+  if (claveTransferencia) {
+    const encontrada = await buscarRegistrada(claveTransferencia);
+    if (encontrada) return encontrada;
   }
-  const preparada = await prepararOrden(actor, body, requestUrl);
-  const registrada = await prisma.$transaction(async (tx) => {
-    const resultado = await registrarOrden(tx, preparada, esperaMotoPos);
-    if (esperaMotoPos !== undefined && resultado.orden.estado === 'pendiente') {
-      await programarMotoDesdePos(tx, resultado.orden, resultado.orden.createdAt, esperaMotoPos);
+  const esperaMotoPos =
+    body.tipoOrden === 'domicilio' ? (body.esperaMotoMin ?? null) : undefined;
+  if (esperaMotoPos != null && !esEsperaMotoValida(esperaMotoPos)) {
+    throw new OrdenInvalidaError(
+      `La espera para pedir moto debe ser un número entero de 0 a ${MAX_ESPERA_MOTO_MIN} minutos`
+    );
+  }
+  let preparada: OrdenPreparada;
+  let registrada: OrdenRegistrada;
+  try {
+    preparada = await prepararOrden(actor, body, requestUrl);
+    registrada = await prisma.$transaction(async tx => {
+      const resultado = await registrarOrden(tx, preparada, esperaMotoPos);
+      if (
+        esperaMotoPos !== undefined &&
+        resultado.orden.estado === 'pendiente'
+      ) {
+        await programarMotoDesdePos(
+          tx,
+          resultado.orden,
+          resultado.orden.createdAt,
+          esperaMotoPos
+        );
+      }
+      return resultado;
+    });
+  } catch (error) {
+    if (
+      claveTransferencia &&
+      (error instanceof StockInsuficienteError ||
+        error instanceof StockConflictError ||
+        (error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'))
+    ) {
+      const encontrada = await buscarRegistrada(claveTransferencia);
+      if (encontrada) return encontrada;
     }
-    return resultado;
-  });
+    throw error;
+  }
   const efectos = await ejecutarEfectosPosteriores(preparada, registrada);
   const {
     recargo,
@@ -703,7 +892,7 @@ export async function crearOrden(
     metodoPagoPrevisto,
     hayStockInsuficiente,
     itemsSinStock,
-    solicitarAprobacion,
+    solicitarAprobacion
   } = preparada;
 
   // Si hay items sin stock, incluir esa información en la respuesta
@@ -717,12 +906,12 @@ export async function crearOrden(
       recargo: Number(recargo),
       costoEnvio: Number(costoEnvio),
       total: Number(totalFinal),
-      metodoPagoPrevisto,
+      metodoPagoPrevisto
     },
     ...(hayStockInsuficiente && {
       stockInsuficiente: true,
       itemsSinStock,
-      pendienteAprobacion: solicitarAprobacion,
-    }),
+      pendienteAprobacion: solicitarAprobacion
+    })
   };
 }

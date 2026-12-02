@@ -407,6 +407,17 @@ def lines_for_payload(payload):
     payment = payment_method_label(order)
     if payment:
         lines.append("Pago: " + payment.upper())
+    pending_cash = order.get("pendingCash")
+    if pending_cash is not None:
+        lines.append("Pago: MIXTO")
+    if pending_cash is not None and pending_cash > 0:
+        lines.append(amount_line("Efectivo del cliente:", pending_cash))
+        if order.get("type") == "domicilio":
+            delivery = float(order.get("deliveryCost") or 0)
+            if pending_cash < delivery:
+                lines.append(amount_line("Caja completa carrera:", delivery - pending_cash))
+            else:
+                lines.append(amount_line("Motorizado entrega a caja:", pending_cash - delivery))
     if order.get("type") == "local":
         table = order.get("tableNumber")
         lines.append("Mesa: {}".format(table if table is not None else "-"))
