@@ -89,7 +89,10 @@ export type DetalleEmpleado = FilaEmpleado & {
   periodo: string;
   desde: string;
   hasta: string;
+  hoy: string;
   sePuedePagar: boolean;
+  /** Lo que se pagaría si el empleado se fuera hoy; solo con la quincena en curso. */
+  saleHoy: Resultado | null;
   fichas: Ficha[];
   novedades: NovedadFila[];
   efectivoEnCaja: string | null;

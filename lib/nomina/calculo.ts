@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { moverFecha } from '../fecha-ecuador';
 import type { PendienteDocumento } from '../employee-debt';
 import type {
   AjustePeriodo,
@@ -233,6 +234,39 @@ function asignarDeuda(
     );
   }
   return montos;
+}
+
+/** Fichas como quedarían si el empleado trabajara hasta `ultimoDia` y saliera; vacío si ese día no tenía ficha activa. */
+export function conSalida(
+  fichas: FichaVersion[],
+  ultimoDia: string
+): FichaVersion[] {
+  const vigente = fichaVigente(fichas, ultimoDia);
+  if (!vigente?.activa) return [];
+  return [
+    ...fichas.filter(f => f.vigenteDesde <= ultimoDia),
+    {
+      ...vigente,
+      id: 'salida-proyectada',
+      vigenteDesde: moverFecha(ultimoDia, 1),
+      activa: false
+    }
+  ];
+}
+
+/** Primer día en que la quincena se puede pagar: su cierre, o el último día trabajado si el empleado ya tiene salida registrada dentro de ella. */
+export function primerDiaPagable(
+  fichas: { vigenteDesde: string; activa: boolean }[],
+  periodo: string
+): string {
+  const { hasta } = rangoPeriodo(periodo);
+  const ultima = fichas.reduce<(typeof fichas)[number] | null>(
+    (m, f) => (!m || f.vigenteDesde > m.vigenteDesde ? f : m),
+    null
+  );
+  if (!ultima || ultima.activa) return hasta;
+  const ultimoDia = moverFecha(ultima.vigenteDesde, -1);
+  return ultimoDia < hasta ? ultimoDia : hasta;
 }
 
 export function calcularQuincena(input: {
