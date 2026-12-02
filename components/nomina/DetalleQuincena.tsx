@@ -45,7 +45,7 @@ export default function DetalleQuincena({
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [panel, setPanel] = useState<
-    '' | 'novedad' | 'ficha' | 'pago' | 'revertir'
+    '' | 'novedad' | 'ficha' | 'salida' | 'pago' | 'revertir'
   >('');
 
   const [version, setVersion] = useState(0);
@@ -157,6 +157,35 @@ export default function DetalleQuincena({
         </div>
       </header>
 
+      {det.saleHoy && !pagada && (
+        <section className={tarjeta} aria-labelledby="sale-hoy">
+          <h3 id="sale-hoy" className="font-bold">
+            Si se va hoy · {diaSemana(det.hoy)} {diaCorto(det.hoy)}
+          </h3>
+          <p className="text-3xl font-bold tabular-nums">
+            {dinero(det.saleHoy.neto)}
+          </p>
+          <p className="text-sm text-slate-600">
+            Ganado hasta hoy {dinero(det.saleHoy.bruto)} · Deuda −
+            {dinero(det.saleHoy.descuentoDeuda)}
+          </p>
+          <p className="text-sm text-slate-600">
+            {det.sePuedePagar
+              ? 'Su salida ya está registrada: se le puede pagar.'
+              : `La quincena completa se paga desde el ${diaCorto(det.hasta)}. Si se va antes, registra su salida y se le paga hasta ese día.`}
+          </p>
+          {!det.sePuedePagar && (
+            <button
+              type="button"
+              className={botonSecundario}
+              onClick={() => setPanel('salida')}
+            >
+              Registrar salida hoy…
+            </button>
+          )}
+        </section>
+      )}
+
       <section className={tarjeta} aria-labelledby="dias-novedad">
         <h3 id="dias-novedad" className="font-bold">
           Días con novedad
@@ -209,11 +238,12 @@ export default function DetalleQuincena({
           }}
         />
       )}
-      {panel === 'ficha' && (
+      {(panel === 'ficha' || panel === 'salida') && (
         <FichaNominaForm
           equipo={[]}
           empleadoId={empleadoId}
           fichaBase={det.fichas[det.fichas.length - 1]}
+          ultimoDiaInicial={panel === 'salida' ? det.hoy : undefined}
           onCerrar={() => setPanel('')}
           onGuardada={() => {
             setPanel('');

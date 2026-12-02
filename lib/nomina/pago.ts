@@ -12,9 +12,10 @@ import {
 import { enqueueEmployeeReceipt } from '../employee-print';
 import { createEmployeeSettlement } from '../employee-settlement';
 import { CATEGORIA_SUELDO } from '../../types/retiro';
-import { rangoPeriodo } from './calculo';
+import { primerDiaPagable } from './calculo';
 import { buildPagoQuincenaLines } from './comprobante';
 import {
+  cargarFichas,
   cargarQuincena,
   quincenaPendienteAnterior,
   snapshotDePago
@@ -95,8 +96,7 @@ export async function registrarPagoQuincena(
   const despues = await repetido();
   if (despues) return despues;
 
-  const { hasta } = rangoPeriodo(periodo);
-  if (hoy < hasta)
+  if (hoy < primerDiaPagable(await cargarFichas(tx, empleadoId), periodo))
     throw new AccountError('La quincena se paga desde su último día', 409);
   const anterior = await quincenaPendienteAnterior(tx, empleadoId, periodo);
   if (anterior)
