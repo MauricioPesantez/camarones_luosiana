@@ -81,6 +81,7 @@ function deserializarResultado(r: ResultadoSerializado): ResultadoQuincena {
 /** Lo que se guarda en `PagoQuincena.snapshot`: el resultado y los ajustes que este pago aplicó. */
 export function snapshotDePago(r: ResultadoQuincena) {
   return {
+    version: 1,
     ...serializarResultado(r),
     ajustesAplicados: Object.fromEntries(
       r.ajustes.map(a => [a.periodo, s2(a.monto)])

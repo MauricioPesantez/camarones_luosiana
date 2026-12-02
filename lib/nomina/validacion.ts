@@ -192,3 +192,14 @@ export function validarPrevisualizar(body: unknown): {
 }
 
 export const validarPeriodo = periodo;
+
+export function validarReverso(body: unknown): {
+  razon: string;
+  clientRequestId: string;
+} {
+  const b = obj(body);
+  return {
+    razon: texto(b.razon, 'La razón'),
+    clientRequestId: texto(b.clientRequestId, 'El identificador')
+  };
+}
