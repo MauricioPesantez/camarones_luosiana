@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +142,29 @@ func TestMapearRecepcion(t *testing.T) {
 	sinVerificar := mapear(&sri.Resultado{Estado: sri.EstadoAutorizado}, nil)
 	if sinVerificar.Estado != "EN_PROCESO" || sinVerificar.XMLAutorizado != "" {
 		t.Fatalf("La autorización requiere verificación: %+v", sinVerificar)
+	}
+}
+
+func TestErrorDePreparacion(t *testing.T) {
+	casos := []struct {
+		nombre string
+		err    error
+		tipo   string
+	}{
+		{"XML demasiado grande", fmt.Errorf("%w (327681 bytes)", ws.ErrTamano), "validacion"},
+		{"firma", errors.New("falló la firma"), "validacion"},
+		{"certificado", sri.ErrSinCertificado, "configuracion"},
+		{"ambiente", fmt.Errorf("ambiente de emisión: %w", sri.ErrAmbiente), "configuracion"},
+		{"emisor", fmt.Errorf("emisor configurado: %w", sri.ErrEmisor), "configuracion"},
+	}
+	for _, caso := range casos {
+		t.Run(caso.nombre, func(t *testing.T) {
+			respuesta := errorDePreparacion(caso.err)
+			exigirError(t, respuesta, caso.tipo)
+			if respuesta.Error.Mensaje != caso.err.Error() {
+				t.Fatalf("El mensaje debe conservar la causa: %+v", respuesta.Error)
+			}
+		})
 	}
 }
 

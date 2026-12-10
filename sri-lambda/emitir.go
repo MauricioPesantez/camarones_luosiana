@@ -6,7 +6,6 @@ import (
 	"time"
 
 	sri "github.com/OsirisRoman/sri-ecuador-go"
-	"github.com/OsirisRoman/sri-ecuador-go/esquema"
 )
 
 func emitir(ctx context.Context, cfg Config, cli *sri.Cliente, s Solicitud) Respuesta {
@@ -24,7 +23,7 @@ func procesarFactura(ctx context.Context, cfg Config, cli *sri.Cliente, s Solici
 	}
 	preparada, err := cli.Preparar(f)
 	if err != nil {
-		return mapear(nil, err)
+		return errorDePreparacion(err)
 	}
 
 	var resultado *sri.Resultado
@@ -39,22 +38,21 @@ func procesarFactura(ctx context.Context, cfg Config, cli *sri.Cliente, s Solici
 	return respuesta
 }
 
+func errorDePreparacion(err error) Respuesta {
+	tipo := "validacion"
+	if errors.Is(err, sri.ErrSinCertificado) || errors.Is(err, sri.ErrAmbiente) || errors.Is(err, sri.ErrEmisor) {
+		tipo = "configuracion"
+	}
+	return Respuesta{Error: &ErrorLambda{Tipo: tipo, Mensaje: err.Error()}}
+}
+
 func mapear(res *sri.Resultado, err error) Respuesta {
 	if res == nil || res.Estado == sri.EstadoFirmado {
-		tipo := "transitorio"
 		mensaje := "El SRI no confirmó la recepción del comprobante"
 		if err != nil {
 			mensaje = err.Error()
-			var validacion *sri.ErrorValidacion
-			var xsd *esquema.ErrorValidacion
-			switch {
-			case errors.As(err, &validacion), errors.As(err, &xsd):
-				tipo = "validacion"
-			case errors.Is(err, sri.ErrSinCertificado), errors.Is(err, sri.ErrAmbiente), errors.Is(err, sri.ErrEmisor):
-				tipo = "configuracion"
-			}
 		}
-		return Respuesta{Error: &ErrorLambda{Tipo: tipo, Mensaje: mensaje}}
+		return Respuesta{Error: &ErrorLambda{Tipo: "transitorio", Mensaje: mensaje}}
 	}
 
 	r := Respuesta{ClaveAcceso: res.ClaveAcceso}
