@@ -34,7 +34,7 @@ sudo systemctl status restaurant-print-agent
 sudo journalctl -u restaurant-print-agent -f
 ```
 
-En `DRY_RUN=true` el agente envia heartbeats y prueba la impresora, pero no
+En `DRY_RUN=true` el agente solo prueba la impresora al arrancar; no
 reclama trabajos. En el cutover real configura `PRINT_CUTOVER_AT`, cambia
 `DIRECT_PRINT_ENABLED=false` en Amplify, despliega, cambia `DRY_RUN=false` en
 Ubuntu y reinicia el servicio.
