@@ -65,8 +65,8 @@
 - `RetiroParaCuadre.metodoPago?: string | null` (ausente = efectivo).
 - `ResumenCuadre.adelantosTransferencia: number`, `cantidadAdelantosTransferencia: number`. `retirosEfectivo`/`cantidadRetiros` solo efectivo.
 
-- [ ] Step 1: tests: con retiros `[{monto:10,estado:'registrado'}, {monto:25,estado:'registrado',metodoPago:'transferencia'}, {monto:5,estado:'anulado',metodoPago:'transferencia'}]` sobre `ventasDelDia` → `retirosEfectivo 10`, `cantidadRetiros 1`, `adelantosTransferencia 25`, `cantidadAdelantosTransferencia 1`, `efectivoEnCaja` = el de solo 10, `depositosRecibidos` sin cambio. Sin retiros → ambos campos 0.
-- [ ] Step 2: `npm run test:cuadre` → FAIL. Step 3: implementar. Step 4: PASS.
+- [x] Step 1: tests: con retiros `[{monto:10,estado:'registrado'}, {monto:25,estado:'registrado',metodoPago:'transferencia'}, {monto:5,estado:'anulado',metodoPago:'transferencia'}]` sobre `ventasDelDia` → `retirosEfectivo 10`, `cantidadRetiros 1`, `adelantosTransferencia 25`, `cantidadAdelantosTransferencia 1`, `efectivoEnCaja` = el de solo 10, `depositosRecibidos` sin cambio. Sin retiros → ambos campos 0.
+- [x] Step 2: `npm run test:cuadre` → FAIL. Step 3: implementar. Step 4: PASS.
 
 ### Task 3: Rutas (registro y corte)
 
