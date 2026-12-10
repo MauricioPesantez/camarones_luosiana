@@ -80,9 +80,9 @@
 
 **Files:** Modify `lib/resumen-cierre.ts`, `lib/withdrawal-print.ts`; Tests `lib/resumen-cierre.test.ts`, `lib/withdrawal-print.test.ts`
 
-- [ ] Resumen: línea `- Salidas de caja (...)` sin cambio (ya solo efectivo por Task 2). Si `cantidadAdelantosTransferencia > 0`, tras la línea `Contado/resultado`-bloque agregar `Adelantos por transferencia (N): $X (no salen de caja)`. En `lineasSalidas`, sufijo ` · transferencia` en la línea del retiro con ese método. Test: assert de ambos textos.
-- [ ] Ticket: si transferencia, agregar `Metodo: Transferencia` tras `Categoria` y rótulo `MONTO TRANSFERIDO:` en vez de `MONTO RETIRADO:`. Test: assert sobre `lines`. `WithdrawalReceiptSource` acepta `metodoPago?`.
-- [ ] `npm run test:resumen-cierre && npm run test:withdrawal-print` → PASS.
+- [x] Resumen: línea `- Salidas de caja (...)` sin cambio (ya solo efectivo por Task 2). Si `cantidadAdelantosTransferencia > 0`, tras la línea `Contado/resultado`-bloque agregar `Adelantos por transferencia (N): $X (no salen de caja)`. En `lineasSalidas`, sufijo ` · transferencia` en la línea del retiro con ese método. Test: assert de ambos textos.
+- [x] Ticket: si transferencia, agregar `Metodo: Transferencia` tras `Categoria` y rótulo `MONTO TRANSFERIDO:` en vez de `MONTO RETIRADO:`. Test: assert sobre `lines`. `WithdrawalReceiptSource` acepta `metodoPago?`.
+- [x] `npm run test:resumen-cierre && npm run test:withdrawal-print` → PASS.
 
 ### Task 5: Pantallas
 
