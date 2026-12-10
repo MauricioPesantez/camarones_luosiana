@@ -1,0 +1,25 @@
+# github.com/OsirisRoman/sri-ecuador-go v0.2.0
+## explicit; go 1.26.0
+github.com/OsirisRoman/sri-ecuador-go
+github.com/OsirisRoman/sri-ecuador-go/certificado
+github.com/OsirisRoman/sri-ecuador-go/clave
+github.com/OsirisRoman/sri-ecuador-go/comprobante
+github.com/OsirisRoman/sri-ecuador-go/decimal
+github.com/OsirisRoman/sri-ecuador-go/esquema
+github.com/OsirisRoman/sri-ecuador-go/factura
+github.com/OsirisRoman/sri-ecuador-go/internal/certprueba
+github.com/OsirisRoman/sri-ecuador-go/internal/derivado
+github.com/OsirisRoman/sri-ecuador-go/internal/xmldom
+github.com/OsirisRoman/sri-ecuador-go/sritest
+github.com/OsirisRoman/sri-ecuador-go/ws
+github.com/OsirisRoman/sri-ecuador-go/xades
+# github.com/cB-Sigma/xsd v1.0.0
+## explicit; go 1.26.0
+github.com/cB-Sigma/xsd
+# golang.org/x/crypto v0.59.0
+## explicit; go 1.26.0
+golang.org/x/crypto/pbkdf2
+# software.sslmate.com/src/go-pkcs12 v0.7.4
+## explicit; go 1.19
+software.sslmate.com/src/go-pkcs12
+software.sslmate.com/src/go-pkcs12/internal/rc2
