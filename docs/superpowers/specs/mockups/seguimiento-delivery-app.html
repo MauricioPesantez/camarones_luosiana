@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="es-EC">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bocetos — Seguimiento del delivery (no aprobados)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #e6e6e6;
+        color: #1a1a1a;
+        font-family:
+          'Comic Sans MS', 'Chalkboard SE', 'Segoe Print', sans-serif;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 4px;
+      }
+      .nota {
+        margin: 0 0 24px;
+        color: #444;
+        font-size: 14px;
+      }
+      .fila {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 32px;
+        align-items: flex-start;
+      }
+      figure {
+        margin: 0;
+        width: 300px;
+      }
+      figcaption {
+        margin-top: 10px;
+        font-size: 13px;
+        line-height: 1.4;
+        color: #222;
+      }
+      figcaption b {
+        display: inline-block;
+        background: #1a1a1a;
+        color: #fff;
+        border-radius: 50%;
+        width: 22px;
+        height: 22px;
+        text-align: center;
+        line-height: 22px;
+        margin-right: 4px;
+      }
+
+      .phone {
+        width: 300px;
+        min-height: 620px;
+        background: #fff;
+        border: 3px solid #1a1a1a;
+        border-radius: 28px;
+        padding: 14px 14px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow: hidden;
+        position: relative;
+      }
+      .phone::before {
+        content: '';
+        align-self: center;
+        width: 60px;
+        height: 6px;
+        border-radius: 3px;
+        background: #bbb;
+        flex: none;
+      }
+      .phone h2 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .phone p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.35;
+      }
+      .grow {
+        flex: 1;
+      }
+      .center {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 12px;
+      }
+
+      .caja {
+        border: 2px dashed #555;
+        border-radius: 6px;
+        padding: 8px 10px;
+        background: #f4f4f4;
+        font-size: 14px;
+      }
+      .caja small {
+        display: block;
+        color: #444;
+        font-size: 12px;
+      }
+      .visor {
+        border: 2px solid #1a1a1a;
+        background: #d9d9d9;
+        height: 200px;
+        position: relative;
+      }
+      .visor::before,
+      .visor::after {
+        content: '';
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        border: 4px solid #1a1a1a;
+      }
+      .visor::before {
+        top: 12px;
+        left: 12px;
+        border-right: 0;
+        border-bottom: 0;
+      }
+      .visor::after {
+        bottom: 12px;
+        right: 12px;
+        border-left: 0;
+        border-top: 0;
+      }
+      .icono {
+        width: 80px;
+        height: 80px;
+        border: 2px dashed #555;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        color: #333;
+        background: #f0f0f0;
+      }
+
+      button {
+        font: inherit;
+        font-size: 15px;
+        color: #1a1a1a;
+        background: #fff;
+        border: 2px solid #1a1a1a;
+        border-radius: 8px;
+        padding: 10px 12px;
+        width: 100%;
+        cursor: default;
+      }
+      button.principal {
+        background: #1a1a1a;
+        color: #fff;
+      }
+      button.chico {
+        font-size: 13px;
+        padding: 6px 10px;
+        border-style: dashed;
+      }
+      button.enorme {
+        background: #1a1a1a;
+        color: #fff;
+        font-size: 26px;
+        font-weight: bold;
+        padding: 0;
+        height: 110px;
+        letter-spacing: 1px;
+      }
+      a.tel {
+        color: #1a1a1a;
+        text-decoration: underline;
+        font-weight: bold;
+      }
+      .pill {
+        align-self: flex-start;
+        background: #d0d0d0;
+        border: 2px solid #1a1a1a;
+        border-radius: 999px;
+        padding: 3px 12px;
+        font-size: 13px;
+        font-weight: bold;
+      }
+      .pill::before {
+        content: '● ';
+      }
+      .monto {
+        font-size: 22px;
+        font-weight: bold;
+        text-align: center;
+        border: 2px solid #1a1a1a;
+        border-radius: 6px;
+        padding: 6px;
+      }
+      .ref {
+        border: 3px solid #1a1a1a;
+        border-radius: 6px;
+        padding: 12px;
+        background: #eee;
+        font-size: 20px;
+        font-weight: bold;
+        line-height: 1.3;
+      }
+      .aviso {
+        border: 2px solid #1a1a1a;
+        background: #ddd;
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-size: 12px;
+      }
+
+      /* ticket impreso */
+      .ticket {
+        width: 230px;
+        margin: 0 auto;
+        background: #fff;
+        border: 2px solid #1a1a1a;
+        padding: 24px 16px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        align-items: center;
+        font-family: 'Courier New', monospace;
+        position: relative;
+      }
+      .ticket::after {
+        content: '✂ - - - - - - - - -';
+        position: absolute;
+        bottom: -22px;
+        left: 0;
+        right: 0;
+        font-size: 12px;
+        color: #444;
+      }
+      .ticket .grande {
+        font-size: 30px;
+        font-weight: bold;
+        letter-spacing: 1px;
+      }
+      .ticket .orden {
+        font-size: 22px;
+      }
+      .qr {
+        width: 150px;
+        height: 150px;
+        border: 3px solid #1a1a1a;
+        background: repeating-linear-gradient(45deg, #ccc 0 6px, #fff 6px 12px);
+        display: grid;
+        place-items: center;
+        font-weight: bold;
+        font-family: sans-serif;
+      }
+      .qr span {
+        background: #fff;
+        padding: 2px 8px;
+        border: 2px solid #1a1a1a;
+      }
+      .tira {
+        margin: 0 auto;
+      }
+
+      /* notificaciones */
+      .shade {
+        background: #cfcfcf;
+      }
+      .shade .reloj {
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .notif {
+        background: #fff;
+        border: 2px solid #1a1a1a;
+        border-radius: 10px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .notif .app {
+        font-size: 11px;
+        color: #333;
+      }
+      .notif .titulo {
+        font-size: 14px;
+        font-weight: bold;
+      }
+      .notif button {
+        width: auto;
+        align-self: flex-start;
+        font-size: 13px;
+        padding: 5px 12px;
+        border-style: dashed;
+      }
+      .notif.otra {
+        opacity: 0.6;
+        border-style: dashed;
+        font-size: 12px;
+      }
+      .tapar {
+        height: 24px;
+        border-radius: 12px;
+        background: #b5b5b5;
+      }
+
+      /* páginas web */
+      .seccion {
+        font-size: 20px;
+        margin: 36px 0 14px;
+        border-bottom: 3px solid #1a1a1a;
+        padding-bottom: 4px;
+      }
+      .seccion:first-of-type {
+        margin-top: 0;
+      }
+      .url {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: #d9d9d9;
+        border: 2px solid #1a1a1a;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 12px;
+        font-family: Arial, sans-serif;
+        flex: none;
+      }
+      .mapa {
+        flex: 1;
+        position: relative;
+        border: 2px solid #1a1a1a;
+        background:
+          repeating-linear-gradient(
+            0deg,
+            transparent 0 58px,
+            #c4c4c4 58px 70px,
+            transparent 70px 120px
+          ),
+          repeating-linear-gradient(
+              90deg,
+              transparent 0 50px,
+              #c4c4c4 50px 62px,
+              transparent 62px 110px
+            )
+            #f7f7f7;
+      }
+      .moto {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #1a1a1a;
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+        border: 3px solid #fff;
+        outline: 2px solid #1a1a1a;
+      }
+      .moto.vieja {
+        background: #fff;
+        color: #1a1a1a;
+        border: 3px dashed #1a1a1a;
+        outline: 0;
+        opacity: 0.6;
+      }
+      .etiqueta {
+        position: absolute;
+        background: #fff;
+        border: 2px solid #1a1a1a;
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: 12px;
+      }
+      .atrib {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        background: #fff;
+        font-size: 10px;
+        padding: 1px 4px;
+        border-top: 1px solid #555;
+        border-left: 1px solid #555;
+      }
+      .velo {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+        display: grid;
+        place-items: center;
+        padding: 18px;
+      }
+      .dialogo {
+        background: #fff;
+        border: 3px solid #1a1a1a;
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .dialogo.perm {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        top: 90px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Bocetos — Seguimiento del delivery (no aprobados)</h1>
+    <p class="nota">
+      Baja fidelidad, solo para discutir. Sin login, sin nombre del motorizado,
+      sin ETA, sin mapa propio, sin historial; un pedido por viaje.
+    </p>
+
+    <h2 class="seccion">App del motorizado</h2>
+
+    <div class="fila">
+      <figure>
+        <div class="phone" style="background: #f4f4f4; justify-content: center">
+          <div
+            class="ticket"
+            role="img"
+            aria-label="Ticket impreso del motorizado"
+          >
+            <div class="grande">MOTORIZADO</div>
+            <div class="orden">Orden 12</div>
+            <div class="qr" aria-hidden="true"><span>QR</span></div>
+            <div>Escanea para<br />iniciar el viaje</div>
+          </div>
+        </div>
+        <figcaption>
+          <b>0</b> Ticket impreso: sale después de la comanda de domicilio, con
+          corte propio (también en la reimpresión). Sin montos ni datos del
+          cliente.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="grow center">
+            <div class="visor" style="width: 100%"></div>
+            <h1 style="font-size: 20px; margin: 0">Escanea el QR del ticket</h1>
+            <p>Apunta la cámara del teléfono al QR impreso.</p>
+            <button type="button" class="chico">Abrir cámara</button>
+          </div>
+        </div>
+        <figcaption>
+          <b>1</b> Inicio sin orden: la app abierta a mano, sin viaje. Escanear
+          con la cámara del teléfono abre la app en la orden; “Abrir cámara” es
+          opcional.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">📍 🔔</div>
+            <h1 style="font-size: 20px; margin: 0">Permisos</h1>
+            <p>
+              <b>Ubicación:</b> para que el cliente vea por dónde va tu moto.
+              Solo mientras usas la app.
+            </p>
+            <p>
+              <b>Notificaciones:</b> para mostrar el aviso “Compartiendo
+              ubicación” mientras manejas.
+            </p>
+          </div>
+          <button type="button" class="principal">Continuar</button>
+        </div>
+        <figcaption>
+          <b>2</b> Primera vez, al abrir la primera orden: explica por qué se
+          piden ubicación (“mientras se usa”) y notificaciones. “Continuar”
+          lanza los avisos del sistema.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">🔋</div>
+            <h1 style="font-size: 20px; margin: 0">Que no se cierre la app</h1>
+            <p>
+              Xiaomi y Samsung cierran apps en segundo plano. Quita la
+              optimización de batería a esta app.
+            </p>
+            <div class="caja" style="text-align: left">
+              <b>Xiaomi:</b> Batería → Sin restricciones<br />
+              <b>Samsung:</b> Batería → No optimizar
+            </div>
+          </div>
+          <button type="button" class="principal">Abrir ajustes</button>
+          <button type="button" class="chico">Ya lo hice</button>
+        </div>
+        <figcaption>
+          <b>3</b> Primera vez, después de los permisos: guía para desactivar la
+          optimización de batería. “Abrir ajustes” lleva a Android; “Ya lo hice”
+          sigue al viaje.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <span class="pill">Compartiendo ubicación</span>
+          <h1 style="font-size: 24px; margin: 0">Orden 12</h1>
+          <div class="caja">
+            <small>Cliente</small>
+            María P.<br />
+            <a class="tel" href="tel:+593991234567">📞 +593 99 123 4567</a>
+            <small>(toca para llamar)</small>
+          </div>
+          <div class="caja">
+            <small>Referencia de entrega</small>Casa esquinera, portón verde
+          </div>
+          <div class="monto">Cobrar $12.50 en efectivo</div>
+          <div class="grow"></div>
+          <button type="button">Abrir mapa</button>
+          <button type="button" class="enorme">ENTREGADO</button>
+        </div>
+        <figcaption>
+          <b>4</b> Viaje en curso (pantalla principal). Al abrirla, la app
+          empezó a mandar el GPS y abrió Google Maps sola. “Abrir mapa” lo
+          repite; “ENTREGADO” termina el viaje.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone shade">
+          <div class="reloj"><span>9:41</span><span>▲ ▮▮▮</span></div>
+          <div class="tapar" aria-hidden="true"></div>
+          <div class="notif otra">Otra notificación del teléfono…</div>
+          <div class="notif">
+            <span class="app">Motorizado · ahora</span>
+            <span class="titulo">Compartiendo ubicación · Orden 12</span>
+            <button type="button">Entregado</button>
+          </div>
+          <div class="notif otra">Otra notificación del teléfono…</div>
+        </div>
+        <figcaption>
+          <b>5</b> Persiste mientras dure el viaje (así Android no mata el GPS).
+          El botón “Entregado” es <i>si es posible</i>; si no, tocar la
+          notificación abre la app (pantalla 4).
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">✓</div>
+            <h1 style="font-size: 22px; margin: 0">Seguimiento terminado</h1>
+            <p><b>Motivo:</b> el cliente ya recibió su pedido.</p>
+            <p class="aviso" style="text-align: left">
+              Otros motivos posibles: entregado por ti · venció a los 60 min ·
+              otro teléfono escaneó esta orden · la orden fue anulada.
+            </p>
+            <p style="font-size: 16px"><b>Escanea el siguiente QR</b></p>
+          </div>
+        </div>
+        <figcaption>
+          <b>6</b> Aparece tras tocar “Entregado” o cuando el servidor avisa que
+          terminó (cliente lo recibió, venció a los 60 min, otro teléfono
+          escaneó, orden anulada). La ubicación deja de enviarse.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <span class="pill">Compartiendo ubicación</span>
+          <h1 style="font-size: 24px; margin: 0">Orden 12</h1>
+          <div class="aviso">Esta orden no trae ubicación en el mapa.</div>
+          <div class="ref">
+            <small style="display: block; font-size: 12px; font-weight: normal"
+              >Referencia de entrega</small
+            >Casa esquinera, portón verde
+          </div>
+          <div class="caja">
+            <small>Cliente</small>
+            María P.<br />
+            <a class="tel" href="tel:+593991234567">📞 +593 99 123 4567</a>
+          </div>
+          <div class="monto">Cobrar $12.50 en efectivo</div>
+          <div class="grow"></div>
+          <button type="button" class="enorme">ENTREGADO</button>
+        </div>
+        <figcaption>
+          <b>7</b> Variante de la pantalla 4 cuando la orden no tiene link de
+          mapa: no se abre Google Maps, no hay “Abrir mapa” y la referencia de
+          entrega ocupa el lugar principal.
+        </figcaption>
+      </figure>
+    </div>
+
+    <h2 class="seccion">
+      Página web del motorizado (sin la app instalada) — /moto/&lt;token&gt;
+    </h2>
+    <div class="fila">
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/moto/…
+          </div>
+          <div class="pill">Compartiendo ubicación</div>
+          <h1 style="font-size: 24px; margin: 0">Orden 12</h1>
+          <div class="caja"><small>Cliente</small>María P.</div>
+          <div
+            class="dialogo perm"
+            role="dialog"
+            aria-label="Permiso de ubicación del navegador"
+          >
+            <p><b>tudominio.com quiere conocer tu ubicación</b></p>
+            <button type="button" class="principal">Permitir</button>
+            <button type="button">Bloquear</button>
+          </div>
+        </div>
+        <figcaption>
+          <b>W1</b> Primera vez, al abrir la página sin la app: el navegador
+          pide permiso de ubicación sobre la página. Si se permite, sigue W2; si
+          se bloquea, W3.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/moto/…
+          </div>
+          <span class="pill" style="align-self: stretch; border-radius: 8px"
+            >Compartiendo ubicación — solo mientras esta página esté
+            abierta</span
+          >
+          <div class="aviso">
+            <b
+              >Si cambias a Maps o Waze, se deja de compartir. Con la app no
+              pasa.</b
+            >
+          </div>
+          <h1 style="font-size: 24px; margin: 0">Orden 12</h1>
+          <div class="caja">
+            <small>Cliente</small>María P.<br /><a
+              class="tel"
+              href="tel:+593991234567"
+              >📞 +593 99 123 4567</a
+            >
+            <small>(toca para llamar)</small>
+          </div>
+          <div class="caja">
+            <small>Referencia de entrega</small>Casa esquinera, portón verde
+          </div>
+          <div class="monto">Cobrar $12.50 en efectivo</div>
+          <div class="grow"></div>
+          <button type="button">Abrir mapa</button>
+          <button type="button">Instalar la app (recomendado)</button>
+          <a
+            href="#"
+            style="font-size: 12px; text-align: center; color: #1a1a1a"
+            >Ya tengo la app: abrir en la app</a
+          >
+          <button type="button" class="enorme" style="height: 80px">
+            ENTREGADO
+          </button>
+        </div>
+        <figcaption>
+          <b>W2</b> Pantalla principal tras escanear sin la app. La página
+          mantiene la pantalla encendida mientras está visible y, sin tocar
+          nada, empieza a compartir al cargar con un inicio automático (un POST
+          de la página; el link por sí solo no inicia nada).
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/moto/…
+          </div>
+          <span class="pill" style="align-self: stretch; border-radius: 8px"
+            >Sin compartir ubicación</span
+          >
+          <div class="aviso">
+            <b>Sin permiso de ubicación: el cliente no verá la moto.</b
+            ><br />Para permitirla: toca el candado junto a la dirección →
+            Permisos → Ubicación → Permitir, y recarga.
+          </div>
+          <h1 style="font-size: 24px; margin: 0">Orden 12</h1>
+          <div class="caja">
+            <small>Cliente</small>María P.<br /><a
+              class="tel"
+              href="tel:+593991234567"
+              >📞 +593 99 123 4567</a
+            >
+            <small>(toca para llamar)</small>
+          </div>
+          <div class="caja">
+            <small>Referencia de entrega</small>Casa esquinera, portón verde
+          </div>
+          <div class="monto">Cobrar $12.50 en efectivo</div>
+          <div class="grow"></div>
+          <button type="button">Abrir mapa</button>
+          <button type="button" class="enorme" style="height: 80px">
+            ENTREGADO
+          </button>
+        </div>
+        <figcaption>
+          <b>W3</b> Si bloqueó la ubicación (W1 o después): la orden, “Abrir
+          mapa” y “ENTREGADO” siguen funcionando; solo el cliente no verá la
+          moto, y se explica cómo permitirla.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/moto/…
+          </div>
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">✓</div>
+            <h1 style="font-size: 22px; margin: 0">Seguimiento terminado</h1>
+            <p><b>Motivo:</b> el cliente ya recibió su pedido.</p>
+            <p style="font-size: 16px"><b>Escanea el siguiente QR</b></p>
+          </div>
+          <button type="button">Instalar la app</button>
+        </div>
+        <figcaption>
+          <b>W4</b> Aparece tras “ENTREGADO” o cuando el servidor avisa que
+          terminó (recibido, vencido, otro teléfono, orden anulada). Se deja de
+          enviar la ubicación.
+        </figcaption>
+      </figure>
+    </div>
+
+    <h2 class="seccion">Página del cliente — /seguimiento/&lt;token&gt;</h2>
+    <div class="fila">
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/seguimiento/…
+          </div>
+          <h1 style="font-size: 20px; margin: 0">Tu pedido #12 va en camino</h1>
+          <div class="mapa" role="img" aria-label="Mapa con la moto en camino">
+            <span
+              class="moto"
+              style="left: 110px; top: 150px"
+              aria-hidden="true"
+              >🛵</span
+            ><span class="atrib">© OpenStreetMap</span>
+          </div>
+          <p style="font-size: 12px">actualizado hace 8 s</p>
+          <button type="button" class="principal">Ya lo recibí</button>
+        </div>
+        <figcaption>
+          <b>C1</b> Link reenviado por el operador por WhatsApp. Mapa con la
+          moto, se consulta cada ~5 s; “Ya lo recibí” termina el seguimiento
+          (C5). Sin datos del motorizado.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/seguimiento/…
+          </div>
+          <h1 style="font-size: 20px; margin: 0">Tu pedido #12 va en camino</h1>
+          <div
+            class="mapa"
+            role="img"
+            aria-label="Mapa con la última ubicación conocida"
+          >
+            <span
+              class="moto vieja"
+              style="left: 110px; top: 150px"
+              aria-hidden="true"
+              >🛵</span
+            ><span class="etiqueta" style="left: 70px; top: 190px"
+              >Última ubicación hace 3 min</span
+            ><span class="atrib">© OpenStreetMap</span>
+          </div>
+          <p>Buscando la ubicación de la moto…</p>
+          <button type="button" class="principal">Ya lo recibí</button>
+        </div>
+        <figcaption>
+          <b>C2</b> Más de 60 s sin posición nueva. Esta forma es solo una
+          opción (último punto atenuado); lo decide quien construya.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/seguimiento/…
+          </div>
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">✓</div>
+            <h1 style="font-size: 22px; margin: 0">Tu pedido fue entregado</h1>
+            <p style="font-size: 16px">¡Buen provecho!</p>
+          </div>
+        </div>
+        <figcaption>
+          <b>C3</b> Seguimiento terminado (entregado, recibido, vencido o
+          anulado; el texto puede ser “Seguimiento terminado”). Sin mapa y sin
+          ubicación.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/seguimiento/…
+          </div>
+          <div class="grow center">
+            <div class="icono" aria-hidden="true">?</div>
+            <h1 style="font-size: 20px; margin: 0">
+              Este link de seguimiento no existe o ya terminó.
+            </h1>
+          </div>
+        </div>
+        <figcaption>
+          <b>C4</b> Token inválido o expirado: mensaje simple, sin más datos.
+        </figcaption>
+      </figure>
+
+      <figure>
+        <div class="phone">
+          <div class="url" aria-label="Barra de direcciones del navegador">
+            🔒 tudominio.com/seguimiento/…
+          </div>
+          <h1 style="font-size: 20px; margin: 0">Tu pedido #12 va en camino</h1>
+          <div class="mapa" aria-hidden="true">
+            <span class="moto" style="left: 110px; top: 150px">🛵</span>
+          </div>
+          <button type="button" class="principal">Ya lo recibí</button>
+          <div class="velo">
+            <div class="dialogo" role="dialog" aria-label="Confirmar recepción">
+              <p>
+                <b>¿Ya recibiste tu pedido?</b><br />El seguimiento terminará.
+              </p>
+              <button type="button" class="principal">Sí, lo recibí</button>
+              <button type="button">Todavía no</button>
+            </div>
+          </div>
+        </div>
+        <figcaption>
+          <b>C5</b> Al tocar “Ya lo recibí” en C1 o C2. “Sí, lo recibí” termina
+          el seguimiento y lleva a C3; “Todavía no” vuelve al mapa.
+        </figcaption>
+      </figure>
+    </div>
+  </body>
+</html>

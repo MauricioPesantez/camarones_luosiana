@@ -44,6 +44,8 @@ export default function DetalleQuincena({
   const [det, setDet] = useState<DetalleEmpleado | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  // Día de la novedad que se está corrigiendo; vacío = novedad nueva.
+  const [corrigeDia, setCorrigeDia] = useState('');
   const [panel, setPanel] = useState<
     '' | 'novedad' | 'ficha' | 'salida' | 'pago' | 'revertir'
   >('');
@@ -143,7 +145,10 @@ export default function DetalleQuincena({
           <button
             type="button"
             className={botonSecundario}
-            onClick={() => setPanel('novedad')}
+            onClick={() => {
+              setCorrigeDia('');
+              setPanel('novedad');
+            }}
           >
             + Anotar novedad
           </button>
@@ -209,6 +214,18 @@ export default function DetalleQuincena({
                   </li>
                 ))}
               </ul>
+              {!pagada && (
+                <button
+                  type="button"
+                  className="min-h-11 text-sm font-semibold text-blue-700 underline"
+                  onClick={() => {
+                    setCorrigeDia(d.fecha);
+                    setPanel('novedad');
+                  }}
+                >
+                  Corregir esta novedad
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -230,6 +247,7 @@ export default function DetalleQuincena({
       {panel === 'novedad' && (
         <NovedadForm
           det={det}
+          corregir={corrigeDia ? historial(corrigeDia).at(-1) : undefined}
           onCerrar={() => setPanel('')}
           onGuardada={msg => {
             setPanel('');
@@ -281,21 +299,40 @@ export default function DetalleQuincena({
 
 function NovedadForm({
   det,
+  corregir,
   onCerrar,
   onGuardada
 }: {
   det: DetalleEmpleado;
+  /** Novedad vigente del día que se corrige: precarga el formulario y fija el día. */
+  corregir?: NovedadFila;
   onCerrar: () => void;
   onGuardada: (msg: string) => void;
 }) {
   const enviar = useEnviar();
-  const [fecha, setFecha] = useState(det.resultado.dias[0]?.fecha ?? '');
+  // Una novedad nueva reemplaza a la vigente del día completa: se parte de lo ya anotado para no perderlo.
+  const vigenteDe = (f: string) => {
+    const ultima = det.novedades.filter(n => n.fecha === f).at(-1);
+    return ultima && ultima.tipo !== 'ANULACION' ? ultima : undefined;
+  };
+  const primerDia = corregir?.fecha ?? det.resultado.dias[0]?.fecha ?? '';
+  const inicial = corregir ?? vigenteDe(primerDia);
+  const [fecha, setFecha] = useState(primerDia);
   const [tipo, setTipo] = useState<'HORARIO' | 'FALTA' | 'ANULACION'>(
-    'HORARIO'
+    inicial?.tipo ?? 'HORARIO'
   );
-  const [entrada, setEntrada] = useState('');
-  const [salida, setSalida] = useState('');
-  const [motivo, setMotivo] = useState('');
+  const [entrada, setEntrada] = useState(inicial?.entradaReal ?? '');
+  const [salida, setSalida] = useState(inicial?.salidaReal ?? '');
+  const [motivo, setMotivo] = useState(inicial?.motivo ?? '');
+  const previa = vigenteDe(fecha);
+  function elegirDia(f: string) {
+    const v = vigenteDe(f);
+    setFecha(f);
+    setTipo(v?.tipo ?? 'HORARIO');
+    setEntrada(v?.entradaReal ?? '');
+    setSalida(v?.salidaReal ?? '');
+    setMotivo(v?.motivo ?? '');
+  }
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -325,7 +362,10 @@ function NovedadForm({
   }
 
   return (
-    <ModalFormulario titulo="Anotar novedad" onCerrar={onCerrar}>
+    <ModalFormulario
+      titulo={corregir ? 'Corregir novedad' : 'Anotar novedad'}
+      onCerrar={onCerrar}
+    >
       <form className="space-y-4" onSubmit={guardar}>
         <ErrorVisible texto={error} />
         {det.estado === 'pagada' && (
@@ -339,7 +379,8 @@ function NovedadForm({
           <select
             className={campo}
             value={fecha}
-            onChange={e => setFecha(e.target.value)}
+            disabled={!!corregir}
+            onChange={e => elegirDia(e.target.value)}
             data-autofocus
           >
             {det.resultado.dias
@@ -351,6 +392,15 @@ function NovedadForm({
               ))}
           </select>
         </label>
+        {previa && (
+          <p
+            role="status"
+            className="rounded-lg bg-amber-50 p-3 text-amber-900"
+          >
+            Este día ya tiene una novedad y se cargó aquí para que la completes.
+            Lo que guardes la reemplaza entera.
+          </p>
+        )}
         <label className="block">
           Qué pasó
           <select
