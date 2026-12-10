@@ -72,9 +72,9 @@
 
 **Files:** Modify `app/api/retiros/route.ts`, `app/api/caja/corte/route.ts`; Test `lib/corte-turno-route.test.ts` (si mockea `retiroCaja.findMany`, afirmar que el `where` incluye `metodoPago: 'efectivo'`).
 
-- [ ] POST: quitar el `403` por `ROL_REGISTRA_RETIRO`; pasar `usuario.rol` a `validarRetiroNuevo`. Si `metodoPago === 'transferencia'`: no `obtenerCajaDeHoy`/estado ni `bloquearCajaAbierta`. Guardar `metodoPago`. Las dos comparaciones de idempotencia agregan `|| existente.metodoPago !== datos.metodoPago`.
-- [ ] Corte GET: `where.metodoPago = 'efectivo'`.
-- [ ] `npm run test:corte-turno` y `npx tsc --noEmit` → PASS.
+- [x] POST: quitar el `403` por `ROL_REGISTRA_RETIRO`; pasar `usuario.rol` a `validarRetiroNuevo`. Si `metodoPago === 'transferencia'`: no `obtenerCajaDeHoy`/estado ni `bloquearCajaAbierta`. Guardar `metodoPago`. Las dos comparaciones de idempotencia agregan `|| existente.metodoPago !== datos.metodoPago`.
+- [x] Corte GET: `where.metodoPago = 'efectivo'`.
+- [x] `npm run test:corte-turno` y `npx tsc --noEmit` → PASS.
 
 ### Task 4: Resumen de cierre y comprobante
 
