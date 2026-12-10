@@ -43,6 +43,28 @@ async function run() {
   )!;
   assert.equal(amountLine.length, 42);
   assert.ok(amountLine.endsWith('$20.50'));
+  assert.doesNotMatch(advance.lines.join('\n'), /Metodo:/);
+
+  const transferSource = { ...source, metodoPago: 'transferencia' };
+  const transfer = buildWithdrawalPrintPayload(transferSource);
+  const categoryLine = transfer.lines.indexOf('Categoria: Adelanto a empleado');
+  assert.ok(categoryLine >= 0);
+  assert.equal(transfer.lines[categoryLine + 1], 'Metodo: Transferencia');
+  const transferAmount = transfer.lines.find(line =>
+    line.startsWith('MONTO TRANSFERIDO:')
+  );
+  assert.ok(transferAmount);
+  assert.equal(transferAmount.length, 42);
+  assert.ok(transferAmount.endsWith('$20.50'));
+  assert.doesNotMatch(transfer.lines.join('\n'), /MONTO RETIRADO:/);
+  assert.ok(transfer.lines.includes('Firma de quien recibe:'));
+  assert.ok(transfer.lines.includes('Firma de quien entrega:'));
+  assert.ok(
+    buildWithdrawalPrintPayload(transferSource, true).lines.includes(
+      'Metodo: Transferencia'
+    )
+  );
+
   const expense = buildWithdrawalPrintPayload({
     ...source,
     categoria: 'insumos',

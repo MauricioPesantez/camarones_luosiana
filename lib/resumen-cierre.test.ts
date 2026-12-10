@@ -111,6 +111,45 @@ assert.match(
   /Debía haber: \$250\.00\nContado: \$247\.00\n\*Faltan \$3\.00\*/
 );
 
+assert.doesNotMatch(vacio[0], /Adelantos por transferencia/);
+
+const retirosMixtos = [
+  retiro({
+    estado: 'anulado',
+    metodoPago: 'transferencia',
+    monto: 5,
+    motivo: 'duplicado',
+    anuladoPorNombre: 'Admin',
+    razonAnulacion: 'error'
+  }),
+  retiro({
+    metodoPago: 'transferencia',
+    monto: 25,
+    motivo: 'adelanto semanal'
+  }),
+  retiro({ monto: 10 })
+];
+const [cierreMixto, salidasMixtas] = textosResumenCierre(
+  base({
+    retiros: retirosMixtos,
+    resumen: calcularResumenCuadre([], retirosMixtos, 50)
+  })
+);
+assert.match(cierreMixto, /^- Salidas de caja \(1\): \$10\.00$/m);
+assert.match(
+  cierreMixto,
+  /\*Faltan \$3\.00\*\nAdelantos por transferencia \(1\): \$25\.00 \(no salen de caja\)/
+);
+assert.match(salidasMixtas, /\$10\.00 .*quincena · Ana$/m);
+assert.match(
+  salidasMixtas,
+  /\$25\.00 .*adelanto semanal · Ana · transferencia$/m
+);
+assert.match(
+  salidasMixtas,
+  /^ANULADA .*\$5\.00 .* · transferencia\. Por Admin: error$/m
+);
+
 // Día completo.
 const conDatosDeCliente = {
   ...orden({
