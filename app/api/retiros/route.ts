@@ -16,7 +16,7 @@ import { obtenerRangoEcuador } from '@/lib/fecha-ecuador';
 import { RETIRO_SELECT, serializarRetiro } from '@/lib/retiros';
 import { validarRetiroNuevo } from '@/lib/retiros-validaciones';
 import { getAuthenticatedUser } from '@/lib/session';
-import { CATEGORIA_ADELANTO, ROL_REGISTRA_RETIRO } from '@/types/retiro';
+import { CATEGORIA_ADELANTO, METODO_RETIRO_EFECTIVO } from '@/types/retiro';
 import { ESTADO_CAJA_ABIERTA } from '@/types/caja';
 import {
   AccountError,
@@ -75,23 +75,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Sesion requerida' }, { status: 401 });
     }
 
-    const validacion = validarRetiroNuevo(
-      await request.json(),
-      ROL_REGISTRA_RETIRO
-    );
+    const validacion = validarRetiroNuevo(await request.json(), usuario.rol);
 
     if (!validacion.ok) {
       return NextResponse.json({ error: validacion.error }, { status: 400 });
     }
 
     const datos = validacion.data;
-
-    if (usuario.rol !== ROL_REGISTRA_RETIRO) {
-      return NextResponse.json(
-        { error: 'Solo un mesero puede registrar un retiro de caja' },
-        { status: 403 }
-      );
-    }
+    const esEfectivo = datos.metodoPago === METODO_RETIRO_EFECTIVO;
 
     // Reintento de una salida ya registrada: debe ser idempotente incluso si
     // la caja se cerro entre la respuesta original y el reintento de red.
@@ -107,7 +98,8 @@ export async function POST(request: Request) {
         !retiroExistente.monto.equals(
           new Prisma.Decimal(datos.monto.toFixed(2))
         ) ||
-        retiroExistente.beneficiarioId !== datos.beneficiarioId
+        retiroExistente.beneficiarioId !== datos.beneficiarioId ||
+        retiroExistente.metodoPago !== datos.metodoPago
       ) {
         return NextResponse.json(
           { error: 'El identificador del envio ya fue utilizado' },
@@ -117,21 +109,23 @@ export async function POST(request: Request) {
       return NextResponse.json(serializarRetiro(retiroExistente));
     }
 
-    const caja = await obtenerCajaDeHoy();
-    if (!caja) {
-      return NextResponse.json(
-        {
-          error:
-            'La caja de hoy no ha sido iniciada. Registra el fondo inicial primero.'
-        },
-        { status: 409 }
-      );
-    }
-    if (caja.estado !== ESTADO_CAJA_ABIERTA) {
-      return NextResponse.json(
-        { error: 'La caja de hoy ya fue cerrada' },
-        { status: 409 }
-      );
+    if (esEfectivo) {
+      const caja = await obtenerCajaDeHoy();
+      if (!caja) {
+        return NextResponse.json(
+          {
+            error:
+              'La caja de hoy no ha sido iniciada. Registra el fondo inicial primero.'
+          },
+          { status: 409 }
+        );
+      }
+      if (caja.estado !== ESTADO_CAJA_ABIERTA) {
+        return NextResponse.json(
+          { error: 'La caja de hoy ya fue cerrada' },
+          { status: 409 }
+        );
+      }
     }
 
     let beneficiario: { id: string; nombre: string } | null = null;
@@ -153,12 +147,13 @@ export async function POST(request: Request) {
     const printMode = getWithdrawalPrintMode(new Date());
     try {
       const retiro = await prisma.$transaction(async tx => {
-        await bloquearCajaAbierta(tx);
+        if (esEfectivo) await bloquearCajaAbierta(tx);
         if (beneficiario) await lockEmployeeAccount(tx, beneficiario.id);
         const registrado = await tx.retiroCaja.create({
           data: {
             monto: new Prisma.Decimal(datos.monto.toFixed(2)),
             categoria: datos.categoria,
+            metodoPago: datos.metodoPago,
             motivo: datos.motivo,
             usuarioId: usuario.id,
             usuarioNombre: usuario.nombre,
@@ -232,7 +227,8 @@ export async function POST(request: Request) {
             !existente.monto.equals(
               new Prisma.Decimal(datos.monto.toFixed(2))
             ) ||
-            existente.beneficiarioId !== datos.beneficiarioId
+            existente.beneficiarioId !== datos.beneficiarioId ||
+            existente.metodoPago !== datos.metodoPago
           ) {
             return NextResponse.json(
               { error: 'El identificador del envio ya fue utilizado' },
