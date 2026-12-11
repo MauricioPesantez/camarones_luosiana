@@ -135,9 +135,6 @@ def load_config():
         "POLL_TIME_ZONE", "America/Guayaquil"
     ).strip()
     configure_timezone(config.poll_time_zone)
-    config.heartbeat_interval = integer(
-        "HEARTBEAT_INTERVAL_MS", 30000, 5000, 300000
-    ) / 1000.0
     config.request_timeout = integer(
         "REQUEST_TIMEOUT_MS", 10000, 1000, 60000
     ) / 1000.0
@@ -213,18 +210,6 @@ class ApiClient(object):
                 "errorMessage": error_message,
             },
             retries=3,
-        )
-
-    def heartbeat(self, reachable, last_error):
-        self.request(
-            "/api/print-agent/heartbeat",
-            {
-                "workerId": self.config.worker_id,
-                "name": self.config.worker_id,
-                "version": VERSION,
-                "printerReachable": reachable,
-                "lastError": last_error,
-            },
         )
 
 
@@ -723,19 +708,9 @@ class Worker(object):
         self.config = config
         self.api = ApiClient(config)
         self.stopping = False
-        self.next_heartbeat = 0.0
 
     def stop(self, _signal=None, _frame=None):
         self.stopping = True
-
-    def heartbeat_if_due(self, force=False):
-        now = time.monotonic()
-        if not force and now < self.next_heartbeat:
-            return
-        reachable, health_error = check_printer(self.config)
-        self.api.heartbeat(reachable, health_error)
-        self.next_heartbeat = now + self.config.heartbeat_interval
-        log("info", "heartbeat", printerReachable=reachable)
 
     def run(self):
         log(
@@ -745,36 +720,22 @@ class Worker(object):
             dryRun=self.config.dry_run,
             python=sys.version.split()[0],
         )
-        try:
-            self.heartbeat_if_due(force=True)
-        except Exception as error:
-            code, message = error_details(error)
-            log("warn", "initial_heartbeat_failed", code=code, message=message)
-
         if self.config.dry_run:
+            reachable, printer_error = check_printer(self.config)
             log(
                 "warn",
                 "dry_run_enabled",
-                message="El agente reporta salud pero no reclama ni imprime trabajos",
+                message="El agente prueba la impresora pero no reclama ni imprime trabajos",
+                printerReachable=reachable,
+                printerError=printer_error,
             )
             while not self.stopping:
-                try:
-                    self.heartbeat_if_due()
-                except Exception as error:
-                    code, message = error_details(error)
-                    log("warn", "heartbeat_failed", code=code, message=message)
                 time.sleep(1)
             return
 
         api_failures = 0
         was_polling_active = None
         while not self.stopping:
-            try:
-                self.heartbeat_if_due()
-            except Exception as error:
-                code, message = error_details(error)
-                log("warn", "heartbeat_failed", code=code, message=message)
-
             hour = time.localtime().tm_hour
             polling_active = is_polling_active(
                 hour,
