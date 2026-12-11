@@ -62,6 +62,8 @@ assert.deepEqual(resumen, {
   enviosMotorizados: 11,
   retirosEfectivo: 0,
   cantidadRetiros: 0,
+  adelantosTransferencia: 0,
+  cantidadAdelantosTransferencia: 0,
   montoReembolsoPendiente: 0,
   ordenesConSaldoPendiente: 0,
   montoSaldoPendiente: 0
@@ -194,7 +196,7 @@ assert.equal(calcularResumenCuadre(ventasDelDia, []).efectivoEnCaja, 80);
 
 const conRetiros = calcularResumenCuadre(ventasDelDia, [
   { monto: 12.5, estado: 'registrado' },
-  { monto: '7.25', estado: 'registrado' },
+  { monto: '7.25', estado: 'registrado', metodoPago: null },
   { monto: 100, estado: 'anulado' }
 ]);
 
@@ -209,6 +211,27 @@ assert.equal(conRetiros.efectivoVentasDirectas, 80);
 assert.equal(conRetiros.transferenciasVentas, 0);
 assert.equal(conRetiros.depositosRecibidos, 0);
 
+// Los adelantos por transferencia se informan aparte del efectivo y los depósitos.
+const ventasConDeposito = [
+  ...ventasDelDia,
+  { cobrada: true, tipoOrden: 'local', total: 20, metodoPago: 'transferencia' }
+];
+const retiroEnEfectivo = { monto: 10, estado: 'registrado' };
+const soloEfectivo = calcularResumenCuadre(ventasConDeposito, [
+  retiroEnEfectivo
+]);
+const conAdelantos = calcularResumenCuadre(ventasConDeposito, [
+  retiroEnEfectivo,
+  { monto: 25, estado: 'registrado', metodoPago: 'transferencia' },
+  { monto: 5, estado: 'anulado', metodoPago: 'transferencia' }
+]);
+assert.equal(conAdelantos.retirosEfectivo, 10);
+assert.equal(conAdelantos.cantidadRetiros, 1);
+assert.equal(conAdelantos.adelantosTransferencia, 25);
+assert.equal(conAdelantos.cantidadAdelantosTransferencia, 1);
+assert.equal(conAdelantos.efectivoEnCaja, soloEfectivo.efectivoEnCaja);
+assert.equal(conAdelantos.depositosRecibidos, 20);
+
 // Sacar mas de lo que entro deja la caja en negativo: es un dato real.
 const cajaEnNegativo = calcularResumenCuadre(ventasDelDia, [
   { monto: 95, estado: 'registrado' }
@@ -220,10 +243,13 @@ const centavos = calcularResumenCuadre(
   [],
   [
     { monto: 0.1, estado: 'registrado' },
-    { monto: 0.2, estado: 'registrado' }
+    { monto: 0.2, estado: 'registrado' },
+    { monto: 0.1, estado: 'registrado', metodoPago: 'transferencia' },
+    { monto: '0.2', estado: 'registrado', metodoPago: 'transferencia' }
   ]
 );
 assert.equal(centavos.retirosEfectivo, 0.3);
+assert.equal(centavos.adelantosTransferencia, 0.3);
 assert.equal(centavos.efectivoEnCaja, -0.3);
 
 // Un dia solo de retiros sigue siendo un cuadre valido.

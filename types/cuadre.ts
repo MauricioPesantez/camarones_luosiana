@@ -4,7 +4,7 @@ import {
   esMetodoPago,
   obtenerCostoEnvio
 } from './orden';
-import { ESTADO_RETIRO_ANULADO } from './retiro';
+import { ESTADO_RETIRO_ANULADO, METODO_RETIRO_TRANSFERENCIA } from './retiro';
 import { ORIGEN_TRANSFERENCIA_PARCIAL } from './cobro';
 
 export interface PagoParaCuadre {
@@ -39,6 +39,7 @@ export interface OrdenParaCuadre {
 export interface RetiroParaCuadre {
   monto: number | string;
   estado: string;
+  metodoPago?: string | null;
 }
 
 export interface ResumenCuadre {
@@ -71,6 +72,9 @@ export interface ResumenCuadre {
   /** Efectivo que los empleados sacaron de la caja. Los anulados no cuentan. */
   retirosEfectivo: number;
   cantidadRetiros: number;
+  /** Adelantos que salieron del banco. Los anulados no cuentan. */
+  adelantosTransferencia: number;
+  cantidadAdelantosTransferencia: number;
   /**
    * Deuda con el cliente, no una venta: es lo que el cliente pago y todavia hay
    * que devolverle, asi que va en bruto e incluye el envio.
@@ -322,13 +326,23 @@ export function calcularResumenCuadre(
     }
   );
 
-  const retirosRegistrados = retiros.filter(
-    retiro => retiro.estado !== ESTADO_RETIRO_ANULADO
-  );
-  const retirosEfectivo = retirosRegistrados.reduce(
-    (total, retiro) => total + aCentavos(retiro.monto),
-    0
-  );
+  let retirosEfectivo = 0;
+  let cantidadRetiros = 0;
+  let adelantosTransferencia = 0;
+  let cantidadAdelantosTransferencia = 0;
+
+  for (const retiro of retiros) {
+    if (retiro.estado === ESTADO_RETIRO_ANULADO) continue;
+
+    const montoCentavos = aCentavos(retiro.monto);
+    if (retiro.metodoPago === METODO_RETIRO_TRANSFERENCIA) {
+      adelantosTransferencia += montoCentavos;
+      cantidadAdelantosTransferencia += 1;
+    } else {
+      retirosEfectivo += montoCentavos;
+      cantidadRetiros += 1;
+    }
+  }
   const fondoInicialCentavos = aCentavos(fondoInicial);
 
   return {
@@ -358,7 +372,9 @@ export function calcularResumenCuadre(
     depositosRecibidos: aDolares(resumen.depositosRecibidos),
     enviosMotorizados: aDolares(resumen.enviosMotorizados),
     retirosEfectivo: aDolares(retirosEfectivo),
-    cantidadRetiros: retirosRegistrados.length,
+    cantidadRetiros,
+    adelantosTransferencia: aDolares(adelantosTransferencia),
+    cantidadAdelantosTransferencia,
     montoReembolsoPendiente: aDolares(resumen.montoReembolsoPendiente),
     ordenesConSaldoPendiente: resumen.ordenesConSaldoPendiente,
     montoSaldoPendiente: aDolares(resumen.montoSaldoPendiente)

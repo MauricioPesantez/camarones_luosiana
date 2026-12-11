@@ -32,6 +32,11 @@ export function obtenerEtiquetaCategoriaRetiro(categoria: string): string {
   );
 }
 
+export type MetodoRetiro = 'efectivo' | 'transferencia';
+
+export const METODO_RETIRO_EFECTIVO = 'efectivo';
+export const METODO_RETIRO_TRANSFERENCIA = 'transferencia';
+
 export type EstadoRetiro = 'registrado' | 'anulado';
 
 export const ESTADO_RETIRO_REGISTRADO: EstadoRetiro = 'registrado';
@@ -44,7 +49,7 @@ export const ESTADO_RETIRO_ANULADO: EstadoRetiro = 'anulado';
  */
 export const MONTO_MAXIMO_RETIRO = 9999.99;
 
-/** Rol que puede registrar un retiro. El admin solo anula. */
+/** Rol que puede registrar un retiro en efectivo. */
 export const ROL_REGISTRA_RETIRO = 'mesero';
 
 /** Forma con la que las pantallas leen un retiro. */
@@ -53,6 +58,7 @@ export interface RetiroCaja {
   id: string;
   monto: number;
   categoria: string;
+  metodoPago: MetodoRetiro;
   motivo: string;
   usuarioId: string;
   usuarioNombre: string;
@@ -69,6 +75,7 @@ export interface RetiroCaja {
 /** El autor sale de la sesion de servidor, nunca del cuerpo de la peticion. */
 export interface CrearRetiroRequest {
   categoria: CategoriaRetiro;
+  metodoPago?: MetodoRetiro;
   motivo: string;
   monto: number;
   beneficiarioId?: string | null;
