@@ -88,6 +88,6 @@
 
 **Files:** Modify `components/admin/CierreCaja.tsx`, `components/empleados/CuentasEmpleados.tsx`
 
-- [ ] CierreCaja: en lista de retiros, `· Transferencia` junto a la categoría si aplica. Sección banco: tras `Total`, si `resumen.cantidadAdelantosTransferencia > 0`, renglón `Salió del banco: adelantos por transferencia` con detalle `N en el día · no sale de la caja`.
-- [ ] CuentasEmpleados: componente `AdelantoTransferencia` (monto, motivo, checkbox de confirmación, botón "Registrar adelanto"), visible si `admin && cuenta.empleado.cuentaActivadaAt && cuenta.empleado.activo`. Envía con `enviar('/api/retiros', {categoria:'adelanto', metodoPago:'transferencia', beneficiarioId: empleadoId, monto, motivo})`, luego `setAviso` + `actualizar()`.
-- [ ] Verificación navegador (admin): registrar adelanto por transferencia → aparece en historial de la cuenta y en Cierre con renglón de banco; "Debe haber en la caja" no cambia.
+- [x] CierreCaja: en lista de retiros, `· Transferencia` junto a la categoría si aplica. Sección banco: tras `Total`, si `resumen.cantidadAdelantosTransferencia > 0`, renglón `Salió del banco: adelantos por transferencia` con detalle `N en el día · no sale de la caja`.
+- [x] CuentasEmpleados: componente `AdelantoTransferencia` (monto, motivo, checkbox de confirmación, botón "Registrar adelanto"), visible si `admin && cuenta.empleado.cuentaActivadaAt && cuenta.empleado.activo`. Envía con `enviar('/api/retiros', {categoria:'adelanto', metodoPago:'transferencia', beneficiarioId: empleadoId, monto, motivo})`, luego `setAviso` + `actualizar()`.
+- [x] Verificación navegador (admin): registrar adelanto por transferencia → aparece en historial de la cuenta y en Cierre con renglón de banco; "Debe haber en la caja" no cambia.
