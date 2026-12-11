@@ -11,6 +11,7 @@ import {
   calcularDia,
   calcularQuincena,
   conSalida,
+  EXTRA_HORA_FIJA,
   NominaCalculoError,
   novedadVigente,
   periodoDeFecha,
@@ -156,7 +157,8 @@ function main() {
     fichas: [ficha],
     novedades: [] as Novedad[],
     pendientes: [] as PendienteDocumento[],
-    pagosPrevios: [] as PagoPrevio[]
+    pagosPrevios: [] as PagoPrevio[],
+    extraHoraFija: null // estas pruebas cubren el cálculo por sueldo
   };
   const q = (o: Partial<Parameters<typeof calcularQuincena>[0]>) =>
     calcularQuincena({ ...base, ...o });
@@ -358,8 +360,54 @@ function salidaAMitad() {
   const completa = calcularQuincena({ ...base, fichas: [f] });
   assert.equal(completa.lineas.base.toFixed(2), '240.00');
 }
+function extraFija() {
+  const H = { entrada: '12:00', salida: '21:00', almuerzoMin: 60 };
+  const f: FichaVersion = {
+    id: 'f1',
+    vigenteDesde: '2026-12-01',
+    sueldoMensual: D(600),
+    horario: [null, H, H, H, H, H, H] as HorarioSemanal,
+    activa: true
+  };
+  // martes 1 dic: entra 08:30 y sale 22:30 -> 300 min extra = 5 h
+  const n = [
+    nov({ fecha: '2026-12-01', entradaReal: '08:30', salidaReal: '22:30' })
+  ];
+  const base = {
+    periodo: '2026-12-1',
+    fichas: [f],
+    novedades: n,
+    pendientes: [],
+    pagosPrevios: []
+  };
+  assert.equal(EXTRA_HORA_FIJA, 2);
+  // por defecto: $2 por hora sin importar el sueldo
+  assert.equal(calcularQuincena(base).lineas.extras.toFixed(2), '10.00');
+  assert.equal(
+    calcularQuincena({
+      ...base,
+      fichas: [{ ...f, sueldoMensual: D(1200) }]
+    }).lineas.extras.toFixed(2),
+    '10.00'
+  );
+  // el cálculo por sueldo sigue disponible: 5 h x (600 / 240)
+  assert.equal(
+    calcularQuincena({ ...base, extraHoraFija: null }).lineas.extras.toFixed(2),
+    '12.50'
+  );
+  // lo descontado por llegar tarde no cambia: sigue por sueldo
+  const tarde = [nov({ fecha: '2026-12-01', entradaReal: '13:00' })];
+  assert.equal(
+    calcularQuincena({
+      ...base,
+      novedades: tarde
+    }).lineas.tiempoDescontado.toFixed(2),
+    '2.50'
+  );
+}
 try {
   main();
+  extraFija();
   salidaAMitad();
   console.log('nomina calculo tests passed');
 } catch (e) {
