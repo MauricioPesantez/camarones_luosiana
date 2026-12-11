@@ -114,7 +114,7 @@ Solo el administrador la opera, en **Empleados → Nómina** (`/admin/nomina`).
 
 - Hora = sueldo/240; día = sueldo/30. Tiempo en bloques de 15 minutos. Base = Σ sueldo del día / (2 × días del mes de contrato). Redondeo una sola vez por línea.
 - Un cambio posterior a una quincena ya pagada genera un ajuste en la siguiente (ajustes por pagos previos). Un bruto negativo no es pagable.
-- Operativa, sin IESS. Horas extra a valor normal.
+- Operativa, sin IESS. **Temporal:** cada hora extra vale $2,00 para todos (`EXTRA_HORA_FIJA` en `lib/nomina/calculo.ts`). Con `null` vuelve el valor normal (sueldo ÷ 240). Lo descontado por llegar tarde o salir antes sigue calculándose por sueldo. Cambiar la constante después de pagar una quincena genera ajustes en las quincenas ya pagadas.
 
 ### Efectos en otros módulos
 

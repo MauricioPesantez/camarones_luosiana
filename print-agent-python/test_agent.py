@@ -1,6 +1,8 @@
 import os
 import sys
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -271,6 +273,31 @@ class ScheduleTests(unittest.TestCase):
         self.assertTrue(agent.is_polling_active(23, 21, 4))
         self.assertTrue(agent.is_polling_active(2, 21, 4))
         self.assertFalse(agent.is_polling_active(12, 21, 4))
+
+    def test_no_api_calls_outside_schedule(self):
+        hour = agent.time.localtime().tm_hour
+        config = types.SimpleNamespace(
+            worker_id="test",
+            dry_run=False,
+            poll_active_start_hour=(hour + 2) % 24,
+            poll_active_end_hour=(hour + 3) % 24,
+            poll_time_zone="America/Guayaquil",
+        )
+        worker = agent.Worker(config)
+        worker.api = mock.Mock()
+        sleeps = []
+
+        def fake_sleep(seconds):
+            sleeps.append(seconds)
+            if len(sleeps) >= 3:
+                worker.stopping = True
+
+        with mock.patch.object(agent, "check_printer", return_value=(True, None)), \
+                mock.patch.object(agent.time, "sleep", side_effect=fake_sleep):
+            worker.run()
+
+        # Fuera de horario el agente no toca la API: cualquier llamada despierta la base en Neon.
+        self.assertEqual(worker.api.method_calls, [])
 
 
 class ConfigTests(unittest.TestCase):

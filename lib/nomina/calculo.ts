@@ -28,6 +28,12 @@ const r2 = (d: Prisma.Decimal) =>
   d.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
 const BLOQUE_MIN = 15;
+
+/**
+ * Valor fijo de la hora extra, igual para todos los empleados (decisión temporal del dueño).
+ * Con `null` vuelve el cálculo por sueldo (sueldo ÷ 240 por hora).
+ */
+export const EXTRA_HORA_FIJA: number | null = 2;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export function rangoPeriodo(periodo: string): {
@@ -161,7 +167,8 @@ export function netoTiempo(l: LineasTiempo): Prisma.Decimal {
 export function calcularLineasTiempo(
   periodo: string,
   fichas: FichaVersion[],
-  novedades: Novedad[]
+  novedades: Novedad[],
+  extraHoraFija: number | null = EXTRA_HORA_FIJA
 ): { dias: DiaCalculado[]; lineas: LineasTiempo } {
   const { dias: fechas } = rangoPeriodo(periodo);
   const n = fechas.length;
@@ -175,7 +182,11 @@ export function calcularLineasTiempo(
     if (ficha && dia.contratado) {
       const s = ficha.sueldoMensual;
       base = base.plus(s.div(2 * n));
-      extras = extras.plus(s.times(dia.minutosExtra).div(14400));
+      extras = extras.plus(
+        extraHoraFija === null
+          ? s.times(dia.minutosExtra).div(14400)
+          : D(extraHoraFija).times(dia.minutosExtra).div(60)
+      );
       desc = desc.plus(s.times(dia.minutosDescontados).div(14400));
       if (dia.falta) faltas = faltas.plus(s.div(30));
     }
@@ -276,11 +287,19 @@ export function calcularQuincena(input: {
   pendientes: PendienteDocumento[];
   seleccion?: SeleccionDeuda[];
   pagosPrevios: PagoPrevio[];
+  extraHoraFija?: number | null;
 }): ResultadoQuincena {
   const { periodo, fichas, novedades, pendientes, seleccion, pagosPrevios } =
     input;
+  const extraHoraFija =
+    input.extraHoraFija === undefined ? EXTRA_HORA_FIJA : input.extraHoraFija;
   const { desde, hasta } = rangoPeriodo(periodo);
-  const { dias, lineas } = calcularLineasTiempo(periodo, fichas, novedades);
+  const { dias, lineas } = calcularLineasTiempo(
+    periodo,
+    fichas,
+    novedades,
+    extraHoraFija
+  );
 
   const aplicado = (p: string) =>
     pagosPrevios.reduce((a, pp) => a.plus(pp.ajustesAplicados[p] ?? 0), D(0));
@@ -290,7 +309,8 @@ export function calcularQuincena(input: {
     if (prev.periodo >= periodo || vistos.has(prev.periodo)) continue;
     vistos.add(prev.periodo);
     const hoy = netoTiempo(
-      calcularLineasTiempo(prev.periodo, fichas, novedades).lineas
+      calcularLineasTiempo(prev.periodo, fichas, novedades, extraHoraFija)
+        .lineas
     );
     const monto = r2(
       hoy.minus(netoTiempo(prev.lineas)).minus(aplicado(prev.periodo))
