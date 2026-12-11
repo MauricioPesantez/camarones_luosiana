@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -67,9 +68,13 @@ func entregar(s Solicitud, envio Enviador, amb comprobante.Ambiente, permitidos 
 		return fallo("validacion", "Se requiere el XML autorizado por el SRI")
 	}
 	resumen, err := ride.Resumir(documento)
-	if err != nil || resumen.Tipo != "Factura" || clave.Validar(resumen.ClaveAcceso) != nil ||
+	componentes, errClave := clave.Analizar(resumen.ClaveAcceso)
+	if err != nil || resumen.Tipo != "Factura" || errClave != nil ||
 		resumen.ClaveAcceso != strings.TrimSpace(autorizacion.Numero) {
 		return fallo("validacion", "El XML no corresponde a una factura autorizada válida")
+	}
+	if componentes.Ambiente != string(amb) {
+		return fallo("validacion", "El ambiente de la factura no coincide con el de la Lambda")
 	}
 	pdf, err := ride.Generar(documento, nil)
 	if err != nil {
@@ -83,7 +88,17 @@ func entregar(s Solicitud, envio Enviador, amb comprobante.Ambiente, permitidos 
 		{Nombre: resumen.ClaveAcceso + ".pdf", Tipo: "application/pdf", Datos: pdf},
 	}
 	if err := envio.Enviar(correo, asunto, cuerpo, adjuntos); err != nil {
-		return fallo("transitorio", fmt.Sprintf("No se pudo enviar el correo: %v", err))
+		tipo := "transitorio"
+		var smtpErr *textproto.Error
+		if errors.As(err, &smtpErr) {
+			switch {
+			case smtpErr.Code == 535:
+				tipo = "configuracion"
+			case smtpErr.Code >= 500 && smtpErr.Code < 600:
+				tipo = "validacion"
+			}
+		}
+		return fallo(tipo, fmt.Sprintf("No se pudo enviar el correo: %v", err))
 	}
 	return Respuesta{Enviado: true}
 }
@@ -143,8 +158,9 @@ func mensajeSMTP(de, para, asunto, cuerpo string, adjuntos []Adjunto) ([]byte, e
 	var mensaje bytes.Buffer
 	partes := multipart.NewWriter(&mensaje)
 	tipo := mime.FormatMediaType("multipart/mixed", map[string]string{"boundary": partes.Boundary()})
-	fmt.Fprintf(&mensaje, "From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: %s\r\n\r\n",
-		(&mail.Address{Address: de}).String(), (&mail.Address{Address: para}).String(), mime.QEncoding.Encode("UTF-8", asunto), tipo)
+	fmt.Fprintf(&mensaje, "Date: %s\r\nFrom: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: %s\r\n\r\n",
+		time.Now().UTC().Format(time.RFC1123Z), (&mail.Address{Address: de}).String(), (&mail.Address{Address: para}).String(),
+		mime.QEncoding.Encode("UTF-8", asunto), tipo)
 	if err := escribirParte(partes, "", "text/plain; charset=UTF-8", []byte(cuerpo)); err != nil {
 		return nil, err
 	}

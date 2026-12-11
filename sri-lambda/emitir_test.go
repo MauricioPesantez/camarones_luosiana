@@ -214,11 +214,16 @@ func TestRechazaSolicitudesInvalidasAntesDeEnviar(t *testing.T) {
 
 func clienteDePrueba(t *testing.T) (Config, *sri.Cliente, *sritest.Servidor) {
 	t.Helper()
+	return clienteDePruebaEnAmbiente(t, comprobante.Pruebas)
+}
+
+func clienteDePruebaEnAmbiente(t *testing.T, ambiente comprobante.Ambiente) (Config, *sri.Cliente, *sritest.Servidor) {
+	t.Helper()
 	cfg := Config{
 		RUC: "1700000001001", RazonSocial: "Emisor de prueba", NombreComercial: "Local de prueba",
 		DirMatriz: "Calle de Prueba 1", DirEstablecimiento: "Calle de Prueba 2",
 		ContribuyenteRimpe: comprobante.RimpeNegocioPopular, ObligadoContabilidad: "NO",
-		Ambiente: comprobante.Pruebas,
+		Ambiente: ambiente,
 	}
 	cert, err := sritest.CertificadoDePrueba()
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"net/textproto"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -33,16 +34,16 @@ func (e *envioDePrueba) Enviar(para, asunto, _ string, adjuntos []Adjunto) error
 	return e.err
 }
 
-func solicitudDeEntrega(t *testing.T, correo string) (Solicitud, string) {
+func solicitudDeEntrega(t *testing.T, correo string, ambiente comprobante.Ambiente) (Solicitud, string) {
 	t.Helper()
-	cfg, cliente, _ := clienteDePrueba(t)
+	cfg, cliente, _ := clienteDePruebaEnAmbiente(t, ambiente)
 	r := emitir(t.Context(), cfg, cliente, solicitudDePrueba())
 	exigirAutorizada(t, r, "10.75")
 	return Solicitud{Accion: "entregar", XMLAutorizado: r.XMLAutorizado, Correo: correo}, r.ClaveAcceso
 }
 
 func TestEntregarAdjuntaXmlYPdf(t *testing.T) {
-	s, clave := solicitudDeEntrega(t, "yo@example.com")
+	s, clave := solicitudDeEntrega(t, "yo@example.com", comprobante.Pruebas)
 	envio := &envioDePrueba{}
 	r := entregar(s, envio, comprobante.Pruebas, []string{s.Correo})
 	if !r.Enviado || r.Error != nil || envio.llamadas != 1 || envio.para != s.Correo || !strings.Contains(envio.asunto, "001-002-000000001") {
@@ -70,7 +71,7 @@ func TestEntregarPruebasFueraDeLista(t *testing.T) {
 }
 
 func TestEntregarPruebasDentroDeLista(t *testing.T) {
-	s, _ := solicitudDeEntrega(t, "YO@example.com")
+	s, _ := solicitudDeEntrega(t, "YO@example.com", comprobante.Pruebas)
 	envio := &envioDePrueba{}
 	if r := entregar(s, envio, comprobante.Pruebas, []string{"yo@example.com"}); !r.Enviado || envio.llamadas != 1 {
 		t.Fatalf("La lista debe admitir variaciones de mayúsculas: %+v", r)
@@ -89,7 +90,7 @@ func TestEntregarPruebasSinListaBloquea(t *testing.T) {
 }
 
 func TestEntregarProduccionIgnoraLista(t *testing.T) {
-	s, _ := solicitudDeEntrega(t, "yo@example.com")
+	s, _ := solicitudDeEntrega(t, "yo@example.com", comprobante.Produccion)
 	envio := &envioDePrueba{}
 	if r := entregar(s, envio, comprobante.Produccion, nil); !r.Enviado || envio.llamadas != 1 {
 		t.Fatalf("La entrega de producción no debe requerir lista: %+v", r)
@@ -97,12 +98,39 @@ func TestEntregarProduccionIgnoraLista(t *testing.T) {
 }
 
 func TestEntregarFalloSmtp(t *testing.T) {
-	s, _ := solicitudDeEntrega(t, "yo@example.com")
-	envio := &envioDePrueba{err: errors.New("SMTP no disponible")}
-	r := entregar(s, envio, comprobante.Produccion, nil)
-	exigirError(t, r, "transitorio")
-	if r.Enviado || envio.llamadas != 1 {
-		t.Fatalf("SMTP falló y la entrega no se debe confirmar: %+v", r)
+	s, _ := solicitudDeEntrega(t, "yo@example.com", comprobante.Produccion)
+	casos := []struct {
+		tipo string
+		err  error
+	}{
+		{"configuracion", fmt.Errorf("AUTH: %w", &textproto.Error{Code: 535, Msg: "Credenciales inválidas"})},
+		{"validacion", &textproto.Error{Code: 550, Msg: "Buzón inexistente"}},
+		{"transitorio", &textproto.Error{Code: 451, Msg: "Servicio temporalmente ocupado"}},
+		{"transitorio", errors.New("SMTP no disponible")},
+	}
+	for _, caso := range casos {
+		envio := &envioDePrueba{err: caso.err}
+		r := entregar(s, envio, comprobante.Produccion, nil)
+		exigirError(t, r, caso.tipo)
+		if r.Enviado || envio.llamadas != 1 {
+			t.Fatalf("SMTP falló y la entrega no se debe confirmar: %+v", r)
+		}
+	}
+}
+
+func TestEntregarRechazaOtroAmbiente(t *testing.T) {
+	for _, ambiente := range []comprobante.Ambiente{comprobante.Pruebas, comprobante.Produccion} {
+		otro := comprobante.Pruebas
+		if ambiente == comprobante.Pruebas {
+			otro = comprobante.Produccion
+		}
+		s, _ := solicitudDeEntrega(t, "yo@example.com", ambiente)
+		envio := &envioDePrueba{}
+		r := entregar(s, envio, otro, []string{s.Correo})
+		exigirError(t, r, "validacion")
+		if envio.llamadas != 0 {
+			t.Fatal("Una factura de otro ambiente nunca debe llegar al enviador")
+		}
 	}
 }
 
@@ -124,6 +152,9 @@ func TestMensajeSMTPConservaElContenidoDeLosAdjuntos(t *testing.T) {
 	m, err := mail.ReadMessage(bytes.NewReader(mensaje))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := m.Header.Date(); err != nil {
+		t.Fatalf("El mensaje debe llevar una fecha RFC 5322 válida: %v", err)
 	}
 	asunto, err := new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
 	if err != nil || asunto != "Facturación" {
@@ -154,7 +185,7 @@ func TestMensajeSMTPConservaElContenidoDeLosAdjuntos(t *testing.T) {
 
 func TestBarrerHastaQueNoQuedan(t *testing.T) {
 	var llamadas atomic.Int32
-	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	servidor := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.Method != http.MethodPost || req.URL.Path != "/api/facturas/barrido" || req.Header.Get("Authorization") != "Bearer prueba" {
 			t.Errorf("Petición de barrido inesperada: %s %s", req.Method, req.URL.Path)
 		}
@@ -169,7 +200,7 @@ func TestBarrerHastaQueNoQuedan(t *testing.T) {
 
 func TestBarrerSeDetieneAlFallar(t *testing.T) {
 	var llamadas atomic.Int32
-	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	servidor := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		llamadas.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -180,9 +211,24 @@ func TestBarrerSeDetieneAlFallar(t *testing.T) {
 	}
 }
 
+func TestBarrerRechazaConexionSinTLS(t *testing.T) {
+	var llamadas atomic.Int32
+	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		llamadas.Add(1)
+		io.WriteString(w, `{"quedan":false}`)
+	}))
+	defer servidor.Close()
+
+	r := barrer(t.Context(), servidor.URL, "prueba", servidor.Client(), time.Second)
+	if llamadas.Load() != 0 {
+		t.Fatal("El barrido no debe enviar el token por HTTP")
+	}
+	exigirError(t, r, "configuracion")
+}
+
 func TestBarrerRespetaLimite(t *testing.T) {
 	var llamadas atomic.Int32
-	servidor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	servidor := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		llamadas.Add(1)
 		select {
 		case <-req.Context().Done():
@@ -205,7 +251,7 @@ func TestBarrerNoSigueRedirecciones(t *testing.T) {
 		io.WriteString(w, `{"quedan":false}`)
 	}))
 	defer destino.Close()
-	origen := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	origen := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		http.Redirect(w, req, destino.URL, http.StatusTemporaryRedirect)
 	}))
 	defer origen.Close()
@@ -225,7 +271,7 @@ func TestHandlerAccionDesconocida(t *testing.T) {
 
 func TestHandlerBarrerReutilizaSecretoSinCargarFirma(t *testing.T) {
 	var llamadas atomic.Int32
-	pos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	pos := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		llamadas.Add(1)
 		if req.Header.Get("Authorization") != "Bearer prueba" {
 			t.Error("No llegó el token de barrido")
@@ -236,13 +282,16 @@ func TestHandlerBarrerReutilizaSecretoSinCargarFirma(t *testing.T) {
 	t.Setenv("SRI_SECRETO", "secreto-de-prueba")
 	t.Setenv("POS_URL", pos.URL)
 	lecturas := 0
-	runtime := runtimeLambda{leerSecreto: func(_ context.Context, nombre string) (secretoLambda, *ErrorLambda) {
-		lecturas++
-		if nombre != "secreto-de-prueba" {
-			t.Errorf("Nombre inesperado del secreto: %q", nombre)
-		}
-		return secretoLambda{P12: "base64 inválido", PosBarridoToken: "prueba"}, nil
-	}}
+	runtime := runtimeLambda{
+		clienteBarrido: *pos.Client(),
+		leerSecreto: func(_ context.Context, nombre string) (secretoLambda, *ErrorLambda) {
+			lecturas++
+			if nombre != "secreto-de-prueba" {
+				t.Errorf("Nombre inesperado del secreto: %q", nombre)
+			}
+			return secretoLambda{P12: "base64 inválido", PosBarridoToken: "prueba"}, nil
+		},
+	}
 	for range 2 {
 		if r := runtime.despachar(t.Context(), Solicitud{Accion: "barrer"}); r.Error != nil {
 			t.Fatalf("El barrido debe funcionar sin poder cargar la firma: %+v", r)

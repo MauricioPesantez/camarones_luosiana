@@ -9,6 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
 	github.com/aws/smithy-go v1.29.0
+	software.sslmate.com/src/go-pkcs12 v0.7.4
 )
 
 require (
@@ -25,5 +26,4 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 // indirect
 	github.com/cB-Sigma/xsd v1.0.0 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
-	software.sslmate.com/src/go-pkcs12 v0.7.4 // indirect
 )

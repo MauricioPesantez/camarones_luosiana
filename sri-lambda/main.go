@@ -34,11 +34,12 @@ type secretoLambda struct {
 }
 
 type runtimeLambda struct {
-	mu          sync.Mutex
-	leerSecreto func(context.Context, string) (secretoLambda, *ErrorLambda)
-	secreto     *secretoLambda
-	certificado *certificado.Certificado
-	cliente     *sri.Cliente
+	mu             sync.Mutex
+	leerSecreto    func(context.Context, string) (secretoLambda, *ErrorLambda)
+	secreto        *secretoLambda
+	certificado    *certificado.Certificado
+	cliente        *sri.Cliente
+	clienteBarrido http.Client
 }
 
 var runtimeFacturas = runtimeLambda{leerSecreto: cargarSecreto}
@@ -63,7 +64,7 @@ func (l *runtimeLambda) despachar(ctx context.Context, s Solicitud) Respuesta {
 		return Respuesta{Error: err}
 	}
 	if s.Accion == "barrer" {
-		return barrer(ctx, os.Getenv("POS_URL"), secreto.PosBarridoToken, http.DefaultClient, 50*time.Second)
+		return barrer(ctx, os.Getenv("POS_URL"), secreto.PosBarridoToken, &l.clienteBarrido, 50*time.Second)
 	}
 
 	var ambiente comprobante.Ambiente
@@ -160,7 +161,7 @@ func (l *runtimeLambda) clienteDeEmision(cfg Config, secreto *secretoLambda) (*s
 		if err != nil {
 			return nil, errors.New("No se pudo abrir el certificado .p12")
 		}
-		if cert.Resumen().RUC != cfg.RUC {
+		if ruc := cert.Resumen().RUC; ruc != "" && ruc != cfg.RUC {
 			return nil, errors.New("El RUC del certificado no coincide con el RUC del emisor")
 		}
 		if err := cert.Vigente(time.Now()); err != nil {
@@ -182,9 +183,9 @@ func (l *runtimeLambda) clienteDeEmision(cfg Config, secreto *secretoLambda) (*s
 
 func barrer(ctx context.Context, posURL, token string, cliente *http.Client, limite time.Duration) Respuesta {
 	base, err := url.Parse(strings.TrimSpace(posURL))
-	if err != nil || base.Host == "" || (base.Scheme != "https" && base.Scheme != "http") ||
+	if err != nil || base.Hostname() == "" || base.Scheme != "https" ||
 		base.User != nil || base.RawQuery != "" || base.Fragment != "" || strings.TrimSpace(token) == "" {
-		return fallo("configuracion", "Se requiere una URL del POS y el token de barrido")
+		return fallo("configuracion", "Se requiere una URL HTTPS del POS y el token de barrido")
 	}
 	destino := base.JoinPath("api", "facturas", "barrido").String()
 	sinRedirecciones := *cliente
