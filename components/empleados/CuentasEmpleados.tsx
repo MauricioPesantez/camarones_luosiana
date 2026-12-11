@@ -1,6 +1,11 @@
 'use client';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useId, useState } from 'react';
 import { useAuth } from '@/lib/auth';
+import {
+  CATEGORIA_ADELANTO,
+  METODO_RETIRO_TRANSFERENCIA,
+  MONTO_MAXIMO_RETIRO
+} from '@/types/retiro';
 import AppShell from '@/components/shell/AppShell';
 import ModalFormulario from '@/components/admin/ModalFormulario';
 import {
@@ -249,6 +254,7 @@ export default function CuentasEmpleados({
               type="button"
               className={botonSecundario}
               onClick={() => abrirCuenta('')}
+              disabled={ocupado}
             >
               ← Todos los empleados
             </button>
@@ -417,6 +423,33 @@ export default function CuentasEmpleados({
                 }
               />
             )}
+            {admin &&
+              cuenta.empleado.cuentaActivadaAt &&
+              cuenta.empleado.activo && (
+                <AdelantoTransferencia
+                  key={cuenta.empleado.id}
+                  ocupado={ocupado}
+                  confirmar={async datos => {
+                    let aviso = '';
+                    await ejecutar(async () => {
+                      const resultado = await enviar<{
+                        impresionError?: string | null;
+                      }>('/api/retiros', {
+                        ...datos,
+                        categoria: CATEGORIA_ADELANTO,
+                        metodoPago: METODO_RETIRO_TRANSFERENCIA,
+                        beneficiarioId: cuenta.empleado.id
+                      });
+                      const mensaje = 'Adelanto por transferencia registrado.';
+                      aviso = resultado.impresionError
+                        ? `${mensaje} ${resultado.impresionError}.`
+                        : mensaje;
+                      await actualizar();
+                    });
+                    return aviso;
+                  }}
+                />
+              )}
             {admin &&
               cuenta.empleado.cuentaActivadaAt &&
               cuenta.pendiente > 0 &&
@@ -755,6 +788,100 @@ function Apertura({
     </form>
   );
 }
+function AdelantoTransferencia({
+  ocupado,
+  confirmar
+}: {
+  ocupado: boolean;
+  confirmar: (datos: { monto: number; motivo: string }) => Promise<string>;
+}) {
+  const id = useId();
+  const [confirmado, setConfirmado] = useState(false);
+  const [aviso, setAviso] = useState('');
+
+  const guardar = async (evento: FormEvent<HTMLFormElement>) => {
+    evento.preventDefault();
+    if (ocupado) return;
+
+    const formulario = evento.currentTarget;
+    const datos = new FormData(formulario);
+    setAviso('');
+    const mensaje = await confirmar({
+      monto: Number(datos.get('monto')),
+      motivo: String(datos.get('motivo')).trim()
+    });
+    if (mensaje) {
+      formulario.reset();
+      setConfirmado(false);
+      setAviso(mensaje);
+    }
+  };
+
+  return (
+    <form
+      aria-labelledby={id}
+      aria-busy={ocupado}
+      onSubmit={guardar}
+      className={tarjeta}
+    >
+      <h2 id={id} className="font-bold">
+        Registrar adelanto por transferencia
+      </h2>
+      <div>
+        <label htmlFor={`${id}-monto`}>Monto transferido ($) *</label>
+        <input
+          id={`${id}-monto`}
+          name="monto"
+          required
+          type="number"
+          inputMode="decimal"
+          min="0.01"
+          max={MONTO_MAXIMO_RETIRO}
+          step="0.01"
+          className={campo}
+          readOnly={ocupado}
+          onChange={() => setConfirmado(false)}
+        />
+      </div>
+      <div>
+        <label htmlFor={`${id}-motivo`}>Motivo *</label>
+        <input
+          id={`${id}-motivo`}
+          name="motivo"
+          required
+          type="text"
+          pattern=".*\S.*"
+          className={campo}
+          readOnly={ocupado}
+          onChange={() => setConfirmado(false)}
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          id={`${id}-confirmacion`}
+          name="confirmacion"
+          required
+          type="checkbox"
+          className="size-4 shrink-0 accent-blue-700"
+          checked={confirmado}
+          disabled={ocupado}
+          onChange={e => setConfirmado(e.target.checked)}
+        />
+        <label
+          htmlFor={`${id}-confirmacion`}
+          className="flex min-h-12 cursor-pointer items-center"
+        >
+          Confirmo que ya hice la transferencia.
+        </label>
+      </div>
+      <AvisoExito texto={aviso} />
+      <button type="submit" className={boton} disabled={ocupado}>
+        {ocupado ? 'Registrando…' : 'Registrar adelanto'}
+      </button>
+    </form>
+  );
+}
+
 function Cierre({
   cuenta,
   ocupado,
