@@ -1,0 +1,31 @@
+{
+  "accion": "emitir",
+  "estab": "001",
+  "ptoEmi": "002",
+  "secuencial": "",
+  "fechaEmision": "",
+  "codigoNumerico": "00000042",
+  "comprador": {
+    "tipoIdentificacion": "05",
+    "identificacion": "",
+    "razonSocial": "Comprador de prueba",
+    "correo": ""
+  },
+  "lineas": [
+    {
+      "codigo": "P01",
+      "descripcion": "Producto de prueba",
+      "cantidad": "2",
+      "precioUnitario": "4.50",
+      "descuento": "0.00"
+    },
+    {
+      "codigo": "P02",
+      "descripcion": "Bebida de prueba",
+      "cantidad": "1",
+      "precioUnitario": "1.75",
+      "descuento": "0.00"
+    }
+  ],
+  "pagos": [{ "formaPago": "01", "total": "10.75" }]
+}

@@ -1,0 +1,24 @@
+{
+  "accion": "emitir",
+  "estab": "001",
+  "ptoEmi": "002",
+  "secuencial": "",
+  "fechaEmision": "",
+  "codigoNumerico": "00000043",
+  "comprador": {
+    "tipoIdentificacion": "05",
+    "identificacion": "",
+    "razonSocial": "Comprador de prueba",
+    "correo": ""
+  },
+  "lineas": [
+    {
+      "codigo": "P03",
+      "descripcion": "Cortesía de prueba",
+      "cantidad": "1",
+      "precioUnitario": "3.50",
+      "descuento": "3.50"
+    }
+  ],
+  "pagos": [{ "formaPago": "01", "total": "0.00" }]
+}

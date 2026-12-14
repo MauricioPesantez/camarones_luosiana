@@ -110,21 +110,27 @@ Mac no funciona.
 
 Se invoca con `lambda:InvokeFunction` y un JSON `{ "accion": ..., ... }`. No tiene URL pública.
 
-| Acción     | Entrada                                                                                                   | Salida                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `emitir`   | Datos de la factura: comprador, líneas, descuentos, pagos, `secuencial`, `fechaEmision`, `codigoNumerico` | `claveAcceso`, `estado`, mensajes SRI, `xmlAutorizado` y `fechaAutorizacion` si autorizó    |
-| `entregar` | `xmlAutorizado`, `correo`                                                                                 | `enviado: true` o error. Genera el RIDE con `ride.Generar` y envía XML + PDF                |
-| `barrer`   | —                                                                                                         | Llama `POST /api/facturas/barrido` del POS hasta que no queden facturas, falle o pasen 50 s |
-| `ride`     | `xmlAutorizado`                                                                                           | PDF en base64, para la descarga del admin                                                   |
+| Acción      | Entrada                                                                                                   | Salida                                                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `emitir`    | Datos de la factura: comprador, líneas, descuentos, pagos, `secuencial`, `fechaEmision`, `codigoNumerico` | `claveAcceso`, `estado`, mensajes SRI, `xmlAutorizado` y `fechaAutorizacion` si autorizó    |
+| `entregar`  | `xmlAutorizado`, `correo`                                                                                 | `enviado: true` o error. Genera el RIDE con `ride.Generar` y envía XML + PDF                |
+| `barrer`    | —                                                                                                         | Llama `POST /api/facturas/barrido` del POS hasta que no queden facturas, falle o pasen 50 s |
+| `ride`      | `xmlAutorizado`                                                                                           | PDF en base64, para la descarga del admin                                                   |
+| `consultar` | La misma solicitud                                                                                        | Como `emitir`, pero solo consulta (`ConsultarDocumento`), sin reenviar                      |
 
-`consultar` no es una acción aparte: `emitir` siempre consulta primero por la clave, así que
-reintentar es llamar a `emitir` otra vez con la misma solicitud.
+Contrato de reintento (verificado en el SDK v0.2.0): la Lambda vuelve a firmar desde la solicitud
+congelada. Es seguro porque `xades.Huella` excluye la firma y el SDK vincula cada autorización con
+el documento por esa huella. Si el SRI tiene **otro** comprobante con la misma clave, el SDK lo
+reporta como `DISCREPANCIA`, que queda visible para revisión y nunca se reintenta sola.
+
+- Recepción **incierta** o inexistente (`PENDIENTE`) → `emitir` (`Reanudar`: reenviar es seguro;
+  43 o 70 pasan a consulta).
+- Recepción **confirmada** (`EN_PROCESO`: RECIBIDA, 43 o 70) → `consultar`, sin reenviar. Un error
+  transitorio nunca la devuelve a `PENDIENTE`.
 
 - La clave sale **determinista** de `fechaEmision + RUC + ambiente + estab + ptoEmi + secuencial
   - codigoNumerico`. El POS guarda esos datos antes de invocar y puede reconstruir la clave para
     reintentar. Nunca se crea una clave nueva para la misma factura.
-- `emitir` sobre una clave que el SRI ya tiene: primero se consulta; si está autorizada se
-  devuelve eso y no se reenvía (ficha 5.10).
 - Los datos del emisor (RUC, razón social, nombre comercial, direcciones, leyenda RIMPE,
   ambiente, algoritmo de firma) van en variables de entorno de la Lambda. El POS no los conoce,
   salvo `estab` y `ptoEmi`, que necesita para el secuencial.
@@ -146,7 +152,8 @@ reintentar es llamar a `emitir` otra vez con la misma solicitud.
 - Comprador: `tipoIdentificacion` (cédula `05`; RUC de persona natural `04`; pasaporte `06`),
   `identificacion`, `razonSocial`, `correo`.
 - Estado: `SOLICITADA` → `PENDIENTE` → `AUTORIZADA` | `DEVUELTA` | `NO_AUTORIZADA` |
-  `EN_PROCESO`, más `CANCELADA` (orden anulada antes de emitir) y `NO_EMITIDA` (los datos de la
+  `EN_PROCESO` | `DISCREPANCIA` (el SRI tiene otro comprobante con la misma clave), más
+  `CANCELADA` (orden anulada antes de emitir) y `NO_EMITIDA` (los datos de la
   orden no permiten armar una factura válida; no se reserva secuencial).
 - `solicitud` (Json): la solicitud fiscal **congelada** al reservar el secuencial. Reintentos,
   barrido y reenvíos usan ese JSON y nunca se reconstruye desde la orden, que puede cambiar.
@@ -196,7 +203,8 @@ cobro responde igual de bien. La interfaz muestra el estado de la factura aparte
 
 `POST /api/facturas/barrido`, protegido con token (patrón de `PRINT_AGENT_TOKEN`):
 
-- `PENDIENTE` y `EN_PROCESO` → `emitir` con la solicitud congelada (consulta primero y solo reenvía si el SRI no la tiene).
+- `PENDIENTE` → `emitir`; `EN_PROCESO` → `consultar`; las dos con la solicitud congelada.
+  `DISCREPANCIA` nunca se reintenta sola.
 - `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` (menos de N intentos) → `entregar`.
 
 Lo dispara EventBridge Scheduler cada 5 minutos invocando la Lambda con `barrer`, que llama al
@@ -224,7 +232,7 @@ transacción: la función de 6.5 devuelve el id de la factura a emitir y la ruta
 ### 6.8 Cambios después de emitir
 
 - Mientras la `Factura` está en `PENDIENTE`, `EN_PROCESO`, `AUTORIZADA`, `DEVUELTA` o
-  `NO_AUTORIZADA`, se bloquea editar items o descuento, corregir el cobro y cambiar el método de
+  `NO_AUTORIZADA` o `DISCREPANCIA`, se bloquea editar items o descuento, corregir el cobro y cambiar el método de
   pago ("La orden tiene factura emitida").
 - Anular una orden con factura `PENDIENTE`, `EN_PROCESO` o `AUTORIZADA` marca `anularEnSri = true`
   y la emisión sigue, porque el SRI pudo haberla recibido. Si termina `AUTORIZADA`, queda como
@@ -308,3 +316,6 @@ dueño; verificarla en el portal del SRI y en el correo. 12. Antes del 2027-02-2
   autorizada.
 - Captura en los dos puntos de cobro (compartido y Digital) y al crear la orden; "Cobrar sin
   factura" si solo falla el guardado de los datos fiscales.
+- Contrato de reintento: `emitir` (`Reanudar`) con recepción incierta y `consultar`
+  (`ConsultarDocumento`) con recepción confirmada; la correspondencia entre la autorización y la
+  solicitud se valida por huella, y si no coincide queda `DISCREPANCIA`.
