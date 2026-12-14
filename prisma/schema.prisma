@@ -121,6 +121,7 @@ model Orden {
   printRevision    Int               @default(0)
   printJobs        PrintJob[]
   pagos            Cobro[]
+  factura          Factura?
   whatsappEntradas WhatsappEntrada[]
   whatsappSalidas  WhatsappSalida[]
 
@@ -128,6 +129,56 @@ model Orden {
   @@index([creadorId])
   @@index([cobradaPorId])
   @@index([tipoOperacion, empleadoId, createdAt])
+}
+
+model Factura {
+  id                 String    @id @default(cuid())
+  ordenId            String    @unique
+  orden              Orden     @relation(fields: [ordenId], references: [id], onDelete: Restrict)
+  ambiente           String
+  estab              String    @db.VarChar(3)
+  ptoEmi             String    @db.VarChar(3)
+  secuencial         Int?
+  fechaEmision       String?   @db.VarChar(10)
+  codigoNumerico     String?   @db.VarChar(8)
+  claveAcceso        String?   @unique @db.VarChar(49)
+  tipoIdentificacion String    @db.VarChar(2)
+  identificacion     String
+  razonSocial        String
+  correo             String
+  estado             String    @default("SOLICITADA")
+  solicitud          Json? // Solicitud fiscal congelada al reservar el secuencial
+  importeTotal       Decimal?  @db.Decimal(10, 2)
+  mensajesSri        Json?
+  intentos           Int       @default(0)
+  ultimoError        String?
+  xmlAutorizado      String?   @db.Text
+  fechaAutorizacion  DateTime?
+  correoEstado       String    @default("PENDIENTE")
+  correoIntentos     Int       @default(0)
+  correoEnviadoAt    DateTime?
+  correoError        String?
+  anularEnSri        Boolean   @default(false)
+  anuladaEnSriAt     DateTime?
+  anuladaEnSriPor    String?
+  solicitadaPorId    String?
+  reservadaHasta     DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([ambiente, estab, ptoEmi, secuencial])
+  @@index([estado])
+  @@index([correoEstado])
+}
+
+model SecuencialFactura {
+  ambiente  String
+  estab     String   @db.VarChar(3)
+  ptoEmi    String   @db.VarChar(3)
+  ultimo    Int
+  updatedAt DateTime @updatedAt
+
+  @@id([ambiente, estab, ptoEmi])
 }
 
 model Cobro {

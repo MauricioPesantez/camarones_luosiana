@@ -3,3 +3,4 @@
 /*.env
 /*.p12
 /*.xml
+__pycache__/

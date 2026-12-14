@@ -35,6 +35,8 @@
     "test:cobro": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/cobro.test.ts",
     "test:monto-caja": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' types/cobro.test.ts",
     "test:liquidacion": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/liquidacion-domicilio.test.ts",
+    "test:facturacion-comprador": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/facturacion/comprador.test.ts",
+    "test:facturacion-solicitud": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/facturacion/solicitud.test.ts",
     "test:cambio-metodo-pago": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/cambio-metodo-pago-route.test.ts",
     "test:corregir-cobro": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/corregir-cobro-route.test.ts",
     "test:edicion-orden": "ts-node --compiler-options '{\"module\":\"CommonJS\",\"moduleResolution\":\"node\"}' lib/edicion-orden.test.ts",

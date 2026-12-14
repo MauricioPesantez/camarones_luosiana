@@ -307,7 +307,7 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     metodoPagoPrevisto: string | null;
     items: {
       productoId: string;
-      nombreProducto: string | null;
+      nombre: string;
       cantidad: number;
       precioUnitario: string;
       precioCarta: string | null;
@@ -330,9 +330,10 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   ): SolicitudFactura; // lanza SolicitudInvalidaError
   ```
 
-- [ ] **Step 1: Escribir las pruebas que fallan** (estilo `node:assert/strict`, como `lib/liquidacion-domicilio.test.ts`)
-  - `comprador.test.ts`: `esCedulaValida('1710034065') === true`, con el último dígito alterado `false`; `esRucPersonaNatural('1728831635001') === true`, `'1790012345001'` (sociedad, tercer dígito 9) `false`; `validarComprador` rechaza el correo sin `@`, el nombre vacío y el tipo `07`, y recorta espacios y pasa el correo a minúsculas.
+- [x] **Step 1: Escribir las pruebas que fallan** (estilo `node:assert/strict`, como `lib/liquidacion-domicilio.test.ts`)
+  - `comprador.test.ts`: `esCedulaValida('1710034065') === true`, con el último dígito alterado `false`; `esRucPersonaNatural('1728831635001') === true`, `'1790012345001'` (sociedad, tercer dígito 9) `false`; `validarComprador` rechaza el nombre vacío y el tipo `07`, y recorta espacios y pasa el correo a minúsculas. El correo exige formato dot-atom ASCII. Rechaza dobles puntos, comillas, comentarios y tildes. Acepta `a+b@gmail.com`.
   - `solicitud.test.ts`:
+    - Una línea con `nombre` vacío o solo espacios lanza `SolicitudInvalidaError`.
     - Local simple: 2 × 4.50 y 1 × 1.75, 1 cobro efectivo 10.75 → líneas `{cantidad:'2',precioUnitario:'4.50',descuento:'0.00'}`…, `pagos == [{formaPago:'01',total:'10.75'}]`, `secuencial == '000000007'` (con `secuencial: 7`).
     - Recargo: `recargo '1.25'` → última línea `{codigo:'ENVASE',descripcion:'Envases',cantidad:'1',precioUnitario:'1.25',descuento:'0.00'}`.
     - Prorrateo: 3 líneas de 3.33 con `descuento '1.00'` → la suma de descuentos es `'1.00'` y la línea con el ajuste es la de mayor subtotal (la primera en empate). Suma de líneas − descuentos = 8.99.
@@ -343,13 +344,15 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     - Pagos que no cuadran con las líneas → lanza `SolicitudInvalidaError`.
     - `infoAdicional` = `{ Orden: '#12', Email: correo }`.
 
-- [ ] **Step 2: Verificar que fallan** — `npm run test:facturacion-comprador` y `npm run test:facturacion-solicitud` → error de módulo no encontrado
+- [x] **Step 2: Verificar que fallan** — `npm run test:facturacion-comprador` y `npm run test:facturacion-solicitud` → error de módulo no encontrado
 
-- [ ] **Step 3: Implementar.** Prisma: agregar los modelos y crear la migración con `npx prisma migrate dev --name facturacion_sri --create-only` contra una base aislada que indique el usuario (no la de producción). Renombrar la carpeta a `20261209000000_facturacion_sri`. Todo en `solicitud.ts` se calcula en centavos enteros (`Math.round(Number(x) * 100)`) y se formatea con `(c / 100).toFixed(2)`. Si el envío es mayor que la parte del método previsto, el resto se descuenta del otro método.
+- [x] **Step 3: Implementar.** Prisma: agregar los modelos y crear la migración `20261209000000_facturacion_sri`. Todo en `solicitud.ts` se calcula en centavos enteros (`Math.round(Number(x) * 100)`) y se formatea con `(c / 100).toFixed(2)`. Si el envío es mayor que la parte del método previsto, el resto se descuenta del otro método.
 
-- [ ] **Step 4: Verificar que pasan** — los dos scripts terminan sin salida de error; `npx tsc --noEmit` limpio
+- [x] **Step 4: Verificar que pasan** — los dos scripts terminan sin salida de error; `tsc --noEmit` limpio con los tipos de Next recién generados en una copia temporal.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): modelo Factura y armado de la solicitud SRI`
+La migración se generó con `prisma migrate diff` entre el esquema anterior y el nuevo. Se aplicaron las 22 migraciones en una instancia desechable de PGlite. Se verificó que la nueva migración conserva las órdenes existentes, inicializa los estados y aplica las restricciones de la factura y el secuencial.
+
+- [x] **Step 5: Commit** — `feat(facturacion): modelo Factura y armado de la solicitud SRI`
 
 ---
 
@@ -441,6 +444,8 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
 
 - [ ] **Step 3: Implementar**
   - `lambda.ts`: `new LambdaClient({ region: SRI_AWS_REGION })` sin credenciales explícitas (rol SSR de Amplify o perfil local), `InvokeCommand` con `abortSignal` de `AbortSignal.timeout(timeoutMs)`; decodificar `Payload`; un `FunctionError` → `LambdaNoDisponibleError`.
+  - En `contrato.ts`, ampliar el contrato de solicitud con las acciones `entregar` y `ride` y los campos `correo` y `xmlAutorizado`. `entregar` recibe ambos campos y `ride` recibe el XML autorizado.
+  - Al preparar `OrdenParaFactura`, incluir el nombre y el precio del producto relacionado en la consulta. Pasar `nombre: item.nombreProducto || item.producto.nombre` y `precioCarta: (item.precioCarta ?? item.producto.precio).toString()`. Si una cortesía carece de precio de carta guardado, se usa el precio vigente del producto. Verificar una orden sin nombre guardado en el ítem y una cortesía sin precio de carta guardado.
   - `emision.ts`: el secuencial se reserva con `upsert` + `increment` sobre `SecuencialFactura`, igual que `allocateDailyOrderNumber`. `codigoNumerico` con `crypto.randomInt(0, 1e8)` rellenado a 8. `prepararFacturaAlCobrar` lee la orden con items y cobros `CONFIRMADO` dentro de la misma `tx`, llama `armarSolicitudFactura` **antes** de reservar el secuencial (si lanza `SolicitudInvalidaError` → `NO_EMITIDA` y retorna `null`), y luego usa `updateMany where { ordenId, estado: 'SOLICITADA' }` como candado y guarda `solicitud`. `emitirFactura` envía `factura.solicitud` tal cual. `emitirFactura` invoca con `accion: accionSri(estado)` (si es `null`, no hace nada) y aplica `cambiosPorRespuesta(estado, r)`; si queda `AUTORIZADA`, encadena `entregarFactura`. `emitirFactura` y `entregarFactura` reclaman la factura al empezar y la liberan en `finally`; si no la reclaman, salen sin hacer nada. `barrerUnaFactura` reclama **una** factura (primero `PENDIENTE`/`EN_PROCESO` con `updatedAt` de más de 1 minuto, luego `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` y `correoIntentos < 5`, nunca con `anularEnSri`), la procesa y dice si quedan más.
   - `app/api/facturas/barrido/route.ts`: `POST` que llama `barrerUnaFactura()` y responde `{ procesada, quedan }`; autoriza copiando `authenticatePrintAgent` de `lib/print-agent-auth.ts` con `FACTURAS_BARRIDO_TOKEN` (extraer un `autenticarToken(request, token)` común si queda idéntico).
   - `amplify.yml`: agregar las 7 variables al `grep`.
