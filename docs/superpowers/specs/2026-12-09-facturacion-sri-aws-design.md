@@ -98,7 +98,7 @@ POS (Amplify, Next)                         AWS
                                     ◄─────   ├─ Secrets Manager: .p12, clave .p12, Gmail
  guarda estado / XML autorizado              ├─► SRI  (celcer | cel)
  ─invoke "entregar"──────────────────────►   └─► smtp.gmail.com:587
- EventBridge Scheduler (5 min) ─► Lambda {barrer} ─HTTP─► /api/facturas/barrido (una factura por llamada)
+ EventBridge Scheduler (30 min, 12:00–21:30) ─► Lambda {barrer} ─HTTP─► /api/facturas/barrido (una factura por llamada)
 ```
 
 ### 6.2 Lambda (sin estado)
@@ -206,7 +206,7 @@ cobro responde igual de bien. La interfaz muestra el estado de la factura aparte
   `DISCREPANCIA` nunca se reintenta sola.
 - `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` (menos de N intentos) → `entregar`.
 
-Lo dispara EventBridge Scheduler cada 5 minutos invocando la Lambda con `barrer`, que llama al
+Lo dispara EventBridge Scheduler cada 30 minutos, de 12:00 a 21:30 en `America/Guayaquil`, invocando la Lambda con `barrer`, que llama al
 endpoint en bucle; cada llamada procesa **una** factura reclamada y responde si quedan más. Se
 descartó _API destination_ porque corta a los 5 s y reintenta. También lo dispara el botón
 "Reintentar" del admin. El correo nunca bloquea ni

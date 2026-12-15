@@ -188,10 +188,32 @@ arn_scheduler=$(aws iam get-role --role-name "$rol_scheduler" --query Role.Arn -
 destino=$(jq -nc --arg funcion "$arn_funcion" --arg rol "$arn_scheduler" \
   '{Arn:$funcion,RoleArn:$rol,Input:"{\"accion\":\"barrer\"}",RetryPolicy:{MaximumRetryAttempts:0}}')
 aws scheduler create-schedule --name "$funcion-barrido" \
-  --schedule-expression 'rate(5 minutes)' --flexible-time-window Mode=OFF --target "$destino"
+  --schedule-expression 'cron(0/30 12-21 * * ? *)' --schedule-expression-timezone America/Guayaquil \
+  --flexible-time-window Mode=OFF --target "$destino"
 ```
 
+El barrido corre cada 30 minutos de 12:00 a 21:30, hora de Ecuador, que es el horario del local más una pasada después del cierre. Fuera de ese horario no hay llamadas al POS ni a la base. El correo de una factura autorizada al cobrar llega en la siguiente pasada, hasta 30 minutos después. Cada pasada dura como máximo 50 segundos; si quedan facturas, siguen en la próxima.
+
 En un entorno local entra como administrador a **Facturas** y usa **Reintentar** en el comprobante. En Amplify ejecuta el recorrido completo del diseño, incluidos cobros locales y digitales, cortesía, fallos de invocación y de correo, y anulación fiscal.
+
+### Resultados en celcer del 15 de diciembre de 2026
+
+Se actualizó `sri-facturacion-dev` en `us-east-1` con el código de `09f3f18`. El POS corrió con una base PostgreSQL local aislada, compradores ficticios y un rango de secuenciales reservado para la prueba. Celcer autorizó los comprobantes de la tabla.
+
+| Caso                           | Resultado                                                                                                                                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cobro QR con factura           | Autorizada `001-002-810958472` por USD 10,75.                                                                                                                                                                                   |
+| Cobro mixto                    | Autorizada `001-002-810958473` por USD 10,75, con USD 5,75 en efectivo y USD 5,00 en transferencia.                                                                                                                             |
+| Domicilio por transferencia    | Autorizada al crear la orden pagada. Comprobante `001-002-810958474` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                            |
+| Domicilio por efectivo         | La factura quedó solicitada hasta el cobro. Se autorizó `001-002-810958475` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                     |
+| Línea `Factura` inválida       | El webhook local rechazó la cédula inválida y dejó la entrada en `INVALIDA`, sin crear una orden.                                                                                                                               |
+| Cortesía y descuento del 100 % | Autorizada `001-002-810958476` por USD 0,00. Las líneas conservaron el precio de carta y el descuento completo.                                                                                                                 |
+| Invocación denegada y barrido  | Una respuesta HTTP 403 simulada en el POS dejó el cobro registrado y la factura en `PENDIENTE`. El barrido autorizado contra la Lambda dev completó `001-002-810958471` con el mismo secuencial.                                |
+| Correo fallido y reenvío       | Tras simular un fallo transitorio, **Reenviar correo** invocó la Lambda dev y Gmail aceptó el mensaje con los adjuntos de `001-002-810958471` para `ember.deleg@gmail.com`. Queda pendiente confirmar la recepción en el buzón. |
+| Edición y anulación            | El descuento posterior a la autorización devolvió 409. Al anular la orden de `001-002-810958472`, el POS mostró **Pendiente de anulación fiscal** y bloqueó el reenvío.                                                         |
+| XML y RIDE                     | La acción `ride` generó un PDF de una página a partir del XML autorizado de `001-002-000000004`. La API del admin también devolvió el XML intacto y un PDF válido para `001-002-810958471`.                                     |
+
+La lista de correos de dev mantiene `ember.deleg@gmail.com` para estas pruebas. Los fallos se simularon solo en el POS local. Las recuperaciones se ejecutaron con la Lambda desplegada y los permisos vigentes.
 
 ## 10–12. Producción y rotación
 

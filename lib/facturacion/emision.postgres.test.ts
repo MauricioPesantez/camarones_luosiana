@@ -376,6 +376,26 @@ async function probarAdministracion(productoId: string) {
   assert.equal(autorizada?.importeTotal, '10.70');
   assert.equal(autorizada?.importeEstimado, false);
   assert.equal(autorizada?.xmlDisponible, true);
+
+  // Una anulación fiscal pendiente no caduca a los 30 días.
+  const vieja = await crearVenta(productoId);
+  const facturaVieja = await prisma.factura.create({
+    data: {
+      ordenId: vieja.id,
+      ...punto,
+      ...comprador,
+      secuencial: 987654,
+      claveAcceso: '8'.repeat(49),
+      estado: 'AUTORIZADA',
+      anularEnSri: true,
+      anuladaEnSriAt: null,
+      createdAt: new Date(Date.now() - 40 * 86_400_000)
+    }
+  });
+  const hay = async (atencion: boolean) =>
+    (await listarFacturas(null, atencion)).some(f => f.id === facturaVieja.id);
+  assert.equal(await hay(true), true);
+  assert.equal(await hay(false), false);
   const nuevoComprador = {
     ...comprador,
     razonSocial: 'Comprador corregido',

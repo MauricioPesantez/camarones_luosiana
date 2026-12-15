@@ -321,7 +321,8 @@ export default function ListaFacturas() {
               id="facturas-desde-ayuda"
               className="w-full text-sm text-slate-600"
             >
-              Si dejas la fecha vacía, se muestran los últimos 30 días.
+              Sin fecha se ven los últimos 30 días, o todas las pendientes si
+              marcas «Requieren atención».
             </p>
           </form>
           <button

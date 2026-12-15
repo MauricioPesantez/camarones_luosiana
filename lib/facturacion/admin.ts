@@ -22,13 +22,15 @@ const ESTADOS_ATENCION = [
 const SIN_ORDEN_COBRADA_HOY = 'No hay una orden cobrada hoy con ese número';
 
 export async function listarFacturas(desde: string | null, atencion: boolean) {
-  const inicio = desde || moverFecha(obtenerFechaEcuador(), -29);
-  const rango = obtenerRangoEcuador(inicio);
-  if (!rango) throw new FacturaAdminError('Fecha inválida', 400);
+  // Sin fecha, "requieren atención" no se limita por antigüedad: las pendientes no caducan.
+  const inicio =
+    desde || (atencion ? null : moverFecha(obtenerFechaEcuador(), -29));
+  const rango = inicio ? obtenerRangoEcuador(inicio) : null;
+  if (inicio && !rango) throw new FacturaAdminError('Fecha inválida', 400);
 
   const ambiente = leerConfiguracionSri()?.ambiente;
   const filtro: Prisma.FacturaWhereInput = {
-    createdAt: { gte: rango.inicio },
+    ...(rango && { createdAt: { gte: rango.inicio } }),
     ...(atencion && {
       OR: [
         { estado: { in: ESTADOS_ATENCION } },
