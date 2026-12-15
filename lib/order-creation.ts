@@ -2,6 +2,12 @@ import 'server-only';
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import { validarComprador } from '@/lib/facturacion/comprador';
+import {
+  emitirDespuesDelCommit,
+  solicitarFactura
+} from '@/lib/facturacion/emision';
+import { facturacionHabilitada } from '@/lib/facturacion/lambda';
 import { PrinterService } from '@/lib/printer';
 import { PUBLIC_PRODUCT_SELECT } from '@/lib/product-select';
 import { ItemSinStock } from '@/types/stock';
@@ -57,7 +63,14 @@ export const ORDEN_INCLUDE = {
   }
 } satisfies Prisma.OrdenInclude;
 
-export class OrdenInvalidaError extends Error {}
+export class OrdenInvalidaError extends Error {
+  constructor(
+    message: string,
+    readonly campo?: string
+  ) {
+    super(message);
+  }
+}
 /** Carrera real entre la validación y el descuento: se puede reintentar. */
 export class StockConflictError extends Error {}
 /** Falta stock para el pedido: reintentar igual no lo resuelve. */
@@ -86,6 +99,20 @@ export async function prepararOrden(
   if ('tipoOperacion' in body && body.tipoOperacion !== 'VENTA_CLIENTE') {
     throw new OrdenInvalidaError(
       'Utiliza el registro de consumos de empleados'
+    );
+  }
+  const factura =
+    body.factura === undefined ? null : validarComprador(body.factura);
+  if (factura && !factura.ok) {
+    throw new OrdenInvalidaError(
+      factura.error,
+      factura.campo ? `factura.${factura.campo}` : 'factura'
+    );
+  }
+  if (factura && (body.empleadoId || !facturacionHabilitada())) {
+    throw new OrdenInvalidaError(
+      'La facturación electrónica no está disponible para esta orden.',
+      'factura'
     );
   }
   const tipoOrden: TipoOrden = body.tipoOrden ?? 'local';
@@ -413,6 +440,7 @@ export async function prepararOrden(
   return {
     actor,
     body,
+    compradorFactura: factura?.comprador ?? null,
     tipoOrden,
     metodoPagoPrevisto,
     costoEnvio,
@@ -852,7 +880,7 @@ export async function crearOrden(
     );
   }
   let preparada: OrdenPreparada;
-  let registrada: OrdenRegistrada;
+  let registrada: OrdenRegistrada & { facturaId: string | null };
   try {
     preparada = await prepararOrden(actor, body, requestUrl);
     registrada = await prisma.$transaction(async tx => {
@@ -868,7 +896,15 @@ export async function crearOrden(
           esperaMotoPos
         );
       }
-      return resultado;
+      const facturaId = preparada.compradorFactura
+        ? await solicitarFactura(
+            tx,
+            resultado.orden.id,
+            preparada.compradorFactura,
+            actor.id
+          )
+        : null;
+      return { ...resultado, facturaId };
     });
   } catch (error) {
     if (
@@ -884,6 +920,7 @@ export async function crearOrden(
     throw error;
   }
   const efectos = await ejecutarEfectosPosteriores(preparada, registrada);
+  await emitirDespuesDelCommit(registrada.facturaId);
   const {
     recargo,
     costoEnvio,

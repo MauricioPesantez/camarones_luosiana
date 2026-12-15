@@ -10,7 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-facturacion-sri-aws-design.md`
 
-**Desvío deliberado del diseño:** la acción `consultar` se funde en `emitir`. `emitir` siempre consulta primero por la clave, así que reintentar es llamar a `emitir` otra vez con la misma solicitud. Hay una acción `ride` extra, solo para la descarga del admin (Task 8).
+**Contrato de reintento (verificado en el SDK v0.2.0):** la Lambda nunca guarda el XML firmado; lo **vuelve a firmar** desde la solicitud congelada. Es seguro porque `xades.Huella` es el SHA-256 del comprobante **sin** la firma, y el SDK vincula cada autorización con el documento por esa huella. La misma solicitud da la misma huella, y una solicitud distinta con la misma clave da `DISCREPANCIA`. Hay dos acciones, según lo que se sabe de la recepción:
+
+- **`emitir`** = `Preparar` + `Reanudar`. Se usa cuando la recepción es **incierta** o nunca ocurrió (`PENDIENTE`). Reenviar es seguro: si el SRI ya lo tenía, responde 43 o 70 y el SDK pasa a consultar.
+- **`consultar`** = `Preparar` + `ConsultarDocumento`, **sin reenviar**. Se usa solo cuando la recepción está **confirmada** (`EN_PROCESO`: RECIBIDA, 43 o 70). El SDK advierte que el SRI responde igual a una clave que nunca recibió y a una en proceso, por eso no se consulta con recepción incierta.
+
+Hay además una acción `ride`, solo para la descarga del admin (Task 8).
 
 ## Global Constraints
 
@@ -35,7 +40,7 @@
 
 ## Review Focus
 
-1. **Respuesta perdida a mitad de emisión** (timeout de la Lambda después de que el SRI recibió): el reintento debe devolver la misma clave y quedar `AUTORIZADA` sin duplicar. Prueba en la Task 1 (`TestEmitirDosVecesMismaClave`).
+1. **Respuesta perdida a mitad de emisión** (corte justo después de que el SRI recibió, consulta mientras sigue en proceso, u otro documento registrado con la misma clave): el reintento devuelve la misma clave y queda `AUTORIZADA` sin duplicar, o `DISCREPANCIA` visible para revisión, nunca autorizada por error. Pruebas en la Task 1 (`TestCorteDespuesDeRecibir`, `TestConsultarMientrasEnProceso`, `TestMismaClaveOtroDocumento`).
 2. **Dos actores sobre la misma factura** (dos cobros simultáneos, el barrido y el botón del admin a la vez, o un reintento de EventBridge): un solo secuencial reservado y una sola invocación a la vez. Pruebas en la Task 5 (`prepararFacturaAlCobrar` es no-op fuera de `SOLICITADA`; `reclamarFactura` devuelve `false` al segundo).
 3. **Centavos del descuento prorrateado** (por ejemplo, descuento de 1.00 sobre tres líneas de 3.33): la suma de líneas debe igualar exacto `importeTotal`. Prueba en la Task 4.
 4. **Domicilio mixto** (transferencia + efectivo con envío): los pagos de la factura suman `total − costoEnvio`, y el envío se descuenta del método `metodoPagoPrevisto`. Prueba en la Task 4.
@@ -50,7 +55,7 @@
 | `sri-lambda/go.mod`, `vendor/`                                      | Módulo Go con el SDK fijado                                                                                                                           |
 | `sri-lambda/contrato.go`                                            | Tipos JSON de entrada y salida (espejo de `lib/facturacion/contrato.ts`)                                                                              |
 | `sri-lambda/armar.go`                                               | `Solicitud` → `*factura.Factura`                                                                                                                      |
-| `sri-lambda/emitir.go`                                              | Acción `emitir`: consultar primero, firmar y enviar si hace falta                                                                                     |
+| `sri-lambda/emitir.go`                                              | Acciones `emitir` y `consultar` según el estado de recepción                                                                                          |
 | `sri-lambda/entregar.go`                                            | Acción `entregar`: RIDE y correo SMTP Gmail, con lista permitida                                                                                      |
 | `sri-lambda/main.go`                                                | Handler Lambda, configuración por entorno, secreto                                                                                                    |
 | `sri-lambda/desplegar.sh`                                           | Compila en Docker y crea o actualiza la función                                                                                                       |
@@ -84,7 +89,7 @@
   type Linea struct{ Codigo, Descripcion, Cantidad, PrecioUnitario, Descuento string }
   type Pago struct{ FormaPago, Total string }
   type Solicitud struct {
-      Accion string // "emitir" | "entregar"
+      Accion string // "emitir" | "consultar" | "entregar" | "barrer" | "ride"
       Estab, PtoEmi, Secuencial, FechaEmision, CodigoNumerico string // Secuencial 9 dígitos; Fecha YYYY-MM-DD; Codigo 8 dígitos
       Comprador Comprador; Lineas []Linea; Pagos []Pago
       InfoAdicional map[string]string
@@ -92,7 +97,7 @@
   }
   type MensajeSri struct{ Identificador, Tipo, Mensaje, InformacionAdicional string }
   type Respuesta struct {
-      ClaveAcceso, Estado, ImporteTotal string // Estado: AUTORIZADO|DEVUELTA|NO_AUTORIZADO|EN_PROCESO
+      ClaveAcceso, Estado, ImporteTotal string // Estado: AUTORIZADO|DEVUELTA|NO_AUTORIZADO|EN_PROCESO|DISCREPANCIA; vacío si Error
       Mensajes []MensajeSri
       XMLAutorizado, FechaAutorizacion string // si autorizó; fecha RFC3339
       Enviado bool                            // solo "entregar"
@@ -101,9 +106,9 @@
   type ErrorLambda struct{ Tipo, Mensaje string } // Tipo: "validacion" | "transitorio" | "configuracion"
   ```
   Etiquetas JSON en camelCase (`claveAcceso`, `fechaEmision`, …).
-- Produces (Go): `func emitir(ctx context.Context, cfg Config, cli *sri.Cliente, s Solicitud) Respuesta`; `type Config struct{ RUC, RazonSocial, NombreComercial, DirMatriz, DirEstablecimiento, ContribuyenteRimpe, ObligadoContabilidad string; Ambiente comprobante.Ambiente }`
+- Produces (Go): `func emitir(ctx context.Context, cfg Config, cli *sri.Cliente, s Solicitud) Respuesta`; `func consultar(ctx context.Context, cfg Config, cli *sri.Cliente, s Solicitud) Respuesta`; `func mapear(res *sri.Resultado, err error) Respuesta`; `type Config struct{ RUC, RazonSocial, NombreComercial, DirMatriz, DirEstablecimiento, ContribuyenteRimpe, ObligadoContabilidad string; Ambiente comprobante.Ambiente }`
 
-- [ ] **Step 1: Crear la rama y traer el arnés**
+- [x] **Step 1: Crear la rama y traer el arnés**
 
 ```bash
 git switch -c feat/facturacion-sri main && git merge --no-edit feat/sri-sdk-celcer
@@ -111,29 +116,40 @@ git switch -c feat/facturacion-sri main && git merge --no-edit feat/sri-sdk-celc
 
 Esperado: merge sin conflictos. Los cambios de nómina sin commitear se quedan en el árbol; no se incluyen en ningún commit de este plan.
 
-- [ ] **Step 2: Escribir las pruebas que fallan** en `sri-lambda/emitir_test.go` con `sritest.Nuevo()` y `sritest.CertificadoDePrueba()` (mismo montaje que el modo `simulador` de `scripts/sri-celcer/main.go`):
+- [x] **Step 2: Escribir las pruebas que fallan** en `sri-lambda/emitir_test.go` con `sritest.Nuevo()` y `sritest.CertificadoDePrueba()` (mismo montaje que el modo `simulador` de `scripts/sri-celcer/main.go`):
   - `TestEmitirCedulaEfectivo`: comprador `05`/cédula válida, 2 líneas `"2" × "4.50"` y `"1" × "1.75"`, pago `01` `"10.75"` → `Estado == "AUTORIZADO"`, `ImporteTotal == "10.75"`, `XMLAutorizado` no vacío, `len(ClaveAcceso) == 49`.
   - `TestEmitirCortesiaEnCero`: 1 línea `"3.50"` con descuento `"3.50"`, pago `01` `"0.00"` → `AUTORIZADO`, `ImporteTotal == "0.00"`.
   - `TestClaveDeterminista`: la misma `Solicitud` armada dos veces → la misma clave; con `CodigoNumerico` distinto → otra clave.
-  - `TestEmitirDosVecesMismaClave`: `emitir` dos veces con la misma `Solicitud` → las dos `AUTORIZADO` con la misma clave, y el simulador registra **un** envío de recepción.
+  - `TestEmitirDosVecesMismaClave`: `emitir` dos veces con la misma `Solicitud` → las dos `AUTORIZADO`, la misma clave, y `sim.Registrado(clave)` sigue con la huella del primer documento (el segundo envío respondió 43).
+  - `TestCorteDespuesDeRecibir`: `sim.FallarProximas(0)` antes del primer `emitir` (el simulador registra el documento y corta la respuesta) → `Error.Tipo == "transitorio"`, `Estado == ""` y `sim.Registrado(clave)` es verdadero. Un segundo `emitir` con la misma `Solicitud` → `AUTORIZADO`, misma clave.
+  - `TestConsultarMientrasEnProceso`: `sim.ConsultasEnProceso = 100` y una `Espera` de 2 consultas → `emitir` devuelve `EN_PROCESO`. `consultar` → `EN_PROCESO`, y `sim.Peticiones()` muestra **1** recepción (no reenvió). Con `sim.ConsultasEnProceso = 0`, `consultar` → `AUTORIZADO`, con 1 recepción todavía.
+  - `TestMismaClaveOtroDocumento`: `emitir` la solicitud A → `AUTORIZADO`. La solicitud B con los mismos `Estab`, `PtoEmi`, `Secuencial`, `FechaEmision` y `CodigoNumerico` pero otra línea → la misma clave. `emitir` B → `DISCREPANCIA`, sin `XMLAutorizado`, con un mensaje que dice que el SRI tiene otro comprobante con esa clave. `consultar` B → `DISCREPANCIA`.
+  - `TestMapearRecepcion` (unitaria sobre `mapear`, sin simulador): `mapear(&sri.Resultado{Estado: sri.EstadoRecibido}, errors.New("corte"))` → `Estado == "EN_PROCESO"` sin `Error`, porque la recepción está confirmada aunque falle la consulta. `mapear(&sri.Resultado{Estado: sri.EstadoFirmado}, errors.New("corte"))` y `mapear(nil, errors.New("corte"))` → `Error.Tipo == "transitorio"` y `Estado == ""`. `mapear(&sri.Resultado{Estado: sri.EstadoAutorizado, Verificado: false}, nil)` → `EN_PROCESO`.
   - `TestPagosNoCuadran`: pagos que suman `"10.00"` con líneas de `"10.75"` → `Error.Tipo == "validacion"` y no se envía nada.
   - `TestLeyendaRimpe`: el `XMLAutorizado` contiene `CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE`.
 
-- [ ] **Step 3: Verificar que fallan**
+- [x] **Step 3: Verificar que fallan**
 
 Run: `docker run --rm -v "$PWD/sri-lambda":/src -w /src golang:1.26 go test ./...`
 Esperado: FAIL (no compila: `emitir` no existe)
 
-- [ ] **Step 4: Implementar `armarFactura(cfg Config, s Solicitud) (*factura.Factura, error)` en `armar.go` y `emitir` en `emitir.go`**
-  - `armar.go`: `factura.LineaIVA(..., comprobante.IVA0)` por línea con su `Descuento`; `f.Calcular()`; `f.GenerarClaveAcceso(s.CodigoNumerico)`. Verificar en el código vendorizado del SDK que ese argumento es el código numérico; si no lo es, construir la clave con la función del SDK que lo acepte. Comparar la suma de `Pagos` contra `ImporteTotal` y devolver error de validación si no coinciden.
-  - `emitir.go`: primero consultar la autorización por clave (la función del SDK que lo hace; buscarla en el código vendorizado); si ya está autorizada, responder sin reenviar. Si no, `cli.Preparar(f)` y `cli.Reanudar(ctx, firmado, nil)`, como en `scripts/sri-celcer/main.go:emitir`. `*sri.ErrorValidacion` → `Tipo "validacion"`; `res == nil` → `Tipo "transitorio"`. Mapear `res.Autorizado()`, `res.Pendiente()` y el resto a los cuatro estados.
+- [x] **Step 4: Implementar `armarFactura(cfg Config, s Solicitud) (*factura.Factura, error)` en `armar.go` y `emitir` en `emitir.go`**
+  - `armar.go`: `factura.LineaIVA(..., comprobante.IVA0)` por línea con su `Descuento`; `f.Calcular()`; `f.GenerarClaveAcceso(s.CodigoNumerico)` (en v0.2.0 el argumento es el código numérico de 8 dígitos). Comparar la suma de `Pagos` contra `ImporteTotal` y devolver error de validación si no coinciden.
+  - `emitir.go`: `emitir` = `armarFactura` → `cli.Preparar(f)` → `cli.Reanudar(ctx, prep.XMLFirmado, nil)`. **No** se consulta antes de enviar. `consultar` = `armarFactura` → `cli.Preparar(f)` → `cli.ConsultarDocumento(ctx, prep.XMLFirmado)`, sin `Enviar`. Ambas responden con `mapear(res, err)`:
+    - `*sri.ErrorValidacion` (de `Preparar`) → `Error{Tipo:"validacion"}`
+    - `res.Estado == EstadoAutorizado` → `AUTORIZADO` con `XMLAutorizado()` y `FechaAutorizacion()`. Solo si `res.Verificado`; un autorizado sin verificar → `EN_PROCESO`.
+    - `EstadoDiscrepancia` → `DISCREPANCIA`, con el texto de `*sri.ErrorDiscrepancia` en `Mensajes`
+    - `EstadoNoAutorizado` → `NO_AUTORIZADO`; `EstadoDevuelto` → `DEVUELTA`
+    - `EstadoRecibido` → `EN_PROCESO`, **aunque `err != nil`**: la recepción está confirmada
+    - `res == nil` o `EstadoFirmado` con error → `Error{Tipo:"transitorio"}` y `Estado` vacío: la recepción es incierta
+    - `Espera` de la Lambda: `{Inicial: 1s, Intervalo: 2s, IntervaloMaximo: 4s, Consultas: 4}`, para responder en menos de ~15 s. Lo que no se resuelve queda `EN_PROCESO` para el barrido.
 
-- [ ] **Step 5: Vendorizar y verificar que pasan**
+- [x] **Step 5: Vendorizar y verificar que pasan**
 
 Run: `docker run --rm -v "$PWD/sri-lambda":/src -w /src golang:1.26 sh -c "go mod tidy && go mod vendor && go vet ./... && go test ./..."`
 Esperado: PASS, `vet` limpio
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add sri-lambda && git commit -m "feat(sri): lambda emitir con el SDK y pruebas contra el simulador"
@@ -151,10 +167,10 @@ git add sri-lambda && git commit -m "feat(sri): lambda emitir con el SDK y prueb
 
 - Consumes: `Solicitud`, `Respuesta`, `emitir` (Task 1)
 - Produces: `func barrer(ctx context.Context, posURL, token string, cliente *http.Client, limite time.Duration) Respuesta` (llama `POST {posURL}/api/facturas/barrido` con `Authorization: Bearer <token>` hasta que la respuesta traiga `quedan:false`, falle o pase `limite`, 50 s en producción); `func entregar(s Solicitud, envio Enviador, amb comprobante.Ambiente, permitidos []string) Respuesta`; `type Enviador interface{ Enviar(para, asunto, cuerpo string, adjuntos []Adjunto) error }`; `type Adjunto struct{ Nombre, Tipo string; Datos []byte }`; `func handler(ctx context.Context, s Solicitud) (Respuesta, error)`. El handler nunca devuelve `error` de Go por fallas de negocio; las pone en `Respuesta.Error`.
-- Entorno de la Lambda: `SRI_AMBIENTE` (`pruebas`|`produccion`), `SRI_EMISOR_RUC`, `SRI_EMISOR_RAZON_SOCIAL`, `SRI_EMISOR_NOMBRE_COMERCIAL`, `SRI_EMISOR_DIR_MATRIZ`, `SRI_EMISOR_DIR_ESTABLECIMIENTO`, `SRI_EMISOR_CONTRIBUYENTE_RIMPE`, `SRI_EMISOR_OBLIGADO_CONTABILIDAD`, `SRI_SECRETO` (nombre en Secrets Manager), `CORREOS_PERMITIDOS` (separados por coma; **obligatoria con `SRI_AMBIENTE=pruebas`**: vacía o ausente bloquea todo envío), `POS_URL` (solo para `barrer`)
+- Entorno de la Lambda: `SRI_AMBIENTE` (`pruebas`|`produccion`), `SRI_EMISOR_RUC`, `SRI_EMISOR_RAZON_SOCIAL`, `SRI_EMISOR_NOMBRE_COMERCIAL`, `SRI_EMISOR_DIR_MATRIZ`, `SRI_EMISOR_DIR_ESTABLECIMIENTO`, `SRI_EMISOR_CONTRIBUYENTE_RIMPE`, `SRI_EMISOR_OBLIGADO_CONTABILIDAD`, `SRI_SECRETO` (nombre en Secrets Manager), `CORREOS_PERMITIDOS` (separados por coma; **obligatoria con `SRI_AMBIENTE=pruebas`**: vacía o ausente bloquea todo envío), `POS_URL` (HTTPS, solo para `barrer`)
 - Secreto JSON: `{"p12": "<base64>", "p12Password": "...", "gmailUsuario": "...", "gmailAppPassword": "...", "posBarridoToken": "..."}`
 
-- [ ] **Step 1: Escribir las pruebas que fallan** en `entregar_test.go` con un `Enviador` falso que guarda lo recibido. El XML autorizado se obtiene emitiendo contra el simulador (helper de la Task 1).
+- [x] **Step 1: Escribir las pruebas que fallan** en `entregar_test.go` con un `Enviador` falso que guarda lo recibido. El XML autorizado se obtiene emitiendo contra el simulador (helper de la Task 1).
   - `TestEntregarAdjuntaXmlYPdf`: `Enviado == true`; 2 adjuntos `<clave>.xml` (`application/xml`) y `<clave>.pdf` (`application/pdf`, empieza con `%PDF`); asunto contiene el número `001-002-000000001`.
   - `TestEntregarPruebasFueraDeLista`: ambiente `Pruebas`, `permitidos = ["yo@x.com"]`, correo `otro@x.com` → `Error.Tipo == "validacion"`, el enviador no se llamó.
   - `TestEntregarPruebasDentroDeLista`: ambiente `Pruebas`, correo `YO@x.com` (sin distinguir mayúsculas) → enviado.
@@ -165,15 +181,15 @@ git add sri-lambda && git commit -m "feat(sri): lambda emitir con el SDK y prueb
   - `TestBarrerSeDetieneAlFallar`: el servidor responde 500 → 1 llamada, `Error.Tipo == "transitorio"`.
   - `TestBarrerRespetaLimite`: el servidor siempre devuelve `quedan:true` y `limite` es 50 ms → termina sin error y con menos de 100 llamadas.
 
-- [ ] **Step 2: Verificar que fallan** (`docker run … go test ./...` → FAIL, no compila)
+- [x] **Step 2: Verificar que fallan** (`docker run … go test ./...` → FAIL, no compila)
 
-- [ ] **Step 3: Implementar**
-  - `entregar.go`: `ride.Generar(xml, nil)`; armar `multipart/mixed` con `mime/multipart` y enviarlo con un `Enviador` SMTP (`net/smtp`, `smtp.gmail.com:587`, `PlainAuth`, STARTTLS) en `gmailEnviador`. Remitente = `gmailUsuario`. El número de factura se lee del XML (`estab-ptoEmi-secuencial`).
-  - `main.go`: en el arranque en frío lee el secreto con `secretsmanager.GetSecretValue`, carga el certificado con `certificado.Cargar` (variante en memoria del SDK, desde el base64), verifica `cert.Vigente(time.Now())` y que el RUC del certificado coincida con `SRI_EMISOR_RUC`; crea `sri.Nuevo(... Algoritmo: xades.SHA1 ...)`. Si falta configuración → `Error.Tipo "configuracion"`. Despacha por `Accion` (`emitir`, `entregar`, `barrer`, y `ride` en la Task 8); una acción desconocida → `validacion`. `barrer` no necesita el certificado: no debe fallar si la firma está vencida.
+- [x] **Step 3: Implementar**
+  - `entregar.go`: `ride.Generar(xml, nil)`; armar `multipart/mixed` con `mime/multipart` y cabecera `Date` en formato RFC 5322, y enviarlo con un `Enviador` SMTP (`net/smtp`, `smtp.gmail.com:587`, `PlainAuth`, STARTTLS) en `gmailEnviador`. Remitente = `gmailUsuario`. El número de factura se lee del XML (`estab-ptoEmi-secuencial`).
+  - `main.go`: en el arranque en frío lee el secreto con `secretsmanager.GetSecretValue`, carga el certificado con `certificado.Cargar` (variante en memoria del SDK, desde el base64), verifica `cert.Vigente(time.Now())` y, si el certificado declara un RUC, comprueba que coincida con `SRI_EMISOR_RUC`; crea `sri.Nuevo(... Algoritmo: xades.SHA1 ...)`. Si falta configuración → `Error.Tipo "configuracion"`. Despacha por `Accion` (`emitir`, `consultar`, `entregar`, `barrer` y `ride` en la Task 8); una acción desconocida → `validacion`. `barrer` no necesita el certificado: no debe fallar si la firma está vencida.
 
-- [ ] **Step 4: Verificar que pasan** (`docker run … go vet ./... && go test ./...` → PASS)
+- [x] **Step 4: Verificar que pasan** (`docker run … go vet ./... && go test ./...` → PASS)
 
-- [ ] **Step 5: Commit** — `feat(sri): lambda entregar con RIDE y Gmail`
+- [x] **Step 5: Commit** — `feat(sri): lambda entregar con RIDE y Gmail`
 
 ---
 
@@ -187,22 +203,33 @@ git add sri-lambda && git commit -m "feat(sri): lambda emitir con el SDK y prueb
 
 - Produces: `./sri-lambda/desplegar.sh <dev|prod>`. Crea la función `sri-facturacion-<amb>` si no existe (con rol `sri-facturacion-<amb>-rol`) o actualiza el código. Usa `aws` CLI y la región de `AWS_REGION`.
 
-- [ ] **Step 1: Escribir `desplegar.sh`.** Usa `set -euo pipefail`. Compila con `docker run --rm -v … golang:1.26 sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ."`, empaqueta `zip function.zip bootstrap` y, según exista la función, `aws lambda create-function --runtime provided.al2023 --architectures arm64 --handler bootstrap --timeout 60 --memory-size 256` o `aws lambda update-function-code`. Solo crea el rol si no existe; su política permite los logs y `secretsmanager:GetSecretValue` sobre `arn:…:secret:sri-facturacion/<amb>-*`. Las variables de entorno de la función se leen de `sri-lambda/<amb>.env`, ignorado por git; el repo lleva `sri-lambda/dev.env.example`.
+- [x] **Step 1: Escribir `desplegar.sh`.** Usa `set -euo pipefail`. Compila con `docker run --rm -v … golang:1.26 sh -c "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ."`, empaqueta `zip function.zip bootstrap` y, según exista la función, `aws lambda create-function --runtime provided.al2023 --architectures arm64 --handler bootstrap --timeout 60 --memory-size 256` o `aws lambda update-function-code`. Solo crea el rol si no existe; su política permite los logs y `secretsmanager:GetSecretValue` sobre `arn:…:secret:sri-facturacion/<amb>-*`. Las variables de entorno de la función se leen de `sri-lambda/<amb>.env`, ignorado por git; el repo lleva `sri-lambda/dev.env.example`.
 
-- [ ] **Step 2: Escribir `docs/FACTURACION.md`** con los pasos 1 a 12 de la sección 7 del diseño como comandos concretos:
+- [x] **Step 2: Escribir `docs/FACTURACION.md`** con los pasos 1 a 12 de la sección 7 del diseño como comandos concretos:
   - `aws secretsmanager create-secret --name sri-facturacion/dev --secret-string file://…`, con el JSON armado por un script que lee la `.p12` del disco y pide las contraseñas con `osascript`, como `scripts/sri-celcer/correr.sh`. El secreto no aparece en la línea de comandos ni en el historial.
   - Rol de cómputo SSR de Amplify **por rama**: la rama de producción con `lambda:InvokeFunction` solo sobre `sri-facturacion-prod`, la de pruebas solo sobre `-dev`. En local, perfil AWS del desarrollador con permiso solo sobre `-dev`.
-  - EventBridge **Scheduler** `rate(5 minutes)` → destino Lambda `sri-facturacion-<amb>` con entrada `{"accion":"barrer"}`, rol del Scheduler con `lambda:InvokeFunction` sobre esa función y política de reintentos 0 (el siguiente tick ya reintenta). Se descarta _API destination_: corta a los 5 s y reintenta, lo que duplicaría barridos. Solo para prod y para el POS de pruebas en Amplify; con el POS en `localhost` el barrido se prueba con el botón del admin.
-  - Renovación de la firma antes del 2027-02-28.
+  - EventBridge **Scheduler** `cron(0/30 12-21 * * ? *)` en `America/Guayaquil` (horario del local más una pasada tras el cierre) → destino Lambda `sri-facturacion-<amb>` con entrada `{"accion":"barrer"}`, rol del Scheduler con `lambda:InvokeFunction` sobre esa función y política de reintentos 0 (el siguiente tick ya reintenta). Se descarta _API destination_: corta a los 5 s y reintenta, lo que duplicaría barridos. Solo para prod y para el POS de pruebas en Amplify; con el POS en `localhost` el barrido se prueba con el botón del admin.
+  - Lista inicial en `sri-lambda/dev.env.example` para copiar a `dev.env`: `CORREOS_PERMITIDOS=ember.deleg@gmail.com`.
+  - Renovar la firma antes del 2027-02-28. Después de actualizar el certificado o la contraseña de Gmail en Secrets Manager, cambiar la descripción de la Lambda para que las nuevas instancias lean el secreto actualizado. Esperar a que termine el cambio antes de probar con una nueva invocación. Usar primero la función de pruebas y repetir para producción cuando corresponda:
 
-- [ ] **Step 3: Desplegar dev y probar (lo corre el dueño o el agente con credenciales vigentes)**
+    ```bash
+    funcion=sri-facturacion-dev
+    aws lambda update-function-configuration --function-name "$funcion" \
+      --description "Facturación SRI. Secreto actualizado $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      --query LastUpdateStatus --output text
+    aws lambda wait function-updated --function-name "$funcion"
+    ```
 
-Run: `./sri-lambda/desplegar.sh dev && aws lambda invoke --function-name sri-facturacion-dev --cli-binary-format raw-in-base64-out --payload file://sri-lambda/eventos/emitir-cedula.json /dev/stdout`
-Esperado: `"estado":"AUTORIZADO"` contra celcer. Usar secuenciales nuevos (los 1 a 3 del 001-002 ya están usados en celcer).
+- [x] **Step 3: Desplegar dev y probar (lo corre el dueño o el agente con credenciales vigentes)**
+
+Run: `./sri-lambda/desplegar.sh dev` y ejecutar la prueba de humo de `docs/FACTURACION.md` con los eventos completados para la fecha, el comprador y el punto de emisión de pruebas.
+Esperado: `"estado":"AUTORIZADO"` contra celcer. Usar secuenciales nuevos. Los secuenciales 1 a 6 del punto 001-002 ya se usaron en celcer.
+
+Resultado del 13 y 14 de diciembre de 2026. `sri-facturacion-dev` está activa en `us-east-1` con el rol y el secreto de pruebas. `celcer` autorizó efectivo `001-002-000000004` por USD 10,75, transferencia `001-002-000000005` por USD 10,75 y cortesía `001-002-000000006` por USD 0,00. Se verificó el XML autorizado en los tres casos. Para efectivo, tras actualizar la credencial SMTP y renovar las instancias de la Lambda, `entregar` devolvió `enviado: true` y el usuario confirmó que recibió el XML y el RIDE en PDF.
 
 Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el correo llega con XML y PDF. Si Gmail bloquea el inicio de sesión desde AWS, detener el plan y avisar (riesgo del diseño §9).
 
-- [ ] **Step 4: Commit** — `feat(sri): script de despliegue y manual de facturación`
+- [x] **Step 4: Commit** — `feat(sri): script de despliegue y manual de facturación`
 
 ---
 
@@ -233,7 +260,7 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     identificacion String
     razonSocial String
     correo String
-    estado String @default("SOLICITADA") // SOLICITADA|NO_EMITIDA|PENDIENTE|EN_PROCESO|AUTORIZADA|DEVUELTA|NO_AUTORIZADA|CANCELADA
+    estado String @default("SOLICITADA") // SOLICITADA|NO_EMITIDA|PENDIENTE|EN_PROCESO|AUTORIZADA|DEVUELTA|NO_AUTORIZADA|DISCREPANCIA|CANCELADA
     solicitud Json? // SolicitudFactura congelada al reservar el secuencial
     importeTotal Decimal? @db.Decimal(10, 2)
     mensajesSri Json?
@@ -265,7 +292,7 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     @@id([ambiente, estab, ptoEmi])
   }
   ```
-- Produces (`contrato.ts`): los tipos de la Task 1 en TS, con los mismos nombres JSON: `SolicitudFactura`, `CompradorFactura`, `LineaFactura`, `PagoFactura`, `RespuestaSri`, `EstadoSri = 'AUTORIZADO'|'DEVUELTA'|'NO_AUTORIZADO'|'EN_PROCESO'`, `ErrorLambda`.
+- Produces (`contrato.ts`): los tipos de la Task 1 en TS, con los mismos nombres JSON: `SolicitudFactura`, `CompradorFactura`, `LineaFactura`, `PagoFactura`, `RespuestaSri`, `EstadoSri = 'AUTORIZADO'|'DEVUELTA'|'NO_AUTORIZADO'|'EN_PROCESO'|'DISCREPANCIA'`, `ErrorLambda`.
 - Produces (`comprador.ts`): `validarComprador(input: unknown): { ok: true; comprador: CompradorFactura } | { ok: false; error: string }`; `esCedulaValida(c: string): boolean` (módulo 10, provincia 01–24 o 30); `esRucPersonaNatural(r: string): boolean` (13 dígitos, tercer dígito < 6, termina en `001`, sus primeros 10 son cédula válida).
 - Produces (`solicitud.ts`):
 
@@ -280,7 +307,7 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     metodoPagoPrevisto: string | null;
     items: {
       productoId: string;
-      nombreProducto: string | null;
+      nombre: string;
       cantidad: number;
       precioUnitario: string;
       precioCarta: string | null;
@@ -300,12 +327,13 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   export function armarSolicitudFactura(
     orden: OrdenParaFactura,
     f: FacturaReservada
-  ): SolicitudFactura; // lanza SolicitudInvalidaError
+  ): SolicitudEmision; // lanza SolicitudInvalidaError
   ```
 
-- [ ] **Step 1: Escribir las pruebas que fallan** (estilo `node:assert/strict`, como `lib/liquidacion-domicilio.test.ts`)
-  - `comprador.test.ts`: `esCedulaValida('1710034065') === true`, con el último dígito alterado `false`; `esRucPersonaNatural('1728831635001') === true`, `'1790012345001'` (sociedad, tercer dígito 9) `false`; `validarComprador` rechaza el correo sin `@`, el nombre vacío y el tipo `07`, y recorta espacios y pasa el correo a minúsculas.
+- [x] **Step 1: Escribir las pruebas que fallan** (estilo `node:assert/strict`, como `lib/liquidacion-domicilio.test.ts`)
+  - `comprador.test.ts`: `esCedulaValida('1710034065') === true`, con el último dígito alterado `false`; `esRucPersonaNatural('1728831635001') === true`, `'1790012345001'` (sociedad, tercer dígito 9) `false`; `validarComprador` rechaza el nombre vacío y el tipo `07`, y recorta espacios y pasa el correo a minúsculas. El correo exige formato dot-atom ASCII. Rechaza dobles puntos, comillas, comentarios y tildes. Acepta `a+b@gmail.com`.
   - `solicitud.test.ts`:
+    - Una línea con `nombre` vacío o solo espacios lanza `SolicitudInvalidaError`.
     - Local simple: 2 × 4.50 y 1 × 1.75, 1 cobro efectivo 10.75 → líneas `{cantidad:'2',precioUnitario:'4.50',descuento:'0.00'}`…, `pagos == [{formaPago:'01',total:'10.75'}]`, `secuencial == '000000007'` (con `secuencial: 7`).
     - Recargo: `recargo '1.25'` → última línea `{codigo:'ENVASE',descripcion:'Envases',cantidad:'1',precioUnitario:'1.25',descuento:'0.00'}`.
     - Prorrateo: 3 líneas de 3.33 con `descuento '1.00'` → la suma de descuentos es `'1.00'` y la línea con el ajuste es la de mayor subtotal (la primera en empate). Suma de líneas − descuentos = 8.99.
@@ -316,13 +344,15 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     - Pagos que no cuadran con las líneas → lanza `SolicitudInvalidaError`.
     - `infoAdicional` = `{ Orden: '#12', Email: correo }`.
 
-- [ ] **Step 2: Verificar que fallan** — `npm run test:facturacion-comprador` y `npm run test:facturacion-solicitud` → error de módulo no encontrado
+- [x] **Step 2: Verificar que fallan** — `npm run test:facturacion-comprador` y `npm run test:facturacion-solicitud` → error de módulo no encontrado
 
-- [ ] **Step 3: Implementar.** Prisma: agregar los modelos y crear la migración con `npx prisma migrate dev --name facturacion_sri --create-only` contra una base aislada que indique el usuario (no la de producción). Renombrar la carpeta a `20261209000000_facturacion_sri`. Todo en `solicitud.ts` se calcula en centavos enteros (`Math.round(Number(x) * 100)`) y se formatea con `(c / 100).toFixed(2)`. Si el envío es mayor que la parte del método previsto, el resto se descuenta del otro método.
+- [x] **Step 3: Implementar.** Prisma: agregar los modelos y crear la migración `20261209000000_facturacion_sri`. Todo en `solicitud.ts` se calcula en centavos enteros (`Math.round(Number(x) * 100)`) y se formatea con `(c / 100).toFixed(2)`. Si el envío es mayor que la parte del método previsto, el resto se descuenta del otro método.
 
-- [ ] **Step 4: Verificar que pasan** — los dos scripts terminan sin salida de error; `npx tsc --noEmit` limpio
+- [x] **Step 4: Verificar que pasan** — los dos scripts terminan sin salida de error; `tsc --noEmit` limpio con los tipos de Next recién generados en una copia temporal.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): modelo Factura y armado de la solicitud SRI`
+La migración se generó con `prisma migrate diff` entre el esquema anterior y el nuevo. Se aplicaron las 22 migraciones en una instancia desechable de PGlite. Se verificó que la nueva migración conserva las órdenes existentes, inicializa los estados y aplica las restricciones de la factura y el secuencial.
+
+- [x] **Step 5: Commit** — `feat(facturacion): modelo Factura y armado de la solicitud SRI`
 
 ---
 
@@ -339,7 +369,10 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
 - Produces:
   ```ts
   // estado.ts
-  export function cambiosPorRespuesta(r: RespuestaSri): {
+  export function cambiosPorRespuesta(
+    actual: string,
+    r: RespuestaSri
+  ): {
     estado: string;
     claveAcceso?: string;
     xmlAutorizado?: string;
@@ -350,9 +383,10 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   };
   export function facturaBloqueaEdicion(
     estado: string | null | undefined
-  ): boolean; // true en PENDIENTE|EN_PROCESO|AUTORIZADA|DEVUELTA|NO_AUTORIZADA; false en SOLICITADA|NO_EMITIDA|CANCELADA|null
+  ): boolean; // true en PENDIENTE|EN_PROCESO|AUTORIZADA|DEVUELTA|NO_AUTORIZADA|DISCREPANCIA; false en SOLICITADA|NO_EMITIDA|CANCELADA|null
+  export function accionSri(estado: string): 'emitir' | 'consultar' | null; // PENDIENTE→emitir, EN_PROCESO→consultar, resto→null (DISCREPANCIA nunca se reintenta sola)
   // lambda.ts
-  export function facturacionHabilitada(): boolean; // FACTURACION_ENABLED === 'true'
+  export function facturacionHabilitada(): boolean; // exige activación, ambiente, punto, función y región válidos
   export class LambdaNoDisponibleError extends Error {}
   export async function invocarSri(
     payload: object,
@@ -381,20 +415,23 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   export async function reclamarFactura(
     facturaId: string,
     segundos?: number
-  ): Promise<boolean>; // updateMany where reservadaHasta null o vencida; 60 s por defecto
-  export async function liberarFactura(facturaId: string): Promise<void>;
+  ): Promise<Date | null>; // devuelve el vencimiento de la reserva o null si no la obtuvo
+  export async function liberarFactura(
+    facturaId: string,
+    reservadaHasta: Date
+  ): Promise<void>; // libera si el vencimiento sigue perteneciendo al mismo proceso
   export async function barrerUnaFactura(): Promise<{
     procesada: string | null;
     quedan: boolean;
   }>;
   export function emitirDespuesDelCommit(
     facturaId: string | null
-  ): Promise<void>; // emitir + entregar, con log de errores
+  ): Promise<void>; // intenta la emisión por hasta 10 s y deja el correo al barrido
   ```
 - Variables del POS: `FACTURACION_ENABLED`, `SRI_LAMBDA_NOMBRE`, `SRI_AMBIENTE`, `SRI_ESTAB`, `SRI_PTO_EMI`, `SRI_AWS_REGION`, `FACTURAS_BARRIDO_TOKEN`
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
-  - `estado.test.ts`: `AUTORIZADO` → `estado 'AUTORIZADA'` con xml y fecha; `DEVUELTA` → `'DEVUELTA'` con `ultimoError` = primer mensaje; `NO_AUTORIZADO` → `'NO_AUTORIZADA'`; `EN_PROCESO` → `'EN_PROCESO'`; `Error.Tipo 'transitorio'` → `'PENDIENTE'`; `'validacion'` → `'DEVUELTA'` con el mensaje. `facturaBloqueaEdicion('SOLICITADA') === false`, `('NO_EMITIDA') === false`, `('PENDIENTE') === true`, `('AUTORIZADA') === true`, `(null) === false`.
+- [x] **Step 1: Escribir las pruebas que fallan**
+  - `estado.test.ts`: `AUTORIZADO` → `estado 'AUTORIZADA'` con xml y fecha; `DEVUELTA` → `'DEVUELTA'` con `ultimoError` = primer mensaje; `NO_AUTORIZADO` → `'NO_AUTORIZADA'`; `EN_PROCESO` → `'EN_PROCESO'`; `DISCREPANCIA` → `'DISCREPANCIA'` con `ultimoError`; `'validacion'` → `'DEVUELTA'` con el mensaje. Error `'transitorio'` **conserva el estado actual**: `cambiosPorRespuesta('PENDIENTE', transitorio).estado === 'PENDIENTE'` y `cambiosPorRespuesta('EN_PROCESO', transitorio).estado === 'EN_PROCESO'` (una recepción confirmada nunca vuelve a incierta). `accionSri('PENDIENTE') === 'emitir'`, `('EN_PROCESO') === 'consultar'`, `('DISCREPANCIA') === null`. `facturaBloqueaEdicion('DISCREPANCIA') === true`. `facturaBloqueaEdicion('SOLICITADA') === false`, `('NO_EMITIDA') === false`, `('PENDIENTE') === true`, `('AUTORIZADA') === true`, `(null) === false`.
   - `emision.postgres.test.ts` (patrón de `lib/whatsapp-orden.postgres.test.ts`, con base aislada):
     - `prepararFacturaAlCobrar` sobre `SOLICITADA` → `PENDIENTE`, `secuencial 1`, `codigoNumerico` de 8 dígitos, `fechaEmision` de hoy en Guayaquil y `solicitud` guardada con `secuencial '000000001'`. Una segunda llamada → `null` y el secuencial sigue en 1.
     - Solicitud congelada: después de reservar, cambiar el `metodoPago` del cobro a transferencia (como la corrección de cobro) → `emitirFactura` invoca con `pagos [{'01',…}]`, el original.
@@ -402,21 +439,27 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
     - Dos órdenes → secuenciales 1 y 2.
     - Orden sin `Factura` o con `tipoOperacion` de consumo → `null`.
     - `solicitarFactura` sobre una orden ya pagada → devuelve el id, ya `PENDIENTE`. Sobre una orden con factura `AUTORIZADA` → lanza.
-    - `emitirFactura` con `invocarSri` simulado (inyectado con una variable de módulo de prueba) que lanza `LambdaNoDisponibleError` → sigue `PENDIENTE`, `intentos 1` y `reservadaHasta` liberado.
-    - `reclamarFactura` dos veces seguidas → `true` y luego `false`; con `reservadaHasta` vencido → `true`. `emitirFactura` sobre una factura reclamada por otro → no invoca la Lambda.
+    - `emitirFactura` con el transporte de AWS simulado y un fallo de invocación → sigue `PENDIENTE`, `intentos 1` y `reservadaHasta` liberado.
+    - `reclamarFactura` dos veces seguidas devuelve el vencimiento y luego `null`. Con la reserva vencida, devuelve un nuevo vencimiento. Una liberación tardía conserva el candado nuevo y la emisión omite una factura reclamada por otro proceso.
     - `barrerUnaFactura` con dos `PENDIENTE` → procesa una y responde `quedan: true`; la segunda llamada → `quedan: false`.
 
-- [ ] **Step 2: Verificar que fallan** — `npm run test:facturacion-estado` → error de módulo no encontrado
+- [x] **Step 2: Verificar que fallan** — las pruebas de estados y del flujo con PostgreSQL fallaron antes de agregar las funciones que ejercitan.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
   - `lambda.ts`: `new LambdaClient({ region: SRI_AWS_REGION })` sin credenciales explícitas (rol SSR de Amplify o perfil local), `InvokeCommand` con `abortSignal` de `AbortSignal.timeout(timeoutMs)`; decodificar `Payload`; un `FunctionError` → `LambdaNoDisponibleError`.
-  - `emision.ts`: el secuencial se reserva con `upsert` + `increment` sobre `SecuencialFactura`, igual que `allocateDailyOrderNumber`. `codigoNumerico` con `crypto.randomInt(0, 1e8)` rellenado a 8. `prepararFacturaAlCobrar` lee la orden con items y cobros `CONFIRMADO` dentro de la misma `tx`, llama `armarSolicitudFactura` **antes** de reservar el secuencial (si lanza `SolicitudInvalidaError` → `NO_EMITIDA` y retorna `null`), y luego usa `updateMany where { ordenId, estado: 'SOLICITADA' }` como candado y guarda `solicitud`. `emitirFactura` envía `factura.solicitud` tal cual. `emitirFactura` lee la orden con sus items y cobros, arma la solicitud, invoca y aplica `cambiosPorRespuesta`; si queda `AUTORIZADA`, encadena `entregarFactura`. `emitirFactura` y `entregarFactura` reclaman la factura al empezar y la liberan en `finally`; si no la reclaman, salen sin hacer nada. `barrerUnaFactura` reclama **una** factura (primero `PENDIENTE`/`EN_PROCESO` con `updatedAt` de más de 1 minuto, luego `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` y `correoIntentos < 5`, nunca con `anularEnSri`), la procesa y dice si quedan más.
-  - `app/api/facturas/barrido/route.ts`: `POST` que llama `barrerUnaFactura()` y responde `{ procesada, quedan }`; autoriza copiando `authenticatePrintAgent` de `lib/print-agent-auth.ts` con `FACTURAS_BARRIDO_TOKEN` (extraer un `autenticarToken(request, token)` común si queda idéntico).
+  - En `contrato.ts`, ampliar el contrato de solicitud con las acciones `entregar` y `ride` y los campos `correo` y `xmlAutorizado`. `entregar` recibe ambos campos y `ride` recibe el XML autorizado.
+  - Al preparar `OrdenParaFactura`, incluir el nombre y el precio del producto relacionado en la consulta. Pasar `nombre: item.nombreProducto || item.producto.nombre` y `precioCarta: (item.precioCarta ?? item.producto.precio).toString()`. Si una cortesía carece de precio de carta guardado, se usa el precio vigente del producto. Verificar una orden sin nombre guardado en el ítem y una cortesía sin precio de carta guardado.
+  - `emision.ts`: el secuencial se reserva con un incremento atómico sobre `SecuencialFactura`. `codigoNumerico` se genera con `crypto.randomInt(0, 1e8)` y se rellena a 8 dígitos. `prepararFacturaAlCobrar` bloquea la factura en estado `SOLICITADA` con `FOR UPDATE`, lee la orden con items y cobros `CONFIRMADO` y llama `armarSolicitudFactura` **antes** de reservar el secuencial. Si lanza `SolicitudInvalidaError`, guarda `NO_EMITIDA` y retorna `null`. Si la solicitud es válida, guarda el secuencial y la solicitud congelada en la misma transacción. `emitirFactura` envía `factura.solicitud` tal cual. `emitirFactura` invoca con `accion: accionSri(estado)` (si es `null`, no hace nada) y aplica `cambiosPorRespuesta(estado, r)`; si queda `AUTORIZADA`, encadena `entregarFactura`. `emitirFactura` y `entregarFactura` reclaman la factura al empezar y la liberan en `finally`; si no la reclaman, salen sin hacer nada. `barrerUnaFactura` reclama **una** factura (primero `PENDIENTE`/`EN_PROCESO` con `updatedAt` de más de 1 minuto, luego `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` y `correoIntentos < 5`, nunca con `anularEnSri`), la procesa y dice si quedan más.
+  - `app/api/facturas/barrido/route.ts`: `POST` que llama `barrerUnaFactura()` y responde `{ procesada, quedan }`. Reutiliza `authenticatePrintAgent` con `FACTURAS_BARRIDO_TOKEN` explícito. Las facturas con anulación fiscal pendiente siguen su trámite ante el SRI y se excluyen del envío por correo.
   - `amplify.yml`: agregar las 7 variables al `grep`.
 
-- [ ] **Step 4: Verificar que pasan** — `npm run test:facturacion-estado`, `npm run test:facturacion-postgres` (base aislada), `npx tsc --noEmit`
+Verificación del 14 de diciembre de 2026. PostgreSQL aislado y el transporte simulado de AWS cubrieron la solicitud congelada, la reserva concurrente, el cambio de `emitir` a `consultar`, las anulaciones y el barrido con su propio token. El barrido y la emisión fuera del cobro disponen de 25 segundos para emitir o consultar y 10 segundos independientes para entregar. El cobro intenta emitir por hasta 10 segundos después del commit y deja el correo al barrido. El barrido espera un minuto para reintentar fallos transitorios del correo y deja los errores de validación o configuración para revisión. Las reservas se liberan por su vencimiento exacto para proteger el trabajo de un proceso que tomó el relevo.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): emisión, estado y barrido de facturas`
+Con la configuración fiscal incompleta, el POS mantiene el cobro y evita crear o preparar la factura. Las Tareas 6 y 7 usan `facturacionHabilitada()` para que sus rutas sepan si pueden ofrecer facturación. `solicitarFactura` permite volver a `SOLICITADA` desde `NO_EMITIDA` si la orden sigue vigente y la factura carece de secuencial y clave. Limpia `ultimoError` y vuelve a preparar la solicitud con la orden actual. La Tarea 8 conecta este flujo al botón de reintento. El paso 9 del manual incluye el SQL para inicializar el contador antes de habilitar el POS.
+
+- [x] **Step 4: Verificar que pasan** — `npm run test:facturacion-estado`, `npm run test:facturacion-postgres` con PGlite aislado y Lambda simulada, y `tsc --noEmit` con tipos de Next recién generados. También pasaron las pruebas de comprador, solicitud, liquidación y agente de impresión, y ESLint para los archivos afectados.
+
+- [x] **Step 5: Commit** — `feat(facturacion): emisión, estado y barrido de facturas`
 
 ---
 
@@ -424,28 +467,30 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
 
 **Files:**
 
-- Modify: `app/api/admin/ordenes/[id]/corregir-cobro/route.ts`, `app/api/admin/ordenes/[id]/metodo-pago/route.ts`, `lib/order-payment.ts:245-300` (`collectOrderPayment`), `lib/ordenes-por-cobrar.ts:79-120`, `lib/order-creation.ts:858` (`crearOrden`), `app/api/ordenes/aprobacion/aprobar/route.ts:100-175`, `app/api/ordenes/[id]/descuento/route.ts:97`, `app/api/ordenes/[id]/items/route.ts:662`, la anulación (`app/api/ordenes/[id]/anular/route.ts` y `lib/ordenes-anulacion.ts`)
-- Test: `lib/edicion-orden.test.ts` (regla de bloqueo), `lib/facturacion/emision.postgres.test.ts` (anulación)
+- Modify: `app/api/admin/ordenes/[id]/corregir-cobro/route.ts`, `app/api/admin/ordenes/[id]/metodo-pago/route.ts`, `lib/order-payment.ts` (`collectOrderPayment`, compartido por QR y lista), `lib/order-creation.ts` (`crearOrden`), `app/api/ordenes/aprobacion/aprobar/route.ts`, `app/api/ordenes/aprobacion/rechazar/route.ts`, `app/api/ordenes/[id]/descuento/route.ts`, `app/api/ordenes/[id]/items/route.ts`, `app/api/ordenes/[id]/cortesia/route.ts`, `app/api/ordenes/[id]/anular/route.ts`.
+- Test: `lib/por-cobrar.postgres.test.cjs` (cobros, bloqueos y anulación desde el POS), `lib/order-creation.test.ts` (facturación al crear una orden pagada), `lib/edicion-orden-route.test.cjs`, `lib/corregir-cobro-route.test.ts`, `lib/cambio-metodo-pago-route.test.ts` (bloqueos), `lib/facturacion/emision.postgres.test.ts` (respuestas del SRI tras anular).
 
 **Interfaces:**
 
 - Consumes: `prepararFacturaAlCobrar`, `emitirDespuesDelCommit`, `facturaBloqueaEdicion` (Task 5)
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
   - En `emision.postgres.test.ts`, efecto de la anulación (función `marcarFacturaPorAnulacion(tx, ordenId)` en `emision.ts`):
     - `SOLICITADA` o `NO_EMITIDA` → `CANCELADA`.
     - `PENDIENTE`, `EN_PROCESO` o `AUTORIZADA` → `anularEnSri true`, el estado no cambia y la emisión sigue: el SRI pudo haberla recibido.
     - Emisión en curso que luego responde `AUTORIZADO` con `anularEnSri` → queda `AUTORIZADA` + `anularEnSri` ("pendiente de anulación fiscal") y **no** se envía el correo.
     - Emisión en curso que luego responde `DEVUELTA` o `NO_AUTORIZADO` con `anularEnSri` → `anularEnSri` vuelve a `false` (no hay nada que anular).
-  - Para las rutas de items, descuento, corrección de cobro y cambio de método de pago: con factura en `PENDIENTE`, la respuesta es 409 `"La orden tiene factura emitida"`. Usar el harness existente de `lib/edicion-orden-route.test.cjs` y `lib/corregir-cobro-route.test.ts`.
+  - Para las rutas de ítems, descuento, cortesía, corrección de cobro y cambio de método de pago, una factura en `PENDIENTE` debe devolver 409 con `"La orden tiene factura emitida"`. Usar los arneses de `lib/edicion-orden-route.test.cjs`, `lib/corregir-cobro-route.test.ts` y, para cortesía, `lib/por-cobrar.postgres.test.cjs`, que también cubre `AUTORIZADA` y `SOLICITADA`.
 
-- [ ] **Step 2: Verificar que fallan**
+- [x] **Step 2: Verificar que fallan**
 
-- [ ] **Step 3: Implementar.** En cada uno de los 6 lugares, dentro de la transacción y justo después de que la orden queda `cobrada: true`, llamar `const facturaId = facturacionHabilitada() ? await prepararFacturaAlCobrar(tx, ordenId) : null`. Devolver ese id fuera de la transacción y, **después** del commit, `await emitirDespuesDelCommit(facturaId)` con un límite de 10 s. Su error se registra y no cambia la respuesta del cobro. En `items`, `descuento`, `corregir-cobro` y `metodo-pago`, rechazar con 409 si `facturaBloqueaEdicion(orden.factura?.estado)`. En la anulación, `marcarFacturaPorAnulacion(tx, id)` en la misma transacción, junto al paso de cobros a `REEMBOLSO_PENDIENTE`. Los dos casos finales con `anularEnSri` se resuelven dentro de `emitirFactura` al aplicar la respuesta, y `entregarFactura` no envía si `anularEnSri`.
+- [x] **Step 3: Implementar.** En cada punto de cobro, dentro de la transacción y una vez guardados la orden cobrada y sus pagos, llamar `const facturaId = facturacionHabilitada() ? await prepararFacturaAlCobrar(tx, ordenId) : null`. Devolver ese id fuera de la transacción y, **después** del commit, `await emitirDespuesDelCommit(facturaId)` con un límite de 10 s. Su error se registra y no cambia la respuesta del cobro. En `items`, `descuento`, `cortesia`, `corregir-cobro` y `metodo-pago`, rechazar con 409 si `facturaBloqueaEdicion(orden.factura?.estado)`. En la anulación y el rechazo por stock, llamar a `marcarFacturaPorAnulacion(tx, ordenId)` en la misma transacción que actualiza la orden y los cobros a `REEMBOLSO_PENDIENTE` cuando corresponde. Los dos casos finales con `anularEnSri` se resuelven dentro de `emitirFactura` al aplicar la respuesta, y `entregarFactura` no envía si `anularEnSri`.
 
-- [ ] **Step 4: Verificar** — las pruebas nuevas pasan, y también `npm run test:cobro`, `test:por-cobrar`, `test:order-creation`, `test:edicion-orden-route`, `test:whatsapp-postgres` y `npx tsc --noEmit`
+La prueba de creación con transferencia comprueba que el cobro ya se guardó cuando se prepara la factura y que la invocación ocurre después del commit. La captura inicial del comprador en ese flujo corresponde a la Tarea 7. PostgreSQL aislado y Lambda simulada verificaron QR y lista, aprobación con transferencia, descuento e ítems con total cero, bloqueos 409, rechazo y anulación. El rechazo por stock deja la factura `SOLICITADA` en `CANCELADA` sin consumir secuencial. El caso de anulación con una factura en trámite conserva el estado, marca `anularEnSri` y deja el cobro en `REEMBOLSO_PENDIENTE`. La prueba de concurrencia fuerza que un reintento lea la orden después de que la primera petición cobró y verifica que la misma clave recupera el cobro existente.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): emitir al quedar pagada la orden`
+- [x] **Step 4: Verificar** — pasan `test:cobro`, `test:cobro-validaciones`, `test:por-cobrar`, `test:order-creation`, `test:edicion-orden`, `test:edicion-orden-route`, `test:corregir-cobro`, `test:cambio-metodo-pago`, `test:facturacion-estado`, `test:employee-sales-boundaries`, `test:liquidacion`, `test:por-cobrar-postgres`, `test:facturacion-postgres` y `test:whatsapp-postgres`. TypeScript pasó con tipos de Next recién generados. Las pruebas de integración usaron PostgreSQL aislado y Lambda simulada.
+
+- [x] **Step 5: Commit** — `feat(facturacion): emitir al quedar pagada la orden`
 
 ---
 
@@ -466,20 +511,22 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   - `POST /api/ordenes` acepta `factura?: CompradorFactura`. Si no valida → 400 con el error en el campo, y la orden no se crea. Si valida → `crearOrden` llama `solicitarFactura(tx, …)` en su transacción; con transferencia al crear, la orden ya está pagada y la factura sale `PENDIENTE` en el mismo acto.
   - `<DatosFacturaForm valor onCambio error />`: componente controlado sin `fetch` propio; quien lo usa decide cuándo guardar.
 
-- [ ] **Step 1: Escribir las pruebas que fallan** en `lib/order-creation.test.ts`: `factura` con cédula inválida → error de validación que nombra `factura.identificacion`. Y en `lib/whatsapp-pedido.test.ts`:
+- [x] **Step 1: Escribir las pruebas que fallan** en `lib/order-creation.test.ts`: `factura` con cédula inválida → error de validación que nombra `factura.identificacion`. Y en `lib/whatsapp-pedido.test.ts`:
   - `Factura 1710034065 Juan Pérez Ruiz juan@correo.com` → `factura {tipoIdentificacion:'05', identificacion:'1710034065', razonSocial:'Juan Pérez Ruiz', correo:'juan@correo.com'}`
   - Con RUC `1728831635001` → `tipoIdentificacion '04'`
   - `Factura 1710034064 Juan juan@correo.com` (dígito malo) → `ok:false` y el error nombra la línea `Factura`
   - Sin correo → `ok:false`; sin nombre → `ok:false`; dos líneas `Factura` → `ok:false`
   - Un pedido sin línea `Factura` → `factura null` (las pruebas existentes siguen pasando)
 
-- [ ] **Step 2: Verificar que fallan** — `npm run test:whatsapp-pedido`
+- [x] **Step 2: Verificar que fallan** — `npm run test:whatsapp-pedido`
 
-- [ ] **Step 3: Implementar.** En el parser, reconocer `^factura\b` (sin tildes, como `normalizar`) antes de interpretar productos; separar los tokens en identificación (el primero), correo (el que tiene `@`) y nombre (el resto, con el texto original sin normalizar); pasar el resultado por `validarComprador`. En `whatsapp-ingreso.ts`, después de `registrarOrden` y en la misma `tx`, `solicitarFactura(tx, orden.id, pedido.factura, operadorId)`; emitir después del commit. `DatosFacturaForm` es un interruptor "Factura" con cédula/RUC, nombre y correo, y errores del servidor en línea. Seguir los componentes de formulario que ya usa `CobrarOrdenClient` y consultar el plugin Modern Web Guidance antes de escribir la interfaz. **Dos puntos de cobro** usan el formulario: `CobrarOrdenClient` y el modal de cobro de `app/digital/page.tsx`. En ambos, al confirmar el cobro con "Factura" activo, primero se guarda con `PUT /factura` y luego se cobra. **Si solo falla el `PUT`**, no se pierde el cobro: el error se muestra junto al formulario con dos salidas, corregir y volver a intentar, o el botón **"Cobrar sin factura"**, que cobra sin datos fiscales. La factura de esa orden se puede pedir después, el mismo día, desde la pantalla del admin (Task 8). La vista compartida redirige cuando el saldo es 0, así que las órdenes ya pagadas solo se facturan por ese camino. Al crear (`CrearOrden`), el interruptor "Factura" envía `factura` en el mismo `POST`.
+- [x] **Step 3: Implementar.** En el parser, reconocer `^factura\b` (sin tildes, como `normalizar`) antes de interpretar productos; separar los tokens en identificación (el primero), correo (el que tiene `@`) y nombre (el resto, con el texto original sin normalizar); pasar el resultado por `validarComprador`. En `whatsapp-ingreso.ts`, después de `registrarOrden` y en la misma `tx`, `solicitarFactura(tx, orden.id, pedido.factura, operadorId)`; emitir después del commit. `DatosFacturaForm` es un interruptor "Factura" con cédula/RUC, nombre y correo, y errores del servidor en línea. Seguir los componentes de formulario que ya usa `CobrarOrdenClient` y consultar el plugin Modern Web Guidance antes de escribir la interfaz. **Dos puntos de cobro** usan el formulario: `CobrarOrdenClient` y el modal de cobro de `app/digital/page.tsx`. En ambos, al confirmar el cobro con "Factura" activo, primero se guarda con `PUT /factura` y luego se cobra. **Si solo falla el `PUT`**, no se pierde el cobro: el error se muestra junto al formulario con dos salidas, corregir y volver a intentar, o el botón **"Cobrar sin factura"**, que cobra sin datos fiscales. La factura de esa orden se puede pedir después, el mismo día, desde la pantalla del admin (Task 8). La vista compartida redirige cuando el saldo es 0, así que las órdenes ya pagadas solo se facturan por ese camino. Al crear (`CrearOrden`), el interruptor "Factura" envía `factura` en el mismo `POST`.
 
-- [ ] **Step 4: Verificar** — `npm run test:whatsapp-pedido`, `test:whatsapp-ingreso`, `test:whatsapp-webhook`, `npx tsc --noEmit` y `npm run lint`. En el navegador (POS local con `FACTURACION_ENABLED=true` apuntando a la Lambda dev): cobrar una orden con factura desde el enlace QR y otra desde Digital → las dos quedan `AUTORIZADA` y el correo llega a la dirección permitida. Crear un domicilio con transferencia y factura desde `CrearOrden` → `AUTORIZADA` sin pasar por el cobro. Forzar un correo inválido en el cobro → aparece el error y "Cobrar sin factura" cobra igual.
+- [x] **Step 4: Verificar** — `npm run test:whatsapp-pedido`, `test:whatsapp-ingreso`, `test:whatsapp-webhook`, `npx tsc --noEmit` y `npm run lint`. En el navegador (POS local con `FACTURACION_ENABLED=true` apuntando a la Lambda dev): cobrar una orden con factura desde el enlace QR y otra desde Digital → las dos quedan `AUTORIZADA` y el correo llega a la dirección permitida. Crear un domicilio con transferencia y factura desde `CrearOrden` → `AUTORIZADA` sin pasar por el cobro. Forzar un correo inválido en el cobro → aparece el error y "Cobrar sin factura" cobra igual.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): pedir factura desde el cobro y desde WhatsApp`
+  Verificación local realizada con base aislada y Lambda simulada. Pasaron las pruebas de WhatsApp, creación, cobros, facturación y TypeScript. En Chrome se comprobaron los cobros con factura por QR y Digital, la transferencia pagada al crear y el cobro sin factura tras un correo inválido. El lint de los archivos modificados pasó con la regla de formato desactivada. El lint global conserva errores previos. El 14 de diciembre se cobró en efectivo, desde la lista y con factura, una orden del POS local contra la Lambda dev en `celcer`. La factura `001-002-000000007` quedó autorizada al primer intento y el barrido envió el correo, cuya recepción con el XML y el RIDE quedó confirmada. Los demás casos con la Lambda dev se cubren en la Tarea 9.
+
+- [x] **Step 5: Commit** — `feat(facturacion): pedir factura desde el cobro y desde WhatsApp`
 
 ---
 
@@ -494,13 +541,16 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
 
 - Consumes: `emitirFactura`, `entregarFactura`, `validarComprador` (Tasks 4 y 5).
 - El XML se descarga directo de `Factura.xmlAutorizado`. El PDF lo genera la Lambda con una acción nueva `accion: "ride"` (entrada `xmlAutorizado`, salida `rideBase64` en `Respuesta`), que se agrega en `sri-lambda/main.go` con su prueba `TestRideDevuelvePdf` en `entregar_test.go`.
-- Produces: `GET /api/admin/facturas?atencion=1&desde=YYYY-MM-DD` → filas `{ id, numero: '001-002-000000007', ordenNumero, comprador, importeTotal, estado, correoEstado, anularEnSri, ultimoError, createdAt }` (el backend calcula `numero` y el filtro); `POST /api/admin/facturas/[id]` `{ accion: 'reintentar' | 'reenviarCorreo' | 'corregir' | 'marcarAnulada', comprador? }`. `reintentar` en `NO_EMITIDA` vuelve a armar la solicitud desde la orden actual. `POST /api/admin/facturas` `{ ordenNumero, comprador }` agrega factura a una orden **pagada hoy** sin factura (usa `solicitarFactura`); cualquier otra fecha → 409 `"Solo se factura el mismo día del cobro"`. La lista marca `AUTORIZADA` + `anularEnSri` como **"Pendiente de anulación fiscal"** y la incluye en "requieren atención". `corregir` solo en `DEVUELTA`: actualiza el comprador y reemite con la misma clave y el mismo secuencial. Todo requiere `rol === 'admin'`.
+- Produces: `GET /api/admin/facturas?atencion=1&desde=YYYY-MM-DD` → filas `{ id, numero: '001-002-000000007', ordenNumero, comprador, importeTotal, importeEstimado, estado, correoEstado, anularEnSri, estadoAnulacion, ultimoError, createdAt }`. Si se omite `desde`, el backend devuelve las facturas de los últimos 30 días en Ecuador. El backend calcula el número, el filtro, la etiqueta de anulación y el importe estimado (total de la orden menos el envío) cuando falta el importe fiscal. `POST /api/admin/facturas/[id]` `{ accion: 'reintentar' | 'reenviarCorreo' | 'corregir' | 'marcarAnulada', comprador? }`. `reintentar` en `NO_EMITIDA` vuelve a armar la solicitud desde la orden actual. `POST /api/admin/facturas` `{ ordenNumero, comprador }` agrega factura a una orden **pagada hoy** sin factura (usa `solicitarFactura`). Si no existe una candidata, responde 409 con `"No hay una orden cobrada hoy con ese número"`. La lista marca `AUTORIZADA` + `anularEnSri` como **"Pendiente de anulación fiscal"** y la incluye en "requieren atención", igual que `DISCREPANCIA` ("El SRI tiene otro comprobante con esta clave: revisar en el portal"; ninguna acción automática la reintenta). `corregir` solo en `DEVUELTA`: actualiza el comprador y reemite con la misma clave y el mismo secuencial. Todo requiere `rol === 'admin'`.
 
-- [ ] **Step 1: Escribir las pruebas que fallan**: `navegacion.test.ts` incluye `/admin/facturas` para el admin y no para el mesero. En `emision.postgres.test.ts`: `corregir` sobre `AUTORIZADA` lanza; sobre `DEVUELTA` conserva `secuencial` y `codigoNumerico` y solo cambia el comprador dentro de `solicitud`; `corregir` sobre una orden anulada lanza. Agregar factura a una orden pagada ayer → lanza; a una pagada hoy → `PENDIENTE`.
-- [ ] **Step 2: Verificar que fallan**
-- [ ] **Step 3: Implementar** la API y la página siguiendo `app/admin/reportes/page.tsx` (consultar Modern Web Guidance antes de la interfaz). La página solo muestra lo que devuelve la API, sin calcular nada en el front.
-- [ ] **Step 4: Verificar** — las pruebas pasan, `tsc` y `lint` limpios, y en el navegador se ven la lista, el filtro "requieren atención" y "Reintentar" sobre una factura `PENDIENTE`
-- [ ] **Step 5: Commit** — `feat(facturacion): pantalla de facturas del admin`
+- [x] **Step 1: Escribir las pruebas que fallan**: `navegacion.test.ts` incluye `/admin/facturas` para el admin y no para el mesero. En `emision.postgres.test.ts`: `corregir` sobre `AUTORIZADA` lanza; sobre `DEVUELTA` conserva `secuencial` y `codigoNumerico` y solo cambia el comprador dentro de `solicitud`; `corregir` sobre una orden anulada lanza. Agregar factura a una orden pagada ayer → lanza; a una pagada hoy → `PENDIENTE`.
+- [x] **Step 2: Verificar que fallan**
+- [x] **Step 3: Implementar** la API y la página siguiendo `app/admin/reportes/page.tsx` (consultar Modern Web Guidance antes de la interfaz). La página solo muestra lo que devuelve la API, sin calcular nada en el front.
+- [x] **Step 4: Verificar** — las pruebas pasan, `tsc` y `lint` limpios, y en el navegador se ven la lista, el filtro "requieren atención" y "Reintentar" sobre una factura `PENDIENTE`
+
+  Pasaron las pruebas de facturación con PostgreSQL local aislado, Go en Docker, navegación, TypeScript y lint de archivos modificados. El lint global conserva errores en otros archivos. La prueba HTTP con Lambda simulada verificó permisos de administrador, descargas, filtros, confirmación de anulación fiscal, consulta al reintentar una factura en proceso y reenvío tras agotar los intentos automáticos. En Chrome se verificaron el filtro de atención, el reintento de una pendiente, la corrección de una devuelta con el mismo secuencial y la facturación de una orden pagada hoy tras corregir el correo. La acción `ride` se verificó localmente y requiere actualizar la Lambda dev antes de probarla en AWS.
+
+- [x] **Step 5: Commit** — `feat(facturacion): pantalla de facturas del admin`
 
 ---
 
@@ -510,8 +560,8 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
 
 - Modify: `docs/FACTURACION.md` (resultados), `docs/EMPLEADOS.md` o el manual de uso que corresponda (cómo pedir factura en el cobro y en WhatsApp)
 
-- [ ] **Step 1:** Correr la lista del paso 9 del diseño contra la Lambda dev. Anotar en `docs/FACTURACION.md` cada caso con su resultado: QR con factura, cobro mixto, domicilio con transferencia, domicilio en efectivo, línea `Factura` inválida, cortesía 100 %, Lambda sin permiso → `PENDIENTE` → barrido, correo fallido → reintento, edición bloqueada y anulación con `anularEnSri`.
-- [ ] **Step 2:** El dueño confirma el punto de emisión de producción (paso 4 del diseño) y el tope de ventas (paso 5).
+- [x] **Step 1:** Correr la lista del paso 9 del diseño contra la Lambda dev. Los resultados del 15 de diciembre están en `docs/FACTURACION.md`. El POS local usó una base aislada y la recuperación de los fallos simulados se comprobó contra la Lambda dev en celcer. Gmail aceptó el reenvío a la dirección de pruebas.
+- [x] **Step 2:** El dueño confirma el punto de emisión de producción (paso 4 del diseño) y el tope de ventas (paso 5). Confirmado el 15 de diciembre: producción usa `001-002`, porque el Facturador en línea usa `001-001`, y las ventas de 2026 no superan el tope.
 - [ ] **Step 3:** `./sri-lambda/desplegar.sh prod`, secreto e IAM de prod, variables en Amplify y la regla de EventBridge. `FACTURACION_ENABLED=true`.
 - [ ] **Step 4:** Primera factura real de monto bajo a la cédula del dueño. Verificarla en el portal del SRI y en el correo, y anotarla en `docs/FACTURACION.md`.
 - [ ] **Step 5: Commit** — `docs(facturacion): resultados de pruebas y salida a producción`

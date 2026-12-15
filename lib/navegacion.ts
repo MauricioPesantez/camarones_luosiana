@@ -315,6 +315,12 @@ const NAV_POR_ROL: Record<Rol, SeccionNav[]> = {
               href: '/admin/reportes?tab=bitacora'
             }
           ]
+        },
+        {
+          id: 'facturas',
+          label: 'Facturas',
+          emoji: '🧾',
+          href: '/admin/facturas'
         }
       ]
     },

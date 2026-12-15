@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 
 import CobrarOrdenClient from '@/components/cobros/CobrarOrdenClient';
 import { alcancePorCobrar } from '@/lib/ordenes-por-cobrar';
+import { facturacionHabilitada } from '@/lib/facturacion/lambda';
 import { paymentBlockReason } from '@/lib/payment-policy';
 import { prisma } from '@/lib/db';
 import { hashPaymentToken } from '@/lib/payment-link';
@@ -137,6 +138,7 @@ export async function paginaCobro(
       successUrl={roleOrdersHome(usuario.rol, 'cobro_exitoso')}
       cerrarAlFinalizar={!abiertoDesdeLista}
       storageDisponible={Boolean(token) && storageConfigurado()}
+      facturacionDisponible={facturacionHabilitada()}
     />
   );
 }

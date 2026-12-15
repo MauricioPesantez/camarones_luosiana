@@ -1,24 +1,26 @@
-"use client";
+'use client';
 
-import { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
-import AppShell from "@/components/shell/AppShell";
-import CrearOrden from "@/components/mesero/CrearOrden";
-import EditarOrdenModal from "@/components/mesero/EditarOrdenModal";
-import { sePuedeEditar } from "@/lib/edicion-orden";
-import UbicacionEntrega from "@/components/ordenes/UbicacionEntrega";
-import DeliverySolicitado from "@/components/ordenes/DeliverySolicitado";
+import { useState, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useAuth } from '@/lib/auth';
+import AppShell from '@/components/shell/AppShell';
+import CrearOrden from '@/components/mesero/CrearOrden';
+import DatosFacturaForm from '@/components/facturas/DatosFacturaForm';
+import { useFacturaEnCobro } from '@/components/facturas/useFacturaEnCobro';
+import EditarOrdenModal from '@/components/mesero/EditarOrdenModal';
+import { sePuedeEditar } from '@/lib/edicion-orden';
+import UbicacionEntrega from '@/components/ordenes/UbicacionEntrega';
+import DeliverySolicitado from '@/components/ordenes/DeliverySolicitado';
 import {
   montoACobrarEnCaja,
   montoARepartirEnMixto,
-  partesDeCobroMixto,
-} from "@/types/cobro";
+  partesDeCobroMixto
+} from '@/types/cobro';
 import {
   MetodoPago,
   type NivelPicante,
-  obtenerEtiquetaNivelPicante,
-} from "@/types/orden";
+  obtenerEtiquetaNivelPicante
+} from '@/types/orden';
 
 interface Orden {
   id: string;
@@ -65,26 +67,32 @@ interface Orden {
 }
 
 function DigitalContenido() {
-  const { usuario, loading: authLoading, logout } = useAuth("digital");
+  const { usuario, loading: authLoading, logout } = useAuth('digital');
   // La vista vive en la URL: el drawer y la barra inferior navegan ahi.
   const searchParams = useSearchParams();
-  const vistaActiva: "crear" | "pedidos" =
-    searchParams.get("vista") === "pedidos" ? "pedidos" : "crear";
+  const vistaActiva: 'crear' | 'pedidos' =
+    searchParams.get('vista') === 'pedidos' ? 'pedidos' : 'crear';
   const [ordenes, setOrdenes] = useState<Orden[]>([]);
   const [ordenEditar, setOrdenEditar] = useState<Orden | null>(null);
   const [loadingOrdenes, setLoadingOrdenes] = useState(false);
   const [ordenACobrar, setOrdenACobrar] = useState<Orden | null>(null);
-  const [metodoPagoSeleccionado, setMetodoPagoSeleccionado] =
-    useState<MetodoPago | "mixto">("efectivo");
-  const [montoEfectivoMixto, setMontoEfectivoMixto] = useState("");
+  const [metodoPagoSeleccionado, setMetodoPagoSeleccionado] = useState<
+    MetodoPago | 'mixto'
+  >('efectivo');
+  const [montoEfectivoMixto, setMontoEfectivoMixto] = useState('');
   const [loadingCobrar, setLoadingCobrar] = useState(false);
+  const factura = useFacturaEnCobro();
+  const [partesSinFactura, setPartesSinFactura] = useState<Array<{
+    metodoPago: string;
+    monto: number;
+  }> | null>(null);
 
   // Los pedidos digitales (para_llevar / domicilio) se pueden cobrar desde cualquier
   // estado activo — el pago se confirma al entregar o al recoger.
   const puedeOrdenCobrarse = (o: Orden): boolean =>
     !o.cobrada &&
-    o.estado !== "cancelada" &&
-    o.estado !== "pendiente_aprobacion_stock";
+    o.estado !== 'cancelada' &&
+    o.estado !== 'pendiente_aprobacion_stock';
 
   const pedidosPorCobrar = ordenes.filter(puedeOrdenCobrarse);
 
@@ -92,7 +100,7 @@ function DigitalContenido() {
     ? Math.max(
         0,
         Math.round(Number(ordenACobrar.total) * 100) -
-          Math.round(Number(ordenACobrar.montoPagado) * 100),
+          Math.round(Number(ordenACobrar.montoPagado) * 100)
       )
     : 0;
   const saldo = saldoCentavos / 100;
@@ -107,11 +115,13 @@ function DigitalContenido() {
     tipoOrden: ordenACobrar?.tipoOrden,
     saldo,
     costoEnvio: ordenACobrar?.costoEnvio,
-    esPrimerPago,
+    esPrimerPago
   });
   const montoMixtoCentavos = Math.round(montoMixto * 100);
   const envioRepuestoCentavos = saldoCentavos - montoMixtoCentavos;
-  const efectivoMixtoCentavos = Math.round(Number(montoEfectivoMixto || 0) * 100);
+  const efectivoMixtoCentavos = Math.round(
+    Number(montoEfectivoMixto || 0) * 100
+  );
   const transferenciaMixtoCentavos = montoMixtoCentavos - efectivoMixtoCentavos;
   // El efectivo en caja puede ser 0 y seguir siendo mixto: en domicilio la parte
   // de efectivo carga igual el envio que paso por manos del motorizado, y eso no
@@ -124,17 +134,17 @@ function DigitalContenido() {
   const cargarOrdenes = async () => {
     setLoadingOrdenes(true);
     try {
-      const res = await fetch("/api/ordenes");
+      const res = await fetch('/api/ordenes');
       const data = await res.json();
       const misPedidos = data.filter(
         (orden: Orden) =>
           orden.mesero === usuario?.nombre &&
-          orden.estado !== "cobrada" &&
-          orden.estado !== "cancelada",
+          orden.estado !== 'cobrada' &&
+          orden.estado !== 'cancelada'
       );
       setOrdenes(misPedidos);
     } catch (error) {
-      console.error("Error al cargar pedidos:", error);
+      console.error('Error al cargar pedidos:', error);
     } finally {
       setLoadingOrdenes(false);
     }
@@ -142,38 +152,47 @@ function DigitalContenido() {
 
   const cobrarOrden = async (
     partes: Array<{ metodoPago: string; monto: number }>,
+    sinFactura = false
   ) => {
     if (!ordenACobrar) return;
     setLoadingCobrar(true);
     try {
+      if (
+        usuario?.facturacionDisponible &&
+        !(await factura.preparar(ordenACobrar.id, sinFactura))
+      ) {
+        setPartesSinFactura(partes);
+        return;
+      }
+      setPartesSinFactura(null);
       const res = await fetch(`/api/ordenes/${ordenACobrar.id}/cobrar`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           partes,
           expectedRevision: ordenACobrar.printRevision,
-          idempotencyKey: crypto.randomUUID(),
-        }),
+          idempotencyKey: crypto.randomUUID()
+        })
       });
       if (res.ok) {
         setOrdenACobrar(null);
-        setMetodoPagoSeleccionado("efectivo");
-        setMontoEfectivoMixto("");
+        setMetodoPagoSeleccionado('efectivo');
+        setMontoEfectivoMixto('');
         await cargarOrdenes();
       } else {
         const error = await res.json();
-        alert(error.error || "Error al cobrar el pedido");
+        alert(error.error || 'Error al cobrar el pedido');
       }
     } catch (error) {
-      console.error("Error al cobrar:", error);
-      alert("Error al cobrar el pedido");
+      console.error('Error al cobrar:', error);
+      alert('Error al cobrar el pedido');
     } finally {
       setLoadingCobrar(false);
     }
   };
 
   useEffect(() => {
-    if (usuario && vistaActiva === "pedidos") {
+    if (usuario && vistaActiva === 'pedidos') {
       // El setState ocurre dentro de la función async, no de forma síncrona
       // en el cuerpo del efecto.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -196,11 +215,11 @@ function DigitalContenido() {
     <AppShell
       usuario={usuario}
       onLogout={logout}
-      titulo={vistaActiva === "crear" ? "Nuevo pedido" : "Mis pedidos"}
+      titulo={vistaActiva === 'crear' ? 'Nuevo pedido' : 'Mis pedidos'}
       activoId={vistaActiva}
       badges={{ pedidos: pedidosPorCobrar.length }}
       acciones={
-        vistaActiva === "pedidos" ? (
+        vistaActiva === 'pedidos' ? (
           <button
             onClick={cargarOrdenes}
             className="min-h-11 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
@@ -210,7 +229,7 @@ function DigitalContenido() {
         ) : undefined
       }
     >
-      {vistaActiva === "crear" ? (
+      {vistaActiva === 'crear' ? (
         <CrearOrden />
       ) : (
         <div className="p-6 max-w-7xl mx-auto">
@@ -227,28 +246,28 @@ function DigitalContenido() {
                   <span className="text-2xl">💵</span>
                   <div>
                     <p className="font-bold text-green-800">
-                      {pedidosPorCobrar.length}{" "}
+                      {pedidosPorCobrar.length}{' '}
                       {pedidosPorCobrar.length === 1
-                        ? "pedido por cobrar"
-                        : "pedidos por cobrar"}
+                        ? 'pedido por cobrar'
+                        : 'pedidos por cobrar'}
                     </p>
                     <p className="text-sm text-green-700">
-                      Las tarjetas con borde verde tienen el botón{" "}
+                      Las tarjetas con borde verde tienen el botón{' '}
                       <strong>💵 Cobrar Pedido</strong>
                     </p>
                   </div>
                 </div>
               )}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {ordenes.map((orden) => {
+                {ordenes.map(orden => {
                   const puedeCobrarse = puedeOrdenCobrarse(orden);
                   return (
                     <div
                       key={orden.id}
                       className={`bg-white rounded-lg shadow-lg p-6 border-2 transition-colors ${
                         puedeCobrarse
-                          ? "border-green-400 hover:border-green-500"
-                          : "border-gray-200 hover:border-blue-400"
+                          ? 'border-green-400 hover:border-green-500'
+                          : 'border-gray-200 hover:border-blue-400'
                       }`}
                     >
                       {/* Header */}
@@ -257,26 +276,26 @@ function DigitalContenido() {
                           <div className="flex items-center gap-2 mb-0.5">
                             <span
                               className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                                orden.tipoOrden === "domicilio"
-                                  ? "bg-purple-100 text-purple-700"
-                                  : "bg-yellow-100 text-yellow-700"
+                                orden.tipoOrden === 'domicilio'
+                                  ? 'bg-purple-100 text-purple-700'
+                                  : 'bg-yellow-100 text-yellow-700'
                               }`}
                             >
-                              {orden.tipoOrden === "domicilio"
-                                ? "🛵 Domicilio"
-                                : "🥡 Para llevar"}
+                              {orden.tipoOrden === 'domicilio'
+                                ? '🛵 Domicilio'
+                                : '🥡 Para llevar'}
                             </span>
                           </div>
                           <h2 className="text-xl font-bold text-gray-800">
-                            {orden.nombreCliente ?? "Sin nombre"}
+                            {orden.nombreCliente ?? 'Sin nombre'}
                           </h2>
-                          {orden.tipoOrden === "domicilio" &&
+                          {orden.tipoOrden === 'domicilio' &&
                             orden.telefonoCliente && (
                               <p className="text-xs text-purple-600 font-medium">
                                 📞 {orden.telefonoCliente}
                               </p>
                             )}
-                          {orden.tipoOrden === "domicilio" && (
+                          {orden.tipoOrden === 'domicilio' && (
                             <UbicacionEntrega
                               key={`${orden.id}:${orden.ubicacionUrl}:${orden.referenciaEntrega}`}
                               ordenId={orden.id}
@@ -285,15 +304,20 @@ function DigitalContenido() {
                               editable
                             />
                           )}
-                          {orden.tipoOrden === "domicilio" && (
+                          {orden.tipoOrden === 'domicilio' && (
                             <DeliverySolicitado
                               ordenId={orden.id}
                               deliverySolicitadoAt={orden.deliverySolicitadoAt}
-                              editable={!["cancelada", "pendiente_aprobacion_stock"].includes(orden.estado)}
+                              editable={
+                                ![
+                                  'cancelada',
+                                  'pendiente_aprobacion_stock'
+                                ].includes(orden.estado)
+                              }
                             />
                           )}
                           <p className="text-xs text-gray-500">
-                            {new Date(orden.createdAt).toLocaleString("es-EC")}
+                            {new Date(orden.createdAt).toLocaleString('es-EC')}
                           </p>
                         </div>
                         <div className="flex flex-col items-end gap-1">
@@ -304,22 +328,22 @@ function DigitalContenido() {
                           )}
                           <span
                             className={`text-xs font-bold px-2 py-1 rounded ${
-                              orden.estado === "lista"
-                                ? "bg-green-100 text-green-800"
-                                : orden.estado === "en_preparacion"
-                                  ? "bg-orange-100 text-orange-800"
-                                  : orden.estado === "entregada"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : "bg-yellow-100 text-yellow-800"
+                              orden.estado === 'lista'
+                                ? 'bg-green-100 text-green-800'
+                                : orden.estado === 'en_preparacion'
+                                  ? 'bg-orange-100 text-orange-800'
+                                  : orden.estado === 'entregada'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-yellow-100 text-yellow-800'
                             }`}
                           >
-                            {orden.estado === "lista"
-                              ? "✅ Listo"
-                              : orden.estado === "en_preparacion"
-                                ? "🍳 En preparación"
-                                : orden.estado === "entregada"
-                                  ? "📦 Entregado"
-                                  : "⏳ Pendiente"}
+                            {orden.estado === 'lista'
+                              ? '✅ Listo'
+                              : orden.estado === 'en_preparacion'
+                                ? '🍳 En preparación'
+                                : orden.estado === 'entregada'
+                                  ? '📦 Entregado'
+                                  : '⏳ Pendiente'}
                           </span>
                         </div>
                       </div>
@@ -330,7 +354,7 @@ function DigitalContenido() {
                           Items:
                         </h3>
                         <div className="space-y-1.5">
-                          {orden.items.map((item) =>
+                          {orden.items.map(item =>
                             item.esCortesia ? (
                               <div
                                 key={item.id}
@@ -344,7 +368,10 @@ function DigitalContenido() {
                                 </span>
                                 {item.nivelPicante && (
                                   <span className="text-xs font-bold text-red-700">
-                                    🌶️ {obtenerEtiquetaNivelPicante(item.nivelPicante)}
+                                    🌶️{' '}
+                                    {obtenerEtiquetaNivelPicante(
+                                      item.nivelPicante
+                                    )}
                                   </span>
                                 )}
                                 <span className="text-xs font-bold text-amber-600 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-full whitespace-nowrap">
@@ -352,15 +379,21 @@ function DigitalContenido() {
                                 </span>
                               </div>
                             ) : (
-                              <div key={item.id} className="text-sm text-gray-600">
+                              <div
+                                key={item.id}
+                                className="text-sm text-gray-600"
+                              >
                                 {item.cantidad}x {item.producto.nombre}
                                 {item.nivelPicante && (
                                   <span className="ml-2 font-bold text-red-700">
-                                    🌶️ {obtenerEtiquetaNivelPicante(item.nivelPicante)}
+                                    🌶️{' '}
+                                    {obtenerEtiquetaNivelPicante(
+                                      item.nivelPicante
+                                    )}
                                   </span>
                                 )}
                               </div>
-                            ),
+                            )
                           )}
                         </div>
                       </div>
@@ -397,31 +430,35 @@ function DigitalContenido() {
 
                       {/* Botones */}
                       <div className="flex flex-col gap-2">
-                        {orden.montoPagado > 0 && Number(orden.total) > Number(orden.montoPagado) && (
-                          <span className="mb-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">
-                            SALDO ${(orden.total - orden.montoPagado).toFixed(2)}
-                          </span>
-                        )}
+                        {orden.montoPagado > 0 &&
+                          Number(orden.total) > Number(orden.montoPagado) && (
+                            <span className="mb-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-900">
+                              SALDO $
+                              {(orden.total - orden.montoPagado).toFixed(2)}
+                            </span>
+                          )}
                         {puedeCobrarse && (
                           <button
                             onClick={() => {
                               if (orden.cobroUrl) {
                                 const paymentUrl = new URL(
                                   orden.cobroUrl,
-                                  window.location.origin,
+                                  window.location.origin
                                 );
                                 // origen=lista: se navega en la misma pestaña,
                                 // así que al terminar se vuelve en vez de cerrar.
                                 window.location.assign(
-                                  `${paymentUrl.pathname}?origen=lista`,
+                                  `${paymentUrl.pathname}?origen=lista`
                                 );
                                 return;
                               }
                               setOrdenACobrar(orden);
+                              factura.reiniciar();
+                              setPartesSinFactura(null);
                               // En domicilio ya se acordó la modalidad al crear;
                               // se puede cambiar, pero queda registrado el override.
                               setMetodoPagoSeleccionado(
-                                orden.metodoPagoPrevisto ?? "efectivo",
+                                orden.metodoPagoPrevisto ?? 'efectivo'
                               );
                             }}
                             className="w-full bg-green-600 hover:bg-green-700 text-white py-2 rounded-lg font-semibold transition-colors"
@@ -433,14 +470,14 @@ function DigitalContenido() {
                           <button
                             onClick={() => setOrdenEditar(orden)}
                             className={`w-full py-2 rounded-lg font-semibold transition-colors text-white ${
-                              orden.estado === "lista"
-                                ? "bg-orange-500 hover:bg-orange-600"
-                                : "bg-blue-600 hover:bg-blue-700"
+                              orden.estado === 'lista'
+                                ? 'bg-orange-500 hover:bg-orange-600'
+                                : 'bg-blue-600 hover:bg-blue-700'
                             }`}
                           >
-                            {orden.estado === "lista"
-                              ? "➕ Agregar más items"
-                              : "✏️ Editar Pedido"}
+                            {orden.estado === 'lista'
+                              ? '➕ Agregar más items'
+                              : '✏️ Editar Pedido'}
                           </button>
                         )}
                       </div>
@@ -456,36 +493,36 @@ function DigitalContenido() {
       {/* Modal Cobrar */}
       {ordenACobrar && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-lg p-6 max-w-sm w-full shadow-2xl">
+          <div className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-lg p-6 max-w-sm w-full shadow-2xl">
             <h3 className="text-xl font-bold mb-2 text-gray-800">
               💵 Cobrar Pedido
             </h3>
             <p className="text-gray-600 mb-0.5">
               {ordenACobrar.nombreCliente ??
                 ordenACobrar.telefonoCliente ??
-                "Cliente"}
+                'Cliente'}
             </p>
             <span
               className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                ordenACobrar.tipoOrden === "domicilio"
-                  ? "bg-purple-100 text-purple-700"
-                  : "bg-yellow-100 text-yellow-700"
+                ordenACobrar.tipoOrden === 'domicilio'
+                  ? 'bg-purple-100 text-purple-700'
+                  : 'bg-yellow-100 text-yellow-700'
               }`}
             >
-              {ordenACobrar.tipoOrden === "domicilio"
-                ? "🛵 Domicilio"
-                : "🥡 Para llevar"}
+              {ordenACobrar.tipoOrden === 'domicilio'
+                ? '🛵 Domicilio'
+                : '🥡 Para llevar'}
             </span>
             <p className="text-2xl font-bold text-green-600 mt-3 mb-1">
               $
-              {(metodoPagoSeleccionado === "mixto"
+              {(metodoPagoSeleccionado === 'mixto'
                 ? montoMixto
                 : esPrimerPago
                   ? montoACobrarEnCaja({
                       tipoOrden: ordenACobrar.tipoOrden,
                       total: saldo,
                       costoEnvio: ordenACobrar.costoEnvio,
-                      metodoPago: metodoPagoSeleccionado,
+                      metodoPago: metodoPagoSeleccionado
                     })
                   : saldo
               ).toFixed(2)}
@@ -495,12 +532,12 @@ function DigitalContenido() {
                 </span>
               )}
             </p>
-            {ordenACobrar.tipoOrden === "domicilio" &&
+            {ordenACobrar.tipoOrden === 'domicilio' &&
               Number(ordenACobrar.costoEnvio ?? 0) > 0 && (
                 <p className="text-sm text-gray-500 mb-5">
-                  {metodoPagoSeleccionado === "efectivo"
+                  {metodoPagoSeleccionado === 'efectivo'
                     ? `El cliente paga $${Number(ordenACobrar.total).toFixed(2)}; el motorizado conserva $${Number(ordenACobrar.costoEnvio ?? 0).toFixed(2)} del envío.`
-                    : metodoPagoSeleccionado === "mixto"
+                    : metodoPagoSeleccionado === 'mixto'
                       ? envioRepuestoCentavos > 0
                         ? `El cliente pagó $${saldo.toFixed(2)} y el motorizado conserva $${Number(ordenACobrar.costoEnvio ?? 0).toFixed(2)} del envío: se reparten solo $${montoMixto.toFixed(2)}.`
                         : `Se reparten $${montoMixto.toFixed(2)} entre efectivo y transferencia.`
@@ -513,43 +550,52 @@ function DigitalContenido() {
             </p>
             <div className="flex gap-3 mb-6">
               <button
-                onClick={() => setMetodoPagoSeleccionado("efectivo")}
+                onClick={() => {
+                  setPartesSinFactura(null);
+                  setMetodoPagoSeleccionado('efectivo');
+                }}
                 className={`flex-1 py-3 rounded-lg font-bold border-2 transition-colors ${
-                  metodoPagoSeleccionado === "efectivo"
-                    ? "bg-green-600 text-white border-green-600"
-                    : "bg-white text-gray-600 border-gray-300 hover:border-green-400"
+                  metodoPagoSeleccionado === 'efectivo'
+                    ? 'bg-green-600 text-white border-green-600'
+                    : 'bg-white text-gray-600 border-gray-300 hover:border-green-400'
                 }`}
               >
                 💵 Efectivo
               </button>
               <button
-                onClick={() => setMetodoPagoSeleccionado("transferencia")}
+                onClick={() => {
+                  setPartesSinFactura(null);
+                  setMetodoPagoSeleccionado('transferencia');
+                }}
                 className={`flex-1 py-3 rounded-lg font-bold border-2 transition-colors ${
-                  metodoPagoSeleccionado === "transferencia"
-                    ? "bg-blue-600 text-white border-blue-600"
-                    : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"
+                  metodoPagoSeleccionado === 'transferencia'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'
                 }`}
               >
                 🏦 Transferencia
               </button>
               <button
-                onClick={() => setMetodoPagoSeleccionado("mixto")}
+                onClick={() => {
+                  setPartesSinFactura(null);
+                  setMetodoPagoSeleccionado('mixto');
+                }}
                 className={`flex-1 py-3 rounded-lg font-bold border-2 transition-colors ${
-                  metodoPagoSeleccionado === "mixto"
-                    ? "bg-amber-600 text-white border-amber-600"
-                    : "bg-white text-gray-600 border-gray-300 hover:border-amber-400"
+                  metodoPagoSeleccionado === 'mixto'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-gray-600 border-gray-300 hover:border-amber-400'
                 }`}
               >
                 🔀 Mixto
               </button>
             </div>
 
-            {metodoPagoSeleccionado === "mixto" && (
+            {metodoPagoSeleccionado === 'mixto' && (
               <div className="mb-6 space-y-2 rounded-lg bg-gray-50 p-4">
                 <label className="block text-sm font-semibold text-gray-700">
                   {envioRepuestoCentavos > 0
-                    ? "Efectivo que te entrega el motorizado"
-                    : "Monto en efectivo"}
+                    ? 'Efectivo que te entrega el motorizado'
+                    : 'Monto en efectivo'}
                   <input
                     type="number"
                     inputMode="decimal"
@@ -557,7 +603,10 @@ function DigitalContenido() {
                     min="0"
                     max={montoMixto}
                     value={montoEfectivoMixto}
-                    onChange={(event) => setMontoEfectivoMixto(event.target.value)}
+                    onChange={event => {
+                      setPartesSinFactura(null);
+                      setMontoEfectivoMixto(event.target.value);
+                    }}
                     className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-xl font-bold"
                     placeholder="0.00"
                   />
@@ -575,31 +624,49 @@ function DigitalContenido() {
               </div>
             )}
 
-            {metodoPagoSeleccionado !== "mixto" &&
+            {metodoPagoSeleccionado !== 'mixto' &&
               ordenACobrar.metodoPagoPrevisto &&
               metodoPagoSeleccionado !== ordenACobrar.metodoPagoPrevisto && (
                 <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 mb-6">
                   <p className="text-sm text-amber-800">
-                    ⚠️ El pedido se acordó en{" "}
-                    <strong>{ordenACobrar.metodoPagoPrevisto}</strong>. El cambio
-                    queda registrado en el historial y altera la liquidación con
-                    el motorizado.
+                    ⚠️ El pedido se acordó en{' '}
+                    <strong>{ordenACobrar.metodoPagoPrevisto}</strong>. El
+                    cambio queda registrado en el historial y altera la
+                    liquidación con el motorizado.
                   </p>
                 </div>
               )}
 
+            {usuario.facturacionDisponible && (
+              <DatosFacturaForm
+                valor={factura.valor}
+                onCambio={factura.cambiar}
+                error={factura.error}
+                disabled={loadingCobrar}
+              />
+            )}
+            {factura.error && partesSinFactura && (
+              <button
+                type="button"
+                onClick={() => void cobrarOrden(partesSinFactura, true)}
+                disabled={loadingCobrar}
+                className="mb-3 min-h-12 w-full rounded-lg border border-gray-500 px-3 font-semibold text-gray-800 disabled:opacity-50"
+              >
+                Cobrar sin factura
+              </button>
+            )}
             <div className="flex gap-3">
               <button
                 onClick={() => {
-                  if (metodoPagoSeleccionado !== "mixto") {
+                  if (metodoPagoSeleccionado !== 'mixto') {
                     void cobrarOrden([
-                      { metodoPago: metodoPagoSeleccionado, monto: saldo },
+                      { metodoPago: metodoPagoSeleccionado, monto: saldo }
                     ]);
                     return;
                   }
                   if (!mixtoValido) {
                     alert(
-                      `En un cobro mixto la transferencia debe ser mayor a cero y el efectivo no puede pasar de $${montoMixto.toFixed(2)}.`,
+                      `En un cobro mixto la transferencia debe ser mayor a cero y el efectivo no puede pasar de $${montoMixto.toFixed(2)}.`
                     );
                     return;
                   }
@@ -611,20 +678,20 @@ function DigitalContenido() {
                       saldo,
                       costoEnvio: ordenACobrar.costoEnvio,
                       esPrimerPago,
-                      efectivoEnCaja: efectivoMixtoCentavos / 100,
-                    }),
+                      efectivoEnCaja: efectivoMixtoCentavos / 100
+                    })
                   );
                 }}
                 disabled={loadingCobrar}
                 className="flex-1 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white py-2 rounded-lg font-bold transition-colors"
               >
-                {loadingCobrar ? "Procesando..." : "✓ Confirmar Cobro"}
+                {loadingCobrar ? 'Procesando...' : '✓ Confirmar Cobro'}
               </button>
               <button
                 onClick={() => {
                   setOrdenACobrar(null);
-                  setMetodoPagoSeleccionado("efectivo");
-                  setMontoEfectivoMixto("");
+                  setMetodoPagoSeleccionado('efectivo');
+                  setMontoEfectivoMixto('');
                 }}
                 disabled={loadingCobrar}
                 className="flex-1 bg-gray-500 hover:bg-gray-600 disabled:bg-gray-400 text-white py-2 rounded-lg font-bold transition-colors"

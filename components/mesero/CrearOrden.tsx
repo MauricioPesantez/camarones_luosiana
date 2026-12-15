@@ -6,6 +6,10 @@ import { ItemSinStock } from '@/types/stock';
 import { ROL_ABRE_CAJA } from '@/types/caja';
 import { aCentavos, aDolares } from '@/types/cobro';
 import GridProductos from '@/components/shared/GridProductos';
+import DatosFacturaForm, {
+  type ErrorDatosFactura
+} from '@/components/facturas/DatosFacturaForm';
+import type { CompradorFactura } from '@/lib/facturacion/contrato';
 
 interface Producto {
   id: string;
@@ -48,6 +52,10 @@ import {
 
 export default function CrearOrden() {
   const { usuario, loading: authLoading } = useAuth();
+  const [factura, setFactura] = useState<CompradorFactura | null>(null);
+  const [errorFactura, setErrorFactura] = useState<ErrorDatosFactura | null>(
+    null
+  );
   const router = useRouter();
   const [cajaVerificada, setCajaVerificada] = useState(false);
   const [errorCaja, setErrorCaja] = useState('');
@@ -485,6 +493,7 @@ export default function CrearOrden() {
   };
 
   const enviarOrden = async (solicitarAprobacion = false) => {
+    setErrorFactura(null);
     const errorValidacion = validarCampos();
     if (errorValidacion) {
       setMostrarErrores(true);
@@ -549,6 +558,10 @@ export default function CrearOrden() {
           creadorId: usuario?.id,
           observaciones,
           descuento: descuentoSolicitado ?? undefined,
+          factura:
+            usuario.facturacionDisponible && !aCuentaEmpleado
+              ? (factura ?? undefined)
+              : undefined,
           empleadoId: aCuentaEmpleado ? empleadoId : undefined,
           items: itemsParaEnviar(),
           solicitarAprobacion: solicitarAprobacion
@@ -576,6 +589,7 @@ export default function CrearOrden() {
         }
         setParaEmpleado(false);
         setEmpleadoId('');
+        setFactura(null);
         // Limpiar formulario
         setCarrito([]);
         setNumeroMesa('');
@@ -597,6 +611,11 @@ export default function CrearOrden() {
         // Recargar productos para actualizar stock
         await cargarProductos();
       } else {
+        if (data.campo === 'factura' || data.campo?.startsWith('factura.')) {
+          setMostrarModalStock(false);
+          setErrorFactura({ error: data.error, campo: data.campo });
+          return;
+        }
         if (
           data.code === 'CAJA_NO_DISPONIBLE' &&
           usuario.rol === ROL_ABRE_CAJA
@@ -1235,6 +1254,17 @@ export default function CrearOrden() {
               </div>
             </div>
 
+            {usuario.facturacionDisponible && !aCuentaEmpleado && (
+              <DatosFacturaForm
+                valor={factura}
+                onCambio={valor => {
+                  setFactura(valor);
+                  setErrorFactura(null);
+                }}
+                error={errorFactura}
+                disabled={loading}
+              />
+            )}
             {pendiente && (
               <p
                 className={`mb-2 text-center text-sm ${

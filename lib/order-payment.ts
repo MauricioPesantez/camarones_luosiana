@@ -9,6 +9,11 @@ import {
 } from '@/lib/caja';
 import { prisma } from '@/lib/db';
 import {
+  emitirDespuesDelCommit,
+  prepararFacturaAlCobrar
+} from '@/lib/facturacion/emision';
+import { facturacionHabilitada } from '@/lib/facturacion/lambda';
+import {
   ActoDeCobroInvalido,
   derivarClaveIdempotencia,
   validarActoDeCobro
@@ -105,15 +110,13 @@ export async function collectOrderPayment(input: {
       derivarClaveIdempotencia(input.idempotencyKey, parte.metodoPago)
     );
 
-  // Reintento del mismo acto: las claves derivadas ya existen y apuntan a esta
-  // orden. Se devuelve el estado guardado sin volver a cobrar.
-  const yaRegistradas = claves.length
-    ? await prisma.cobro.findMany({
-        where: { idempotencyKey: { in: claves } },
-        select: { ordenId: true }
-      })
-    : [];
-  if (yaRegistradas.length > 0) {
+  const buscarCobroRegistrado = async () => {
+    if (!claves.length) return null;
+    const yaRegistradas = await prisma.cobro.findMany({
+      where: { idempotencyKey: { in: claves } },
+      select: { ordenId: true }
+    });
+    if (!yaRegistradas.length) return null;
     if (yaRegistradas.some(cobro => cobro.ordenId !== input.orderId)) {
       throw new PaymentConflictError('La clave de cobro ya fue utilizada');
     }
@@ -121,7 +124,9 @@ export async function collectOrderPayment(input: {
       where: { id: input.orderId },
       include: ORDER_WITH_ITEMS
     });
-  }
+  };
+  const registrada = await buscarCobroRegistrado();
+  if (registrada) return registrada;
 
   // Todo pago pertenece a una jornada financiera. La comprobacion ocurre
   // despues de la idempotencia: un reintento de un cobro ya guardado sigue
@@ -129,6 +134,8 @@ export async function collectOrderPayment(input: {
   try {
     await exigirCajaAbierta();
   } catch (error) {
+    const registrada = await buscarCobroRegistrado();
+    if (registrada) return registrada;
     throw new PaymentConflictError(
       error instanceof Error ? error.message : 'La caja no está disponible'
     );
@@ -141,7 +148,16 @@ export async function collectOrderPayment(input: {
   if (!canUserCollectOrder(input.user)) {
     throw new PaymentForbiddenError('Tu rol no puede cobrar órdenes');
   }
-  validateOrderCanBePaid(existing, input.expectedRevision, input.origen);
+  try {
+    validateOrderCanBePaid(existing, input.expectedRevision, input.origen);
+  } catch (error) {
+    // El mismo cobro pudo confirmarse entre la comprobación y la lectura de la orden.
+    if (error instanceof PaymentConflictError) {
+      const registrada = await buscarCobroRegistrado();
+      if (registrada) return registrada;
+    }
+    throw error;
+  }
   if (
     existing.origenCobro === ORIGEN_TRANSFERENCIA_PARCIAL &&
     (input.partes.length !== 1 || input.partes[0].metodoPago !== 'efectivo')
@@ -242,7 +258,7 @@ export async function collectOrderPayment(input: {
   }
 
   try {
-    return await prisma.$transaction(async tx => {
+    const { orden, facturaId } = await prisma.$transaction(async tx => {
       await bloquearCajaAbierta(tx);
 
       // El filtro por `montoPagado` es el candado optimista del dinero: si otro
@@ -355,34 +371,30 @@ export async function collectOrderPayment(input: {
         }
       });
 
-      return tx.orden.findUniqueOrThrow({
+      const facturaId = facturacionHabilitada()
+        ? await prepararFacturaAlCobrar(tx, input.orderId)
+        : null;
+      const orden = await tx.orden.findUniqueOrThrow({
         where: { id: input.orderId },
         include: ORDER_WITH_ITEMS
       });
+      return { orden, facturaId };
     });
+    await emitirDespuesDelCommit(facturaId);
+    return orden;
   } catch (error) {
-    if (error instanceof CajaNoDisponibleError) {
-      throw new PaymentConflictError(error.message);
-    }
     if (
+      error instanceof CajaNoDisponibleError ||
       error instanceof PaymentConflictError ||
       (error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002')
     ) {
       // Carrera resuelta por el otro lado: si las claves derivadas ya existen y
       // son de esta orden, el acto si se registro.
-      const retry = await prisma.cobro.findMany({
-        where: { idempotencyKey: { in: claves } },
-        select: { ordenId: true }
-      });
-      if (
-        retry.length > 0 &&
-        retry.every(cobro => cobro.ordenId === input.orderId)
-      ) {
-        return prisma.orden.findUniqueOrThrow({
-          where: { id: input.orderId },
-          include: ORDER_WITH_ITEMS
-        });
+      const registrada = await buscarCobroRegistrado();
+      if (registrada) return registrada;
+      if (error instanceof CajaNoDisponibleError) {
+        throw new PaymentConflictError(error.message);
       }
       if (error instanceof PaymentConflictError) throw error;
       throw new PaymentConflictError('La orden ya fue cobrada');
