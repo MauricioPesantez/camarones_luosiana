@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { moverFecha, obtenerFechaEcuador } from '@/lib/fecha-ecuador';
-import { fichaVigente, rangoPeriodo } from '@/lib/nomina/calculo';
+import { fichaVigente } from '@/lib/nomina/calculo';
 import { exigirAdmin, responderError } from '@/lib/nomina/ruta';
-import { cargarFichas } from '@/lib/nomina/servidor';
+import { cargarCalendario, cargarFichas } from '@/lib/nomina/servidor';
 import {
   validarFicha,
   validarInicioPrimeraFicha,
@@ -65,16 +65,17 @@ export async function POST(request: Request) {
         where: { empleadoId: datos.empleadoId }
       }))
     )
-      validarInicioPrimeraFicha(datos.vigenteDesde, obtenerFechaEcuador());
+      validarInicioPrimeraFicha(
+        datos.vigenteDesde,
+        obtenerFechaEcuador(),
+        await cargarCalendario(prisma, datos.empleadoId)
+      );
     const ultimoPago = await prisma.pagoQuincena.findFirst({
       where: { empleadoId: datos.empleadoId, estado: 'pagado' },
       orderBy: { periodo: 'desc' },
       select: { periodo: true }
     });
-    if (
-      ultimoPago &&
-      datos.vigenteDesde <= rangoPeriodo(ultimoPago.periodo).hasta
-    ) {
+    if (ultimoPago && datos.vigenteDesde <= ultimoPago.periodo) {
       return NextResponse.json(
         {
           error:

@@ -57,6 +57,9 @@ export type LineasTiempo = {
 export type PagoPrevio = {
   id: string;
   periodo: string;
+  desde: string;
+  hasta: string;
+  diasNominales: number;
   lineas: LineasTiempo;
   ajustesAplicados: Record<string, string>; // periodo → monto
 };
@@ -69,6 +72,7 @@ export type ResultadoQuincena = {
   periodo: string;
   desde: string;
   hasta: string;
+  diasNominales: number;
   dias: DiaCalculado[];
   lineas: LineasTiempo;
   ajustes: AjustePeriodo[];
