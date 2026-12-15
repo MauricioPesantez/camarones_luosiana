@@ -7,11 +7,16 @@ import {
 } from '../employee-debt';
 import { obtenerFechaEcuador } from '../fecha-ecuador';
 import {
+  CALENDARIO_DEFECTO,
+  primerDiaPagable,
   calcularLineasTiempo,
   calcularQuincena,
   conSalida,
   periodoDeFecha,
-  rangoPeriodo
+  periodosSinPagarAntes,
+  rangoPeriodo,
+  type LineaCobro,
+  type RangoPeriodo
 } from './calculo';
 import type {
   FichaVersion,
@@ -126,13 +131,26 @@ export async function cargarNovedades(
   }));
 }
 
-function pagoPrevio(p: PagoQuincena): PagoPrevio {
-  const snap = p.snapshot as unknown as ResultadoSerializado & {
-    ajustesAplicados?: Record<string, string>;
+type Snapshot = ResultadoSerializado & {
+  ajustesAplicados?: Record<string, string>;
+};
+
+/** Rango con que se pagó; los pagos anteriores al calendario no guardaban `diasNominales` (periodo completo). */
+function rangoDePago(p: PagoQuincena): RangoPeriodo {
+  const snap = p.snapshot as unknown as Snapshot;
+  return {
+    periodo: p.periodo,
+    desde: snap.desde,
+    hasta: snap.hasta,
+    diasNominales: snap.diasNominales ?? snap.dias.length
   };
+}
+
+function pagoPrevio(p: PagoQuincena): PagoPrevio {
+  const snap = p.snapshot as unknown as Snapshot;
   return {
     id: p.id,
-    periodo: p.periodo,
+    ...rangoDePago(p),
     lineas: desLineas(snap.lineas),
     ajustesAplicados: snap.ajustesAplicados ?? {}
   };
@@ -201,37 +219,86 @@ export async function cargarPendientes(
   return pendientesPorDocumento(deuda);
 }
 
+export async function cargarCalendario(db: Db, empleadoId: string) {
+  const c = await db.calendarioCobro.findUnique({ where: { empleadoId } });
+  return {
+    dia1: c?.dia1 ?? CALENDARIO_DEFECTO.dia1,
+    dia2: c?.dia2 ?? CALENDARIO_DEFECTO.dia2,
+    ultimoCobro: c?.ultimoCobro ?? null
+  };
+}
+
+/** Todo lo que el cálculo de un empleado necesita, leído una vez. */
+async function cargarEmpleado(db: Db, empleadoId: string) {
+  const [fichas, novedades, todos, pendientes, cal] = await Promise.all([
+    cargarFichas(db, empleadoId),
+    cargarNovedades(db, empleadoId),
+    db.pagoQuincena.findMany({
+      where: { empleadoId },
+      orderBy: { createdAt: 'asc' }
+    }),
+    cargarPendientes(db, empleadoId),
+    cargarCalendario(db, empleadoId)
+  ]);
+  const pagos = todos.filter(p => p.estado === 'pagado');
+  // Un periodo revertido conserva su rango para poder pagarlo otra vez.
+  const conocidos = [
+    ...new Map(todos.map(p => [p.periodo, rangoDePago(p)])).values()
+  ];
+  const ancla =
+    [cal.ultimoCobro, ...conocidos.map(p => p.hasta)]
+      .filter((f): f is string => !!f)
+      .sort()
+      .at(-1) ?? null;
+  const linea: LineaCobro = {
+    calendario: { dia1: cal.dia1, dia2: cal.dia2 },
+    ancla,
+    conocidos
+  };
+  return { fichas, novedades, pagos, pendientes, cal, linea };
+}
+type DatosEmpleado = Awaited<ReturnType<typeof cargarEmpleado>>;
+
+function calcular(
+  d: DatosEmpleado,
+  periodo: string,
+  seleccion?: import('./tipos').SeleccionDeuda[]
+) {
+  const rango = rangoPeriodo(periodo, d.linea);
+  const pago = d.pagos.find(p => p.periodo === periodo) ?? null;
+  const resultado = pago
+    ? deserializarResultado(pago.snapshot as unknown as ResultadoSerializado)
+    : calcularQuincena({
+        rango,
+        fichas: d.fichas,
+        novedades: d.novedades,
+        pendientes: d.pendientes,
+        seleccion,
+        pagosPrevios: d.pagos.map(pagoPrevio)
+      });
+  // No incluye la selección (decisión del admin) pero sí todo lo que puede cambiar por detrás.
+  const calculoHash = requestHash({
+    rango: [rango.desde, rango.hasta, rango.diasNominales],
+    lineas: serLineas(resultado.lineas),
+    ajustes: resultado.ajustes.map(a => [a.periodo, s2(a.monto)]),
+    pendientes: d.pendientes.map(p => [p.movimientoId, s2(p.pendiente)])
+  });
+  return { resultado, calculoHash, pago };
+}
+
 export async function cargarQuincena(
   db: Db,
   empleadoId: string,
   periodo: string,
   seleccion?: import('./tipos').SeleccionDeuda[]
 ) {
-  rangoPeriodo(periodo);
-  const [fichas, novedades, pagos, pendientes] = await Promise.all([
-    cargarFichas(db, empleadoId),
-    cargarNovedades(db, empleadoId),
-    db.pagoQuincena.findMany({ where: { empleadoId, estado: 'pagado' } }),
-    cargarPendientes(db, empleadoId)
-  ]);
-  const pago = pagos.find(p => p.periodo === periodo) ?? null;
-  const resultado = pago
-    ? deserializarResultado(pago.snapshot as unknown as ResultadoSerializado)
-    : calcularQuincena({
-        periodo,
-        fichas,
-        novedades,
-        pendientes,
-        seleccion,
-        pagosPrevios: pagos.map(pagoPrevio)
-      });
-  // No incluye la selección (decisión del admin) pero sí todo lo que puede cambiar por detrás.
-  const calculoHash = requestHash({
-    lineas: serLineas(resultado.lineas),
-    ajustes: resultado.ajustes.map(a => [a.periodo, s2(a.monto)]),
-    pendientes: pendientes.map(p => [p.movimientoId, s2(p.pendiente)])
-  });
-  return { resultado, calculoHash, pago };
+  return calcular(await cargarEmpleado(db, empleadoId), periodo, seleccion);
+}
+
+/** Periodo en curso hoy y la línea de cobro, para elegir qué mostrar y navegar. */
+export async function lineaDeCobro(db: Db, empleadoId: string) {
+  const d = await cargarEmpleado(db, empleadoId);
+  return { linea: d.linea, calendario: d.cal };
 }
 
 /** Lo ganado y lo que se pagaría si el empleado se fuera `hoy`; null si la quincena no está en curso o hoy no tenía ficha activa. */
@@ -241,83 +308,74 @@ export async function proyeccionSalidaHoy(
   periodo: string,
   hoy: string
 ) {
-  const { desde, hasta } = rangoPeriodo(periodo);
-  if (hoy < desde || hoy >= hasta) return null;
-  const [fichas, novedades, pagos, pendientes] = await Promise.all([
-    cargarFichas(db, empleadoId),
-    cargarNovedades(db, empleadoId),
-    db.pagoQuincena.findMany({ where: { empleadoId, estado: 'pagado' } }),
-    cargarPendientes(db, empleadoId)
-  ]);
-  const proyectadas = conSalida(fichas, hoy);
+  const d = await cargarEmpleado(db, empleadoId);
+  const rango = rangoPeriodo(periodo, d.linea);
+  if (hoy < rango.desde || hoy >= rango.hasta) return null;
+  const proyectadas = conSalida(d.fichas, hoy);
   if (!proyectadas.length) return null;
   return serializarResultado(
     calcularQuincena({
-      periodo,
+      rango,
       fichas: proyectadas,
-      novedades,
-      pendientes,
-      pagosPrevios: pagos.map(pagoPrevio)
+      novedades: d.novedades,
+      pendientes: d.pendientes,
+      pagosPrevios: d.pagos.map(pagoPrevio)
     })
   );
 }
 
-/** Periodo más antiguo anterior a `periodo` con días contratados y sin pago `pagado`. */
+function pendienteAnterior(d: DatosEmpleado, periodo: string): string | null {
+  if (!d.fichas.length) return null;
+  const previos = d.pagos.map(pagoPrevio);
+  const pagados = new Set(d.pagos.map(p => p.periodo));
+  for (const p of periodosSinPagarAntes(
+    periodo,
+    d.linea,
+    pagados,
+    d.fichas[0].vigenteDesde
+  )) {
+    const rango = rangoPeriodo(p, d.linea);
+    if (
+      calcularLineasTiempo(rango, d.fichas, d.novedades).dias.some(
+        x => x.contratado
+      ) ||
+      !calcularQuincena({
+        rango,
+        fichas: d.fichas,
+        novedades: d.novedades,
+        pendientes: [],
+        pagosPrevios: previos
+      }).totalAjustes.isZero()
+    )
+      return p;
+  }
+  return null;
+}
+
+/** Periodo más antiguo anterior a `periodo` con días contratados (o ajustes) y sin pago `pagado`. */
 export async function quincenaPendienteAnterior(
   db: Db,
   empleadoId: string,
   periodo: string
 ): Promise<string | null> {
-  const [fichas, pagos] = await Promise.all([
-    cargarFichas(db, empleadoId),
-    db.pagoQuincena.findMany({ where: { empleadoId, estado: 'pagado' } })
-  ]);
-  if (!fichas.length) return null;
-  const pagados = new Set(pagos.map(p => p.periodo));
-  const previos = pagos.map(pagoPrevio);
-  const novedades = await cargarNovedades(db, empleadoId);
-  let p = periodoDeFecha(fichas[0].vigenteDesde);
-  while (p < periodo) {
-    if (
-      !pagados.has(p) &&
-      (calcularLineasTiempo(p, fichas, novedades).dias.some(
-        d => d.contratado
-      ) ||
-        !calcularQuincena({
-          periodo: p,
-          fichas,
-          novedades,
-          pendientes: [],
-          pagosPrevios: previos
-        }).totalAjustes.isZero())
-    )
-      return p;
-    const { hasta } = rangoPeriodo(p);
-    p = periodoDeFecha(
-      new Date(Date.parse(`${hasta}T12:00:00Z`) + 86400000)
-        .toISOString()
-        .slice(0, 10)
-    );
-  }
-  return null;
+  return pendienteAnterior(await cargarEmpleado(db, empleadoId), periodo);
 }
 
-/** Empleados con días contratados en el periodo, ajustes pendientes o un pago ya hecho. */
-export async function listarQuincena(db: Db, periodo: string) {
+/** Por empleado, su periodo más antiguo sin pagar o, si está al día, el que está en curso `hoy`. */
+export async function listarQuincena(db: Db, hoy: string) {
   const conFicha = await db.fichaNomina.findMany({
     distinct: ['empleadoId'],
     select: { empleadoId: true, empleado: { select: { nombre: true } } }
   });
   const filas = [];
   for (const e of conFicha) {
-    const { resultado, calculoHash, pago } = await cargarQuincena(
-      db,
-      e.empleadoId,
-      periodo
-    );
+    const d = await cargarEmpleado(db, e.empleadoId);
+    const actual = periodoDeFecha(hoy, d.linea);
+    const periodo = pendienteAnterior(d, actual) ?? actual;
+    const { resultado, calculoHash, pago } = calcular(d, periodo);
     if (
       !pago &&
-      !resultado.dias.some(d => d.contratado) &&
+      !resultado.dias.some(x => x.contratado) &&
       resultado.totalAjustes.isZero()
     )
       continue;
@@ -325,6 +383,7 @@ export async function listarQuincena(db: Db, periodo: string) {
       empleadoId: e.empleadoId,
       nombre: e.empleado.nombre,
       estado: pago ? ('pagada' as const) : ('abierta' as const),
+      sePuedePagar: !pago && hoy >= primerDiaPagable(d.fichas, periodo),
       resultado: serializarResultado(resultado),
       calculoHash,
       pagoId: pago?.id ?? null
@@ -338,10 +397,10 @@ export function totalesQuincena(
   filas: Awaited<ReturnType<typeof listarQuincena>>
 ) {
   const suma = (xs: string[]) => xs.reduce((a, x) => a.plus(x), D(0));
-  const abiertas = filas.filter(f => f.estado === 'abierta');
+  const listas = filas.filter(f => f.sePuedePagar);
   return {
-    porPagar: s2(suma(abiertas.map(f => f.resultado.neto))),
-    pagados: filas.length - abiertas.length,
+    porPagar: s2(suma(listas.map(f => f.resultado.neto))),
+    listos: listas.length,
     total: filas.length,
     deudaQueda: s2(suma(filas.map(f => f.resultado.quedaPendiente)))
   };

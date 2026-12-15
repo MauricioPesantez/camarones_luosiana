@@ -1,8 +1,12 @@
 import {
   CATEGORIA_ADELANTO,
+  METODO_RETIRO_EFECTIVO,
+  METODO_RETIRO_TRANSFERENCIA,
   MONTO_MAXIMO_RETIRO,
+  ROL_REGISTRA_RETIRO,
   esCategoriaRetiro,
   type CategoriaRetiro,
+  type MetodoRetiro
 } from '../types/retiro';
 import type { ResultadoValidacion } from './admin-validaciones';
 
@@ -13,6 +17,7 @@ import type { ResultadoValidacion } from './admin-validaciones';
  */
 export interface DatosRetiro {
   categoria: CategoriaRetiro;
+  metodoPago: MetodoRetiro;
   motivo: string;
   monto: number;
   /** Solo para la categoria "adelanto". En el resto siempre es null. */
@@ -42,7 +47,7 @@ function texto(valor: unknown, campo: string): string {
 }
 
 /**
- * El monto sale de la caja: se exige un numero exacto en centavos.
+ * Se exige un numero exacto en centavos.
  *
  * Un valor con tres decimales se truncaria en silencio al guardarse en
  * `Decimal(10, 2)` y el cuadre nunca cerraria por esa diferencia, asi que se
@@ -62,7 +67,7 @@ function monto(valor: unknown): number {
   }
   if (numero > MONTO_MAXIMO_RETIRO) {
     throw new ErrorValidacion(
-      `El monto no puede superar $${MONTO_MAXIMO_RETIRO.toFixed(2)}`,
+      `El monto no puede superar $${MONTO_MAXIMO_RETIRO.toFixed(2)}`
     );
   }
 
@@ -81,19 +86,24 @@ function categoriaValida(valor: unknown): CategoriaRetiro {
  * rechaza en vez de ignorarse: un dato que se descarta en silencio termina
  * siendo un adelanto que nadie puede rastrear.
  */
-function beneficiario(valor: unknown, categoria: CategoriaRetiro): string | null {
+function beneficiario(
+  valor: unknown,
+  categoria: CategoriaRetiro
+): string | null {
   const vacio = valor === undefined || valor === null || valor === '';
 
   if (categoria === CATEGORIA_ADELANTO) {
     if (vacio) {
-      throw new ErrorValidacion('Un adelanto necesita indicar a quien se le entrega');
+      throw new ErrorValidacion(
+        'Un adelanto necesita indicar a quien se le entrega'
+      );
     }
     return texto(valor, 'El beneficiario');
   }
 
   if (!vacio) {
     throw new ErrorValidacion(
-      'Solo los adelantos pueden indicar un beneficiario',
+      'Solo los adelantos pueden indicar un beneficiario'
     );
   }
   return null;
@@ -110,26 +120,61 @@ function ejecutar<T>(construir: () => T): ResultadoValidacion<T> {
   }
 }
 
-export function validarRetiroNuevo(body: unknown): ResultadoValidacion<DatosRetiro> {
+export function validarRetiroNuevo(
+  body: unknown,
+  rol: string
+): ResultadoValidacion<DatosRetiro> {
   return ejecutar(() => {
+    if (rol !== ROL_REGISTRA_RETIRO && rol !== 'admin') {
+      throw new ErrorValidacion('Este rol no puede registrar retiros');
+    }
+
     const datos = objeto(body);
     const categoria = categoriaValida(datos.categoria);
+    const { metodoPago = METODO_RETIRO_EFECTIVO } = datos;
+
+    if (
+      metodoPago !== METODO_RETIRO_EFECTIVO &&
+      metodoPago !== METODO_RETIRO_TRANSFERENCIA
+    ) {
+      throw new ErrorValidacion('El método de pago no es válido');
+    }
+    if (rol === ROL_REGISTRA_RETIRO && metodoPago !== METODO_RETIRO_EFECTIVO) {
+      throw new ErrorValidacion(
+        'El mesero solo puede registrar retiros en efectivo'
+      );
+    }
+    if (
+      rol === 'admin' &&
+      (categoria !== CATEGORIA_ADELANTO ||
+        metodoPago !== METODO_RETIRO_TRANSFERENCIA)
+    ) {
+      throw new ErrorValidacion(
+        'El administrador solo puede registrar adelantos por transferencia'
+      );
+    }
 
     return {
       categoria,
+      metodoPago,
       motivo: texto(datos.motivo, 'El motivo'),
       monto: monto(datos.monto),
       beneficiarioId: beneficiario(datos.beneficiarioId, categoria),
-      clientRequestId: texto(datos.clientRequestId, 'El identificador del envio'),
+      clientRequestId: texto(
+        datos.clientRequestId,
+        'El identificador del envio'
+      )
     };
   });
 }
 
-export function validarAnulacion(body: unknown): ResultadoValidacion<DatosAnulacion> {
+export function validarAnulacion(
+  body: unknown
+): ResultadoValidacion<DatosAnulacion> {
   return ejecutar(() => {
     const datos = objeto(body);
     return {
-      razon: texto(datos.razon, 'La razon de la anulacion'),
+      razon: texto(datos.razon, 'La razon de la anulacion')
     };
   });
 }

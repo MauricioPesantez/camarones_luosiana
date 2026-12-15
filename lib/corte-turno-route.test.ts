@@ -11,22 +11,41 @@ import * as retirosValidaciones from './retiros-validaciones';
 
 function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
   const js = transpileModule(readFileSync(resolve(file), 'utf8'), {
-    compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2017 },
+    compilerOptions: {
+      module: ModuleKind.CommonJS,
+      target: ScriptTarget.ES2017
+    }
   }).outputText;
   const routeModule = { exports: {} };
-  new Function('require', 'module', 'exports', js)((name: string) => {
-    if (!(name in dependencies)) throw new Error(`Dependencia no simulada: ${name}`);
-    return dependencies[name];
-  }, routeModule, routeModule.exports);
+  new Function('require', 'module', 'exports', js)(
+    (name: string) => {
+      if (!(name in dependencies))
+        throw new Error(`Dependencia no simulada: ${name}`);
+      return dependencies[name];
+    },
+    routeModule,
+    routeModule.exports
+  );
   return routeModule.exports as T;
 }
 
 type Corte = {
-  id: string; numero: number; montoContado: number; esperadoDia: number; diferencia: number;
-  montoEsperado: number; usuarioId: string; anuladoAt: Date | null; razonAnulacion?: string; createdAt: Date;
+  id: string;
+  numero: number;
+  montoContado: number;
+  esperadoDia: number;
+  diferencia: number;
+  montoEsperado: number;
+  usuarioId: string;
+  anuladoAt: Date | null;
+  razonAnulacion?: string;
+  createdAt: Date;
 };
 
-const PROHIBIDO = /esperado|diferencia|montoCierre|razonAnulacion|beneficiario|motivo/i;
+type FiltroSalidas = { createdAt: { gt: Date }; metodoPago?: string };
+
+const PROHIBIDO =
+  /esperado|diferencia|montoCierre|razonAnulacion|beneficiario|motivo/i;
 
 async function run() {
   let actor = { id: 'ana', nombre: 'Ana', rol: 'mesero' };
@@ -34,49 +53,97 @@ async function run() {
   let estado = 'abierta';
   let ordenesHabilitadasAt: string | null = null;
   const cortes: Corte[] = [];
-  let filtroSalidas: { createdAt: { gt: Date } } | null = null;
+  let filtroSalidas: FiltroSalidas | null = null;
   let encolado: () => Promise<string> = async () => 'encolado';
   const abiertaAt = new Date('2026-11-22T15:00:00Z');
 
   const caja = () => ({
-    id: 'c1', fecha: '2026-11-22', estado, montoInicial: 50, abiertaPorId: 'ana', abiertaPorNombre: 'Ana',
-    abiertaPorRol: 'mesero', abiertaAt, montoEsperadoCierre: 250, montoCierre: 247, diferenciaCierre: -3,
-    cerradaPorId: null, cerradaPorNombre: null, cerradaAt: null, ordenesHabilitadasAt,
-    ordenesHabilitadasPorNombre: ordenesHabilitadasAt && 'Admin', cortes: [...cortes],
+    id: 'c1',
+    fecha: '2026-11-22',
+    estado,
+    montoInicial: 50,
+    abiertaPorId: 'ana',
+    abiertaPorNombre: 'Ana',
+    abiertaPorRol: 'mesero',
+    abiertaAt,
+    montoEsperadoCierre: 250,
+    montoCierre: 247,
+    diferenciaCierre: -3,
+    cerradaPorId: null,
+    cerradaPorNombre: null,
+    cerradaAt: null,
+    ordenesHabilitadasAt,
+    ordenesHabilitadasPorNombre: ordenesHabilitadasAt && 'Admin',
+    cortes: [...cortes]
   });
   const tx = {
     $queryRaw: async () => [{ id: 'c1', estado, ordenesHabilitadasAt }],
-    sesionCaja: { findUnique: async () => caja(), update: async () => { estado = 'cerrada'; return caja(); } },
+    sesionCaja: {
+      findUnique: async () => caja(),
+      update: async () => {
+        estado = 'cerrada';
+        return caja();
+      }
+    },
     historialOrden: { findMany: async () => [] },
     retiroCaja: {
-      findMany: async ({ where }: { where: { createdAt: { gt: Date } } }) => {
+      findMany: async ({ where }: { where: FiltroSalidas }) => {
         filtroSalidas = where;
-        return [{ id: 'r1', categoria: 'adelanto', monto: '20.00', usuarioNombre: 'Luis', createdAt: new Date() }];
-      },
+        return [
+          {
+            id: 'r1',
+            categoria: 'adelanto',
+            monto: '20.00',
+            usuarioNombre: 'Luis',
+            createdAt: new Date()
+          }
+        ];
+      }
     },
     corteTurno: {
       findUnique: async ({ where }: { where: { id: string } }) =>
-        cortes.some((c) => c.id === where.id) ? { sesionCajaId: 'c1' } : null,
+        cortes.some(c => c.id === where.id) ? { sesionCajaId: 'c1' } : null,
       findMany: async () => cortes,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         const corte = {
-          id: `k${cortes.length + 1}`, numero: data.numero as number, usuarioId: data.usuarioId as string,
-          montoContado: Number(data.montoContado), esperadoDia: Number(data.esperadoDia),
-          montoEsperado: Number(data.montoEsperado), diferencia: Number(data.diferencia),
-          anuladoAt: null, createdAt: new Date(Date.now() + cortes.length),
+          id: `k${cortes.length + 1}`,
+          numero: data.numero as number,
+          usuarioId: data.usuarioId as string,
+          montoContado: Number(data.montoContado),
+          esperadoDia: Number(data.esperadoDia),
+          montoEsperado: Number(data.montoEsperado),
+          diferencia: Number(data.diferencia),
+          anuladoAt: null,
+          createdAt: new Date(Date.now() + cortes.length)
         };
         cortes.push(corte);
         return corte;
       },
-      update: async ({ where, data }: { where: { id: string }; data: Partial<Corte> }) => {
-        Object.assign(cortes.find((c) => c.id === where.id)!, data);
-      },
-    },
+      update: async ({
+        where,
+        data
+      }: {
+        where: { id: string };
+        data: Partial<Corte>;
+      }) => {
+        Object.assign(
+          cortes.find(c => c.id === where.id)!,
+          data
+        );
+      }
+    }
   };
-  const prisma = { ...tx, $transaction: async <T>(cb: (c: typeof tx) => Promise<T>) => cb(tx) };
+  const prisma = {
+    ...tx,
+    $transaction: async <T>(cb: (c: typeof tx) => Promise<T>) => cb(tx)
+  };
   class CajaNoDisponibleError extends Error {}
   const base = {
-    'next/server': { NextResponse: { json: (body: unknown, init?: ResponseInit) => Response.json(body, init) } },
+    'next/server': {
+      NextResponse: {
+        json: (body: unknown, init?: ResponseInit) => Response.json(body, init)
+      }
+    },
     '@prisma/client': { Prisma },
     '@/lib/db': { prisma },
     '@/lib/session': { getAuthenticatedUser: async () => actor },
@@ -84,44 +151,81 @@ async function run() {
     '@/lib/retiros-validaciones': retirosValidaciones,
     '@/lib/fecha-ecuador': {
       obtenerFechaEcuador: () => '2026-11-22',
-      obtenerRangoEcuador: () => ({ inicio: abiertaAt, fin: abiertaAt }),
+      obtenerRangoEcuador: () => ({ inicio: abiertaAt, fin: abiertaAt })
     },
     '@/lib/cuadre-server': {
-      obtenerDatosCuadre: async () => ({ caja: caja(), ordenes: [], retiros: [], consumosEmpleados: [] }),
-      resumirDatosCuadre: () => ({ efectivoEnCaja: esperadoDia, ordenesConSaldoPendiente: 0 }),
+      obtenerDatosCuadre: async () => ({
+        caja: caja(),
+        ordenes: [],
+        retiros: [],
+        consumosEmpleados: []
+      }),
+      resumirDatosCuadre: () => ({
+        efectivoEnCaja: esperadoDia,
+        ordenesConSaldoPendiente: 0
+      })
     },
     '@/lib/caja': {
-      CAJA_SELECT: {}, CajaNoDisponibleError, serializarCaja: (c: ReturnType<typeof caja>) => ({
-        ...c, abiertaAt: c.abiertaAt.toISOString(),
-        cortes: c.cortes.map((k) => ({ ...k, createdAt: k.createdAt.toISOString() })),
+      CAJA_SELECT: {},
+      CajaNoDisponibleError,
+      serializarCaja: (c: ReturnType<typeof caja>) => ({
+        ...c,
+        abiertaAt: c.abiertaAt.toISOString(),
+        cortes: c.cortes.map(k => ({
+          ...k,
+          createdAt: k.createdAt.toISOString()
+        }))
       }),
       obtenerCajaDeHoy: async () => caja(),
-      bloquearCajaAbierta: async () => { if (estado !== 'abierta') throw new CajaNoDisponibleError('cerrada'); },
+      bloquearCajaAbierta: async () => {
+        if (estado !== 'abierta') throw new CajaNoDisponibleError('cerrada');
+      }
     },
-    '@/lib/resumen-cierre': { textosResumenCierre: () => ['x'], ACCIONES_NOVEDAD: [] },
+    '@/lib/resumen-cierre': {
+      textosResumenCierre: () => ['x'],
+      ACCIONES_NOVEDAD: []
+    },
     '@/lib/whatsapp-salidas': { registrarResumenCierre: () => encolado() },
     '@/types/caja': cajaTypes,
     '@/types/cuadre': cuadreTypes,
-    '@/types/retiro': retiroTypes,
+    '@/types/retiro': retiroTypes
   };
-  type Ruta = Record<'GET' | 'POST' | 'PATCH', (r?: Request) => Promise<Response>>;
+  type Ruta = Record<
+    'GET' | 'POST' | 'PATCH',
+    (r?: Request) => Promise<Response>
+  >;
   const corteRoute = loadModule<Ruta>('app/api/caja/corte/route.ts', base);
   const cajaRoute = loadModule<Ruta>('app/api/caja/route.ts', base);
-  const anularRoute = loadModule<{ PATCH: (r: Request, c: { params: Promise<{ id: string }> }) => Promise<Response> }>(
-    'app/api/caja/corte/[id]/anular/route.ts', base);
+  const anularRoute = loadModule<{
+    PATCH: (
+      r: Request,
+      c: { params: Promise<{ id: string }> }
+    ) => Promise<Response>;
+  }>('app/api/caja/corte/[id]/anular/route.ts', base);
 
-  const req = (method: string, body: unknown) => new Request('http://x/api', { method, body: JSON.stringify(body) });
-  const cortar = (numero: number, montoContado: number) => corteRoute.POST(req('POST', { numero, montoContado }));
+  const req = (method: string, body: unknown) =>
+    new Request('http://x/api', { method, body: JSON.stringify(body) });
+  const cortar = (numero: number, montoContado: number) =>
+    corteRoute.POST(req('POST', { numero, montoContado }));
   const anular = (id: string, razon = 'faltaban $20') =>
-    anularRoute.PATCH(req('PATCH', { razon }), { params: Promise.resolve({ id }) });
-  const ana = () => { actor = { id: 'ana', nombre: 'Ana', rol: 'mesero' }; };
-  const luis = () => { actor = { id: 'luis', nombre: 'Luis', rol: 'mesero' }; };
-  const admin = () => { actor = { id: 'adm', nombre: 'Admin', rol: 'admin' }; };
+    anularRoute.PATCH(req('PATCH', { razon }), {
+      params: Promise.resolve({ id })
+    });
+  const ana = () => {
+    actor = { id: 'ana', nombre: 'Ana', rol: 'mesero' };
+  };
+  const luis = () => {
+    actor = { id: 'luis', nombre: 'Luis', rol: 'mesero' };
+  };
+  const admin = () => {
+    actor = { id: 'adm', nombre: 'Admin', rol: 'admin' };
+  };
 
   // Salidas del turno: de todos, desde la apertura, sin motivo ni beneficiario.
   let res = await corteRoute.GET();
   assert.equal(res.status, 200);
   assert.equal(filtroSalidas!.createdAt.gt, abiertaAt);
+  assert.equal(filtroSalidas!.metodoPago, 'efectivo');
   assert.doesNotMatch(JSON.stringify(await res.json()), PROHIBIDO);
 
   // Adelanto de $20 sin registrar: se guarda -20, pero Ana no lo ve.
@@ -153,7 +257,9 @@ async function run() {
   res = await cajaRoute.GET(new Request('http://x/api/caja'));
   assert.doesNotMatch(JSON.stringify(await res.json()), PROHIBIDO);
   admin();
-  const completa = (await (await cajaRoute.GET(new Request('http://x/api/caja'))).json()).caja;
+  const completa = (
+    await (await cajaRoute.GET(new Request('http://x/api/caja'))).json()
+  ).caja;
   assert.equal(completa.cortes[0].diferencia, -20);
   assert.equal(completa.diferenciaCierre, -3);
 
@@ -194,10 +300,14 @@ async function run() {
   admin();
 
   // Un fallo de WhatsApp no impide cerrar, y se avisa.
-  encolado = async () => { throw new Error('sin base'); };
+  encolado = async () => {
+    throw new Error('sin base');
+  };
   const errorOriginal = console.error;
   console.error = () => {};
-  res = await cajaRoute.PATCH(req('PATCH', { fecha: '2026-11-22', montoCierre: 190 }));
+  res = await cajaRoute.PATCH(
+    req('PATCH', { fecha: '2026-11-22', montoCierre: 190 })
+  );
   console.error = errorOriginal;
   assert.equal(res.status, 200);
   assert.equal(estado, 'cerrada');
@@ -207,10 +317,15 @@ async function run() {
   // Con éxito se informa el encolado.
   estado = 'abierta';
   encolado = async () => 'encolado';
-  res = await cajaRoute.PATCH(req('PATCH', { fecha: '2026-11-22', montoCierre: 190 }));
+  res = await cajaRoute.PATCH(
+    req('PATCH', { fecha: '2026-11-22', montoCierre: 190 })
+  );
   assert.equal((await res.json()).resumenWhatsapp, 'encolado');
 
   console.log('corte-turno-route: ok');
 }
 
-run().catch((error) => { console.error(error); process.exit(1); });
+run().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

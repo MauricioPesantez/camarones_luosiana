@@ -6,15 +6,6 @@ export function montoATexto(entrada: string): string | null {
   return `${Number(e)}.${d.padEnd(2, '0')}`;
 }
 
-/** Quincena anterior (-1) o siguiente (+1) de un periodo `YYYY-MM-1|2`. */
-export function periodoVecino(periodo: string, delta: 1 | -1): string {
-  const [y, m, q] = periodo.split('-').map(Number);
-  const idx = y * 24 + (m - 1) * 2 + (q - 1) + delta;
-  const anio = Math.floor(idx / 24);
-  const resto = idx - anio * 24;
-  return `${anio}-${String(Math.floor(resto / 2) + 1).padStart(2, '0')}-${(resto % 2) + 1}`;
-}
-
 const MESES = [
   'ene',
   'feb',
@@ -42,8 +33,10 @@ export const DIAS_SEMANA = [
 /** "2026-12-01" → "1 dic". */
 export const diaCorto = (f: string) =>
   `${Number(f.slice(8, 10))} ${MESES[Number(f.slice(5, 7)) - 1]}`;
-/** "1 – 15 dic 2026". */
+/** "1 – 15 dic 2026"; si cruza de mes, "27 dic – 12 ene 2027". */
 export const rangoLegible = (desde: string, hasta: string) =>
-  `${Number(desde.slice(8, 10))} – ${diaCorto(hasta)} ${hasta.slice(0, 4)}`;
+  `${desde.slice(0, 7) === hasta.slice(0, 7) ? Number(desde.slice(8, 10)) : diaCorto(desde)} – ${diaCorto(hasta)} ${hasta.slice(0, 4)}`;
+/** Día de cobro del calendario: 31 se cobra el último día de cada mes. */
+export const diaDeCobro = (d: number) => (d === 31 ? 'fin de mes' : `el ${d}`);
 export const diaSemana = (f: string) =>
   DIAS_SEMANA[new Date(`${f}T12:00:00Z`).getUTCDay()];

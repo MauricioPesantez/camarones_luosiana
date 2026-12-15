@@ -28,7 +28,7 @@ export function buildPagoQuincenaLines(pago: PagoQuincena): string[] {
     SEPARADOR,
     ...lineas(`Comprobante: ${pago.id}`),
     ...lineas(`Empleado: ${pago.empleadoNombre}`),
-    ...lineas(`Quincena: ${pago.periodo} (${r.desde} a ${r.hasta})`),
+    ...lineas(`Periodo: ${r.desde} a ${r.hasta}`),
     ...lineas(`Base: ${usd(pago.base)}`),
     ...lineas(`Horas extra: ${usd(pago.extras)}`),
     ...lineas(`Tiempo descontado: ${usd(pago.tiempoDescontado)}`),

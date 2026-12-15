@@ -257,6 +257,7 @@ model Usuario {
   fichasNomina        FichaNomina[]
   novedadesAsistencia NovedadAsistencia[]
   pagosQuincena       PagoQuincena[]
+  calendarioCobro     CalendarioCobro?
   consumosEmpleado    Orden[]                    @relation("ConsumosEmpleado")
   createdAt           DateTime                   @default(now())
   ordenesAprobadas    Orden[]                    @relation("OrdenesAprobadas") // Órdenes sin stock aprobadas por este admin
@@ -291,10 +292,11 @@ model SesionUsuario {
 /// implemento, adelanto, etc.). Es inmutable: no se edita ni se borra, solo un
 /// admin puede anularla con una razon, y la anulacion queda visible en el cuadre.
 model RetiroCaja {
-  id        String  @id @default(cuid())
-  monto     Decimal @db.Decimal(10, 2)
-  categoria String // Ver CATEGORIAS_RETIRO en types/retiro.ts
-  motivo    String
+  id         String  @id @default(cuid())
+  monto      Decimal @db.Decimal(10, 2)
+  categoria  String // Ver CATEGORIAS_RETIRO en types/retiro.ts
+  metodoPago String  @default("efectivo")
+  motivo     String
 
   // Quien saca el dinero. El nombre y el rol se congelan igual que en
   // `Orden.creadorRol`: si el usuario cambia de rol, el cuadre historico no se mueve.
@@ -429,13 +431,26 @@ model NovedadAsistencia {
   @@index([empleadoId, fecha])
 }
 
+/// Días del mes en que cobra el empleado (cada cobro = mitad del sueldo) y su
+/// último cobro antes del sistema. Editable; sin fila rige 15 y fin de mes.
+model CalendarioCobro {
+  empleadoId  String   @id
+  empleado    Usuario  @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
+  dia1        Int
+  dia2        Int // 31 = fin de mes
+  ultimoCobro String?  @db.VarChar(10) // YYYY-MM-DD; lo anterior se da por pagado
+  autorId     String
+  autorNombre String
+  updatedAt   DateTime @updatedAt
+}
+
 /// Pago de una quincena con snapshot del cálculo. Revertir marca `estado`, no borra.
 model PagoQuincena {
   id                 String               @id @default(cuid())
   empleadoId         String
   empleado           Usuario              @relation(fields: [empleadoId], references: [id], onDelete: Restrict)
   empleadoNombre     String
-  periodo            String               @db.VarChar(10) // YYYY-MM-1 | YYYY-MM-2
+  periodo            String               @db.VarChar(10) // YYYY-MM-DD: día de cobro, último día del periodo
   base               Decimal              @db.Decimal(10, 2)
   extras             Decimal              @db.Decimal(10, 2)
   tiempoDescontado   Decimal              @db.Decimal(10, 2)

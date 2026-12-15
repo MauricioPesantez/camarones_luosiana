@@ -15,8 +15,13 @@ import {
 } from '@/components/empleados/ui';
 import FichaNominaForm from './FichaNominaForm';
 import PagoQuincenaDialog from './PagoQuincenaDialog';
-import { diaCorto, diaSemana, rangoLegible } from './formato';
-import type { Dia, DetalleEmpleado, NovedadFila } from './tipos';
+import { diaCorto, diaDeCobro, diaSemana, rangoLegible } from './formato';
+import type {
+  CalendarioCobro,
+  Dia,
+  DetalleEmpleado,
+  NovedadFila
+} from './tipos';
 
 const hhmm = (n: NovedadFila) =>
   n.tipo === 'FALTA'
@@ -34,20 +39,21 @@ function efecto(d: Dia) {
 
 export default function DetalleQuincena({
   empleadoId,
-  periodo,
+  periodoInicial,
   onVolver
 }: {
   empleadoId: string;
-  periodo: string;
+  periodoInicial: string;
   onVolver: () => void;
 }) {
+  const [periodo, setPeriodo] = useState(periodoInicial);
   const [det, setDet] = useState<DetalleEmpleado | null>(null);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   // Día de la novedad que se está corrigiendo; vacío = novedad nueva.
   const [corrigeDia, setCorrigeDia] = useState('');
   const [panel, setPanel] = useState<
-    '' | 'novedad' | 'ficha' | 'salida' | 'pago' | 'revertir'
+    '' | 'novedad' | 'ficha' | 'salida' | 'pago' | 'revertir' | 'calendario'
   >('');
 
   const [version, setVersion] = useState(0);
@@ -55,11 +61,14 @@ export default function DetalleQuincena({
 
   useEffect(() => {
     let vigente = true;
-    leer<DetalleEmpleado>(`/api/admin/nomina/${empleadoId}?periodo=${periodo}`)
+    leer<DetalleEmpleado>(
+      `/api/admin/nomina/${empleadoId}${periodo ? `?periodo=${periodo}` : ''}`
+    )
       .then(d => {
         if (!vigente) return;
         setError('');
         setDet(d);
+        if (!periodo) setPeriodo(d.periodo);
       })
       .catch(e => vigente && setError(e.message));
     return () => {
@@ -88,6 +97,35 @@ export default function DetalleQuincena({
       <button type="button" className={botonSecundario} onClick={onVolver}>
         ← Todos los empleados
       </button>
+      <nav
+        aria-label="Periodos de pago"
+        className="flex items-center justify-between gap-2"
+      >
+        <button
+          type="button"
+          className={botonSecundario}
+          aria-label="Periodo anterior"
+          disabled={!det.anterior}
+          onClick={() => det.anterior && setPeriodo(det.anterior)}
+        >
+          ‹
+        </button>
+        <p className="text-center text-sm text-slate-600">
+          {pagada
+            ? 'Pagada'
+            : det.sePuedePagar
+              ? 'Ya se puede pagar'
+              : `Se paga el ${diaCorto(det.hasta)}`}
+        </p>
+        <button
+          type="button"
+          className={botonSecundario}
+          aria-label="Periodo siguiente"
+          onClick={() => setPeriodo(det.siguiente)}
+        >
+          ›
+        </button>
+      </nav>
       <header className={tarjeta}>
         <h2 className="text-lg font-bold">
           {det.nombre} · {rangoLegible(det.desde, det.hasta)}
@@ -115,7 +153,7 @@ export default function DetalleQuincena({
               key={a.periodo}
               className="rounded-full bg-amber-100 px-3 py-1 text-amber-900"
             >
-              Ajuste {a.periodo}: {dinero(a.monto)}
+              Ajuste del pago {diaCorto(a.periodo)}: {dinero(a.monto)}
             </li>
           ))}
         </ul>
@@ -161,6 +199,29 @@ export default function DetalleQuincena({
           </button>
         </div>
       </header>
+
+      <section className={tarjeta} aria-labelledby="fechas-cobro">
+        <h3 id="fechas-cobro" className="font-bold">
+          Fechas de cobro
+        </h3>
+        <p>
+          Cobra {diaDeCobro(det.calendario.dia1)} y{' '}
+          {diaDeCobro(det.calendario.dia2)} de cada mes · cada cobro es medio
+          sueldo.
+        </p>
+        <p className="text-sm text-slate-600">
+          {det.calendario.ultimoCobro
+            ? `Último cobro antes del sistema: ${diaCorto(det.calendario.ultimoCobro)} ${det.calendario.ultimoCobro.slice(0, 4)}`
+            : 'Sin último cobro anotado.'}
+        </p>
+        <button
+          type="button"
+          className={botonSecundario}
+          onClick={() => setPanel('calendario')}
+        >
+          Editar fechas de cobro…
+        </button>
+      </section>
 
       {det.saleHoy && !pagada && (
         <section className={tarjeta} aria-labelledby="sale-hoy">
@@ -278,6 +339,21 @@ export default function DetalleQuincena({
           onPagado={() => {
             setPanel('');
             setAviso('Pago registrado');
+            void cargar();
+          }}
+        />
+      )}
+      {panel === 'calendario' && (
+        <CalendarioForm
+          empleadoId={empleadoId}
+          inicial={det.calendario}
+          hoy={det.hoy}
+          onCerrar={() => setPanel('')}
+          onGuardado={() => {
+            setPanel('');
+            setAviso('Fechas de cobro guardadas');
+            // El periodo mostrado puede dejar de existir con el calendario nuevo: vuelve al que toca ahora.
+            setPeriodo('');
             void cargar();
           }}
         />
@@ -513,6 +589,113 @@ function RevertirForm({
         <div className="flex gap-2">
           <button type="submit" className={botonPeligro} disabled={ocupado}>
             Revertir pago
+          </button>
+          <button type="button" className={botonSecundario} onClick={onCerrar}>
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </ModalFormulario>
+  );
+}
+
+const DIAS_MES = Array.from({ length: 31 }, (_, i) => i + 1);
+
+function CalendarioForm({
+  empleadoId,
+  inicial,
+  hoy,
+  onCerrar,
+  onGuardado
+}: {
+  empleadoId: string;
+  inicial: CalendarioCobro;
+  hoy: string;
+  onCerrar: () => void;
+  onGuardado: () => void;
+}) {
+  const enviar = useEnviar();
+  const [dia1, setDia1] = useState(inicial.dia1);
+  const [dia2, setDia2] = useState(inicial.dia2);
+  const [ultimoCobro, setUltimoCobro] = useState(inicial.ultimoCobro ?? '');
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const opciones = DIAS_MES.map(d => (
+    <option key={d} value={d}>
+      {d === 31 ? 'Fin de mes' : d}
+    </option>
+  ));
+  return (
+    <ModalFormulario titulo="Fechas de cobro" onCerrar={onCerrar}>
+      <form
+        className="space-y-4"
+        onSubmit={async e => {
+          e.preventDefault();
+          setOcupado(true);
+          setError('');
+          try {
+            await enviar(`/api/admin/nomina/${empleadoId}/calendario`, {
+              dia1,
+              dia2,
+              ultimoCobro: ultimoCobro || null
+            });
+            onGuardado();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo guardar');
+          } finally {
+            setOcupado(false);
+          }
+        }}
+      >
+        <ErrorVisible texto={error} />
+        <p className="text-sm text-slate-600">
+          Cada cobro es la mitad del sueldo. Los pagos ya hechos no cambian; el
+          cambio rige desde el siguiente periodo sin pagar.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            Primer día de cobro
+            <select
+              className={campo}
+              name="dia1"
+              value={dia1}
+              onChange={e => setDia1(Number(e.target.value))}
+              data-autofocus
+            >
+              {opciones}
+            </select>
+          </label>
+          <label className="block">
+            Segundo día de cobro
+            <select
+              className={campo}
+              name="dia2"
+              value={dia2}
+              onChange={e => setDia2(Number(e.target.value))}
+            >
+              {opciones}
+            </select>
+          </label>
+        </div>
+        <label className="block">
+          Último cobro antes del sistema (opcional)
+          <input
+            type="date"
+            className={campo}
+            name="ultimoCobro"
+            max={hoy}
+            value={ultimoCobro}
+            onChange={e => setUltimoCobro(e.target.value)}
+            aria-describedby="ultimo-cobro-ayuda"
+          />
+        </label>
+        <p id="ultimo-cobro-ayuda" className="text-sm text-slate-600">
+          Lo trabajado hasta esa fecha se da por pagado; el primer periodo
+          empieza al día siguiente.
+        </p>
+        <div className="flex gap-2">
+          <button type="submit" className={boton} disabled={ocupado}>
+            Guardar fechas
           </button>
           <button type="button" className={botonSecundario} onClick={onCerrar}>
             Cancelar
