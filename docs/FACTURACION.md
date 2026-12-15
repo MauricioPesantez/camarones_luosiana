@@ -94,11 +94,12 @@ Comprueba `enviado: true` y revisa que el buzón autorizado recibió el XML y el
 
 ### Resultados de la prueba de humo
 
-| Fecha en Ecuador | Caso               | Factura             |     Total | Resultado                                                       |
-| ---------------- | ------------------ | ------------------- | --------: | --------------------------------------------------------------- |
-| 2026-12-13       | Efectivo           | `001-002-000000004` | USD 10,75 | Autorizada. Recepción del XML y del RIDE por correo confirmada. |
-| 2026-12-14       | Transferencia      | `001-002-000000005` | USD 10,75 | Autorizada. XML verificado con forma de pago `20`.              |
-| 2026-12-14       | Cortesía del 100 % | `001-002-000000006` |  USD 0,00 | Autorizada. XML verificado con forma de pago `01`.              |
+| Fecha en Ecuador | Caso               | Factura             |     Total | Resultado                                                                                            |
+| ---------------- | ------------------ | ------------------- | --------: | ---------------------------------------------------------------------------------------------------- |
+| 2026-12-13       | Efectivo           | `001-002-000000004` | USD 10,75 | Autorizada. Recepción del XML y del RIDE por correo confirmada.                                      |
+| 2026-12-14       | Transferencia      | `001-002-000000005` | USD 10,75 | Autorizada. XML verificado con forma de pago `20`.                                                   |
+| 2026-12-14       | Cortesía del 100 % | `001-002-000000006` |  USD 0,00 | Autorizada. XML verificado con forma de pago `01`.                                                   |
+| 2026-12-14       | Cobro POS efectivo | `001-002-000000007` | USD 11,00 | Autorizada al primer intento desde el POS local. Recepción del XML y del RIDE por correo confirmada. |
 
 ### Comandos de AWS CLI usados en la prueba
 
@@ -159,11 +160,11 @@ aws amplify update-branch --app-id "$amplify_app" --branch-name "$amplify_rama" 
   --compute-role-arn "$arn_ssr" --query branch.branchName
 ```
 
-Después de aplicar las migraciones y antes de habilitar la facturación, inicializa el contador en la base del POS del ambiente correspondiente. Confirma el mayor secuencial ya utilizado para ese establecimiento y punto de emisión, incluidas las facturas emitidas fuera del POS. Para `celcer` en `001-002`, el mayor secuencial registrado en este manual es 6. Si sigue vigente, ejecuta este SQL en la base de pruebas del POS. La primera reserva será 7 si el contador queda en 6.
+Después de aplicar las migraciones y antes de habilitar la facturación, inicializa el contador en la base del POS del ambiente correspondiente. Confirma el mayor secuencial ya utilizado para ese establecimiento y punto de emisión, incluidas las facturas emitidas fuera del POS. Para `celcer` en `001-002`, el mayor secuencial registrado en este manual es 7. Si sigue vigente, ejecuta este SQL en la base de pruebas del POS. La primera reserva será 8 si el contador queda en 7.
 
 ```sql
 INSERT INTO "SecuencialFactura" ("ambiente", "estab", "ptoEmi", "ultimo", "updatedAt")
-VALUES ('pruebas', '001', '002', 6, CURRENT_TIMESTAMP)
+VALUES ('pruebas', '001', '002', 7, CURRENT_TIMESTAMP)
 ON CONFLICT ("ambiente", "estab", "ptoEmi") DO UPDATE
 SET "ultimo" = GREATEST("SecuencialFactura"."ultimo", EXCLUDED."ultimo"),
     "updatedAt" = CURRENT_TIMESTAMP
