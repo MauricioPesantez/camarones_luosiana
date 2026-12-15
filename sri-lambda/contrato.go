@@ -50,6 +50,7 @@ type Respuesta struct {
 	XMLAutorizado     string       `json:"xmlAutorizado,omitempty"`
 	FechaAutorizacion string       `json:"fechaAutorizacion,omitempty"`
 	Enviado           bool         `json:"enviado"`
+	RideBase64        string       `json:"rideBase64,omitempty"`
 	Error             *ErrorLambda `json:"error,omitempty"`
 }
 

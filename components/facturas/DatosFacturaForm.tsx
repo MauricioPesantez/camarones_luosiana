@@ -15,12 +15,14 @@ export default function DatosFacturaForm({
   valor,
   onCambio,
   error,
-  disabled
+  disabled,
+  requerida = false
 }: {
   valor: CompradorFactura | null;
   onCambio: (valor: CompradorFactura | null) => void;
   error: ErrorDatosFactura | null;
   disabled?: boolean;
+  requerida?: boolean;
 }) {
   const id = useId();
   const campos = useRef<HTMLFieldSetElement>(null);
@@ -49,35 +51,41 @@ export default function DatosFacturaForm({
       className="my-4 rounded-xl border border-gray-300 px-3 pb-3 text-slate-900"
     >
       <legend className="px-1 text-sm font-semibold">Datos fiscales</legend>
-      <div className="flex min-h-12 items-center gap-2">
-        <input
-          id={`${id}-activar`}
-          name="solicitarFactura"
-          type="checkbox"
-          checked={valor !== null}
-          aria-controls={`${id}-campos`}
-          className="size-5 accent-blue-700"
-          onChange={event =>
-            onCambio(
-              event.target.checked
-                ? {
-                    tipoIdentificacion: '05',
-                    identificacion: '',
-                    razonSocial: '',
-                    correo: ''
-                  }
-                : null
-            )
-          }
-        />
-        <label
-          htmlFor={`${id}-activar`}
-          className="flex min-h-12 items-center font-semibold"
-        >
-          Factura
-        </label>
-      </div>
-      <div id={`${id}-campos`} hidden={!valor}>
+      {!requerida && (
+        <div className="flex min-h-12 items-center gap-2">
+          <input
+            id={`${id}-activar`}
+            name="solicitarFactura"
+            type="checkbox"
+            checked={valor !== null}
+            aria-controls={`${id}-campos`}
+            className="size-5 accent-blue-700"
+            onChange={event =>
+              onCambio(
+                event.target.checked
+                  ? {
+                      tipoIdentificacion: '05',
+                      identificacion: '',
+                      razonSocial: '',
+                      correo: ''
+                    }
+                  : null
+              )
+            }
+          />
+          <label
+            htmlFor={`${id}-activar`}
+            className="flex min-h-12 items-center font-semibold"
+          >
+            Factura
+          </label>
+        </div>
+      )}
+      <div
+        id={`${id}-campos`}
+        hidden={!valor}
+        className={requerida ? 'mt-2' : undefined}
+      >
         {valor && (
           <div className="grid gap-2">
             <div>

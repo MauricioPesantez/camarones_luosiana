@@ -24,15 +24,28 @@ const INVOCACION_ENTREGA_MS = 10_000;
 const MAX_INTENTOS_CORREO = 5;
 const CORREO_PERMANENTE = 'Revisión requerida. ';
 const ESTADOS_EMISION = ['PENDIENTE', 'EN_PROCESO'];
-const FILTRO_CORREO: Prisma.FacturaWhereInput = {
+const FILTRO_ENTREGA: Prisma.FacturaWhereInput = {
   estado: 'AUTORIZADA',
   anularEnSri: false,
-  orden: { anulada: false },
+  anuladaEnSriAt: null,
+  orden: { anulada: false, estado: { not: 'cancelada' } },
   xmlAutorizado: { not: null },
-  NOT: { xmlAutorizado: '' },
+  NOT: { xmlAutorizado: '' }
+};
+const FILTRO_CORREO: Prisma.FacturaWhereInput = {
+  ...FILTRO_ENTREGA,
   correoEstado: { in: ['PENDIENTE', 'FALLIDO'] },
   correoIntentos: { lt: MAX_INTENTOS_CORREO }
 };
+
+export class FacturaAdminError extends Error {
+  constructor(
+    mensaje: string,
+    readonly status = 409
+  ) {
+    super(mensaje);
+  }
+}
 
 export async function solicitarFactura(
   tx: Prisma.TransactionClient,
@@ -293,6 +306,95 @@ function solicitudCongelada(
   );
 }
 
+function verificarAmbiente(ambiente: string) {
+  const configuracion = leerConfiguracionSri();
+  if (!configuracion)
+    throw new FacturaAdminError(
+      'La facturación electrónica no está disponible'
+    );
+  if (ambiente !== configuracion.ambiente)
+    throw new FacturaAdminError('La factura pertenece a otro ambiente');
+}
+
+async function bloquearOrdenDeFactura(
+  tx: Prisma.TransactionClient,
+  id: string
+) {
+  await tx.$queryRaw`
+    SELECT o."id" FROM "Orden" o JOIN "Factura" f ON f."ordenId" = o."id"
+    WHERE f."id" = ${id} FOR UPDATE OF o
+  `;
+  const factura = await tx.factura.findUnique({
+    where: { id },
+    include: {
+      orden: { select: { anulada: true, estado: true, cobrada: true } }
+    }
+  });
+  if (!factura) throw new FacturaAdminError('Factura no encontrada', 404);
+  verificarAmbiente(factura.ambiente);
+  return factura;
+}
+
+export async function corregirFacturaDevuelta(
+  id: string,
+  comprador: CompradorFactura
+): Promise<void> {
+  const validacion = validarComprador(comprador);
+  if (!validacion.ok) throw new FacturaAdminError(validacion.error, 400);
+
+  await prisma.$transaction(async tx => {
+    const factura = await bloquearOrdenDeFactura(tx, id);
+    if (factura.orden.anulada || factura.orden.estado === 'cancelada')
+      throw new FacturaAdminError('La orden está anulada o cancelada');
+    if (factura.estado !== 'DEVUELTA')
+      throw new FacturaAdminError(
+        'Solo se puede corregir una factura devuelta'
+      );
+    if (!solicitudCongelada(factura.solicitud))
+      throw new FacturaAdminError('Falta la solicitud fiscal de la factura');
+    const { count } = await tx.factura.updateMany({
+      where: { id, estado: 'DEVUELTA', ...reservaDisponible(new Date()) },
+      data: {
+        ...validacion.comprador,
+        solicitud: { ...factura.solicitud, comprador: validacion.comprador },
+        estado: 'PENDIENTE',
+        ultimoError: null
+      }
+    });
+    if (!count) throw new FacturaAdminError('La factura se está procesando');
+  });
+}
+
+export async function prepararReintentoFactura(
+  id: string,
+  usuarioId: string
+): Promise<string | null> {
+  return prisma.$transaction(async tx => {
+    const factura = await bloquearOrdenDeFactura(tx, id);
+    if (accionSri(factura.estado)) return id;
+    if (factura.estado !== 'NO_EMITIDA')
+      throw new FacturaAdminError(
+        'La factura no se puede reintentar en su estado actual'
+      );
+    if (
+      factura.orden.anulada ||
+      factura.orden.estado === 'cancelada' ||
+      !factura.orden.cobrada ||
+      factura.secuencial !== null ||
+      factura.claveAcceso !== null
+    )
+      throw new FacturaAdminError('La orden no permite preparar otra emisión');
+    const validacion = validarComprador(factura);
+    if (!validacion.ok) throw new FacturaAdminError(validacion.error);
+    return solicitarFactura(
+      tx,
+      factura.ordenId,
+      validacion.comprador,
+      usuarioId
+    );
+  });
+}
+
 function falloDeInvocacion(error: unknown): ErrorLambda {
   return {
     tipo: 'transitorio',
@@ -386,7 +488,8 @@ async function procesarEmisionYEntrega(
 async function procesarEntrega(
   facturaId: string,
   plazo: number,
-  filtro: Prisma.FacturaWhereInput = FILTRO_CORREO
+  filtro: Prisma.FacturaWhereInput = FILTRO_CORREO,
+  manual = false
 ): Promise<boolean> {
   return conReserva(facturaId, filtro, plazo, async reservadaHasta => {
     const donde = { id: facturaId, reservadaHasta };
@@ -394,8 +497,8 @@ async function procesarEntrega(
     if (!factura?.xmlAutorizado || plazo <= Date.now()) return;
 
     const inicio = await prisma.factura.updateMany({
-      where: { ...donde, AND: [FILTRO_CORREO] },
-      data: { correoIntentos: { increment: 1 } }
+      where: { ...donde, AND: [manual ? FILTRO_ENTREGA : FILTRO_CORREO] },
+      data: { correoIntentos: manual ? 1 : { increment: 1 } }
     });
     if (!inicio.count) return;
 
@@ -465,6 +568,25 @@ export async function entregarFactura(facturaId: string): Promise<void> {
   } catch (error) {
     registrarFallo(facturaId, error);
   }
+}
+
+export async function reenviarCorreoFactura(id: string): Promise<void> {
+  const factura = await prisma.factura.findUnique({
+    where: { id },
+    select: { ambiente: true }
+  });
+  if (!factura) throw new FacturaAdminError('Factura no encontrada', 404);
+  verificarAmbiente(factura.ambiente);
+  const procesada = await procesarEntrega(
+    id,
+    Date.now() + INVOCACION_ENTREGA_MS,
+    FILTRO_ENTREGA,
+    true
+  );
+  if (!procesada)
+    throw new FacturaAdminError(
+      'La factura no está disponible para reenviar el correo'
+    );
 }
 
 export async function emitirDespuesDelCommit(

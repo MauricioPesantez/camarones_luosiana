@@ -191,7 +191,7 @@ aws scheduler create-schedule --name "$funcion-barrido" \
   --schedule-expression 'rate(5 minutes)' --flexible-time-window Mode=OFF --target "$destino"
 ```
 
-En un entorno local usa el botón de reintento del administrador cuando esté disponible. En Amplify ejecuta el recorrido completo del diseño, incluidos cobros locales y digitales, cortesía, fallos de invocación y de correo, y anulación fiscal.
+En un entorno local entra como administrador a **Facturas** y usa **Reintentar** en el comprobante. En Amplify ejecuta el recorrido completo del diseño, incluidos cobros locales y digitales, cortesía, fallos de invocación y de correo, y anulación fiscal.
 
 ## 10–12. Producción y rotación
 

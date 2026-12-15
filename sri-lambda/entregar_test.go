@@ -70,6 +70,23 @@ func TestEntregarPruebasFueraDeLista(t *testing.T) {
 	}
 }
 
+func TestRideDevuelvePdf(t *testing.T) {
+	s, _ := solicitudDeEntrega(t, "yo@example.com", comprobante.Pruebas)
+	s.Accion = "ride"
+	s.Correo = ""
+	t.Setenv("SRI_AMBIENTE", "pruebas")
+	t.Setenv("SRI_SECRETO", "")
+	runtime := runtimeLambda{}
+	r := runtime.despachar(t.Context(), s)
+	pdf, err := base64.StdEncoding.DecodeString(r.RideBase64)
+	if r.Error != nil || r.Enviado || err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("Se esperaba un RIDE válido sin enviar correo: error Lambda=%v, error base64=%v", r.Error, err)
+	}
+
+	t.Setenv("SRI_AMBIENTE", "produccion")
+	exigirError(t, runtime.despachar(t.Context(), s), "validacion")
+}
+
 func TestEntregarPruebasDentroDeLista(t *testing.T) {
 	s, _ := solicitudDeEntrega(t, "YO@example.com", comprobante.Pruebas)
 	envio := &envioDePrueba{}

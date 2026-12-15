@@ -54,16 +54,16 @@ func handler(ctx context.Context, s Solicitud) (Respuesta, error) {
 
 func (l *runtimeLambda) despachar(ctx context.Context, s Solicitud) Respuesta {
 	switch s.Accion {
-	case "emitir", "consultar", "entregar", "barrer":
+	case "emitir", "consultar", "entregar", "ride", "barrer":
 	default:
 		return fallo("validacion", "La acción solicitada no es válida")
 	}
 
-	secreto, err := l.obtenerSecreto(ctx)
-	if err != nil {
-		return Respuesta{Error: err}
-	}
 	if s.Accion == "barrer" {
+		secreto, err := l.obtenerSecreto(ctx)
+		if err != nil {
+			return Respuesta{Error: err}
+		}
 		return barrer(ctx, os.Getenv("POS_URL"), secreto.PosBarridoToken, &l.clienteBarrido, 50*time.Second)
 	}
 
@@ -75,6 +75,17 @@ func (l *runtimeLambda) despachar(ctx context.Context, s Solicitud) Respuesta {
 		ambiente = comprobante.Produccion
 	default:
 		return fallo("configuracion", "SRI_AMBIENTE debe ser pruebas o produccion")
+	}
+	if s.Accion == "ride" {
+		pdf, _, err := generarRide([]byte(s.XMLAutorizado), ambiente)
+		if err != nil {
+			return fallo("validacion", err.Error())
+		}
+		return Respuesta{RideBase64: base64.StdEncoding.EncodeToString(pdf)}
+	}
+	secreto, err := l.obtenerSecreto(ctx)
+	if err != nil {
+		return Respuesta{Error: err}
 	}
 	if s.Accion == "entregar" {
 		if !direccionValida(secreto.GmailUsuario) || strings.TrimSpace(secreto.GmailAppPassword) == "" {

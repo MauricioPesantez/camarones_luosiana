@@ -59,26 +59,9 @@ func entregar(s Solicitud, envio Enviador, amb comprobante.Ambiente, permitidos 
 	}
 
 	documento := []byte(s.XMLAutorizado)
-	var autorizacion struct {
-		XMLName xml.Name `xml:"autorizacion"`
-		Estado  string   `xml:"estado"`
-		Numero  string   `xml:"numeroAutorizacion"`
-	}
-	if err := xml.Unmarshal(documento, &autorizacion); err != nil || strings.TrimSpace(autorizacion.Estado) != "AUTORIZADO" {
-		return fallo("validacion", "Se requiere el XML autorizado por el SRI")
-	}
-	resumen, err := ride.Resumir(documento)
-	componentes, errClave := clave.Analizar(resumen.ClaveAcceso)
-	if err != nil || resumen.Tipo != "Factura" || errClave != nil ||
-		resumen.ClaveAcceso != strings.TrimSpace(autorizacion.Numero) {
-		return fallo("validacion", "El XML no corresponde a una factura autorizada válida")
-	}
-	if componentes.Ambiente != string(amb) {
-		return fallo("validacion", "El ambiente de la factura no coincide con el de la Lambda")
-	}
-	pdf, err := ride.Generar(documento, nil)
+	pdf, resumen, err := generarRide(documento, amb)
 	if err != nil {
-		return fallo("validacion", fmt.Sprintf("No se pudo generar el RIDE: %v", err))
+		return fallo("validacion", err.Error())
 	}
 
 	asunto := "Factura electrónica " + resumen.Numero
@@ -101,6 +84,31 @@ func entregar(s Solicitud, envio Enviador, amb comprobante.Ambiente, permitidos 
 		return fallo(tipo, fmt.Sprintf("No se pudo enviar el correo: %v", err))
 	}
 	return Respuesta{Enviado: true}
+}
+
+func generarRide(documento []byte, amb comprobante.Ambiente) ([]byte, ride.Resumen, error) {
+	var autorizacion struct {
+		XMLName xml.Name `xml:"autorizacion"`
+		Estado  string   `xml:"estado"`
+		Numero  string   `xml:"numeroAutorizacion"`
+	}
+	if err := xml.Unmarshal(documento, &autorizacion); err != nil || strings.TrimSpace(autorizacion.Estado) != "AUTORIZADO" {
+		return nil, ride.Resumen{}, errors.New("Se requiere el XML autorizado por el SRI")
+	}
+	resumen, err := ride.Resumir(documento)
+	componentes, errClave := clave.Analizar(resumen.ClaveAcceso)
+	if err != nil || resumen.Tipo != "Factura" || errClave != nil ||
+		resumen.ClaveAcceso != strings.TrimSpace(autorizacion.Numero) {
+		return nil, ride.Resumen{}, errors.New("El XML no corresponde a una factura autorizada válida")
+	}
+	if componentes.Ambiente != string(amb) {
+		return nil, ride.Resumen{}, errors.New("El ambiente de la factura no coincide con el de la Lambda")
+	}
+	pdf, err := ride.Generar(documento, nil)
+	if err != nil {
+		return nil, ride.Resumen{}, fmt.Errorf("No se pudo generar el RIDE: %w", err)
+	}
+	return pdf, resumen, nil
 }
 
 func direccionValida(correo string) bool {

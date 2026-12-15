@@ -8,6 +8,7 @@ import { PrismaClient } from '@prisma/client';
 import { register } from 'tsconfig-paths';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { getOrderDateKey } from '../daily-order-number';
+import { obtenerFechaEcuador } from '../fecha-ecuador';
 import { validarComprador } from './comprador';
 import type {
   RespuestaSri,
@@ -287,6 +288,133 @@ async function pruebas() {
   assert.equal(corregida.secuencial, 5);
   assert.equal(corregida.ultimoError, null);
   await pruebasProcesamiento(producto.id, corregida.id, emision);
+  await probarAdministracion(producto.id);
+}
+
+async function probarAdministracion(productoId: string) {
+  const { agregarFacturaDeOrden, listarFacturas } = await import('./admin');
+  const { corregirFacturaDevuelta } = await import('./emision');
+  const admin = await prisma.usuario.create({
+    data: { nombre: 'Admin de facturas', rol: 'admin' }
+  });
+  const { id } = await crearVenta(productoId);
+  const ordenNumero = 9001;
+  await prisma.orden.update({
+    where: { id },
+    data: {
+      numeroDiario: ordenNumero,
+      fechaCobro: new Date(Date.now() - 86_400_000),
+      tipoOrden: 'domicilio',
+      metodoPagoPrevisto: 'efectivo',
+      costoEnvio: '1.25',
+      total: '12.00',
+      pagos: {
+        updateMany: {
+          where: {},
+          data: { monto: '12.00', montoTotal: '12.00' }
+        }
+      }
+    }
+  });
+  await assert.rejects(
+    agregarFacturaDeOrden(ordenNumero, comprador, admin.id),
+    /No hay una orden cobrada hoy con ese número/
+  );
+  assert.equal(await prisma.factura.count({ where: { ordenId: id } }), 0);
+
+  await prisma.orden.update({
+    where: { id },
+    data: { cobrada: false, fechaCobro: null }
+  });
+  await assert.rejects(
+    agregarFacturaDeOrden(ordenNumero, comprador, admin.id),
+    /No hay una orden cobrada hoy con ese número/
+  );
+
+  await prisma.orden.update({
+    where: { id },
+    data: { cobrada: true, fechaCobro: new Date() }
+  });
+  const resultado = await agregarFacturaDeOrden(
+    ordenNumero,
+    comprador,
+    admin.id
+  );
+  assert.equal(resultado.estado, 'PENDIENTE');
+  const buscarFila = async (desde: string | null, atencion = false) =>
+    (await listarFacturas(desde, atencion)).find(
+      fila => fila.id === resultado.id
+    );
+  const pendiente = await buscarFila(null);
+  assert.equal(pendiente?.importeTotal, '10.75');
+  assert.equal(pendiente?.importeEstimado, true);
+  assert.equal(pendiente?.xmlDisponible, false);
+
+  const fechaAnterior = new Date(Date.now() - 45 * 86_400_000);
+  await prisma.factura.update({
+    where: { id: resultado.id },
+    data: { createdAt: fechaAnterior }
+  });
+  assert.equal(await buscarFila(null), undefined);
+  assert.ok(await buscarFila(obtenerFechaEcuador(fechaAnterior)));
+
+  const leer = () =>
+    prisma.factura.findUniqueOrThrow({ where: { ordenId: id } });
+  const claveAcceso = '9'.repeat(49);
+  await prisma.factura.update({
+    where: { ordenId: id },
+    data: {
+      estado: 'AUTORIZADA',
+      claveAcceso,
+      anularEnSri: true,
+      importeTotal: '10.70',
+      createdAt: new Date()
+    }
+  });
+  const autorizada = await buscarFila(null, true);
+  assert.equal(autorizada?.estadoAnulacion, 'Pendiente de anulación fiscal');
+  assert.equal(autorizada?.importeTotal, '10.70');
+  assert.equal(autorizada?.importeEstimado, false);
+  assert.equal(autorizada?.xmlDisponible, true);
+  const nuevoComprador = {
+    ...comprador,
+    razonSocial: 'Comprador corregido',
+    correo: 'corregido@example.com'
+  };
+  await assert.rejects(
+    corregirFacturaDevuelta(resultado.id, nuevoComprador),
+    /devuelta/i
+  );
+
+  const devuelta = await prisma.factura.update({
+    where: { ordenId: id },
+    data: {
+      estado: 'DEVUELTA',
+      anularEnSri: false,
+      ultimoError: 'Datos del comprador inválidos'
+    }
+  });
+  await corregirFacturaDevuelta(devuelta.id, nuevoComprador);
+  const actualizada = await leer();
+  assert.equal(actualizada.estado, 'PENDIENTE');
+  assert.equal(actualizada.secuencial, devuelta.secuencial);
+  assert.equal(actualizada.claveAcceso, claveAcceso);
+  assert.equal(actualizada.codigoNumerico, devuelta.codigoNumerico);
+  assert.equal(actualizada.correo, nuevoComprador.correo);
+  assert.deepEqual(actualizada.solicitud, {
+    ...(devuelta.solicitud as SolicitudEmision),
+    comprador: nuevoComprador
+  });
+  await prisma.factura.update({
+    where: { ordenId: id },
+    data: { estado: 'DEVUELTA' }
+  });
+  await prisma.orden.update({ where: { id }, data: { anulada: true } });
+  await assert.rejects(
+    corregirFacturaDevuelta(devuelta.id, comprador),
+    /anulada/i
+  );
+  assert.equal((await leer()).estado, 'DEVUELTA');
 }
 
 async function pruebasProcesamiento(
