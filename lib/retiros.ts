@@ -2,7 +2,9 @@ import { Prisma } from '@prisma/client';
 import {
   ESTADO_RETIRO_ANULADO,
   ESTADO_RETIRO_REGISTRADO,
-  type RetiroCaja,
+  METODO_RETIRO_EFECTIVO,
+  METODO_RETIRO_TRANSFERENCIA,
+  type RetiroCaja
 } from '../types/retiro';
 
 export const ESTADO_REGISTRADO = ESTADO_RETIRO_REGISTRADO;
@@ -12,11 +14,12 @@ export const RETIRO_SELECT = {
   printJobs: {
     orderBy: { revision: 'desc' },
     take: 1,
-    select: { status: true },
+    select: { status: true }
   },
   id: true,
   monto: true,
   categoria: true,
+  metodoPago: true,
   motivo: true,
   usuarioId: true,
   usuarioNombre: true,
@@ -27,7 +30,7 @@ export const RETIRO_SELECT = {
   anuladoPorNombre: true,
   razonAnulacion: true,
   anuladoAt: true,
-  createdAt: true,
+  createdAt: true
 } satisfies Prisma.RetiroCajaSelect;
 
 type RetiroConsultado = Prisma.RetiroCajaGetPayload<{
@@ -45,16 +48,21 @@ export function serializarRetiro(retiro: RetiroConsultado): RetiroCaja {
     id: retiro.id,
     monto: Number(retiro.monto),
     categoria: retiro.categoria,
+    metodoPago:
+      retiro.metodoPago === METODO_RETIRO_TRANSFERENCIA
+        ? METODO_RETIRO_TRANSFERENCIA
+        : METODO_RETIRO_EFECTIVO,
     motivo: retiro.motivo,
     usuarioId: retiro.usuarioId,
     usuarioNombre: retiro.usuarioNombre,
     usuarioRol: retiro.usuarioRol,
     beneficiarioId: retiro.beneficiarioId,
     beneficiarioNombre: retiro.beneficiarioNombre,
-    estado: retiro.estado === ESTADO_ANULADO ? ESTADO_ANULADO : ESTADO_REGISTRADO,
+    estado:
+      retiro.estado === ESTADO_ANULADO ? ESTADO_ANULADO : ESTADO_REGISTRADO,
     anuladoPorNombre: retiro.anuladoPorNombre,
     razonAnulacion: retiro.razonAnulacion,
     anuladoAt: retiro.anuladoAt?.toISOString() ?? null,
-    createdAt: retiro.createdAt.toISOString(),
+    createdAt: retiro.createdAt.toISOString()
   };
 }
