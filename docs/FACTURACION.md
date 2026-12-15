@@ -25,6 +25,8 @@ La Lambda de desarrollo `sri-facturacion-dev` apunta a `celcer`. La Lambda de pr
 4. Confirma establecimiento y punto de emisión para el POS en cada ambiente. Para el `001-002` de `celcer`, los secuenciales 1 a 6 ya constan usados. Anota también los de las pruebas posteriores para inicializar el contador del POS por encima del último utilizado.
 5. Antes de habilitar producción, confirma con el responsable tributario que el RUC conserva la categoría Negocio Popular RIMPE y que corresponde la tarifa configurada.
 
+El 15 de diciembre de 2026 el dueño confirmó que el Facturador en línea del SRI emite con el punto `001-001`, así que el POS usa `001-002` también en producción. Confirmó además que las ventas de 2026 no superan el tope de USD 20.000 del régimen.
+
 ## 6–7. Guardar el secreto y desplegar dev
 
 Completa `sri-lambda/dev.env` con los datos del emisor. El archivo emplea `CLAVE=valor` sin comillas. La lista inicial permite `ember.deleg@gmail.com`. Deja `POS_URL` vacía hasta tener el endpoint de barrido en el POS de pruebas.
@@ -200,18 +202,18 @@ En un entorno local entra como administrador a **Facturas** y usa **Reintentar**
 
 Se actualizó `sri-facturacion-dev` en `us-east-1` con el código de `09f3f18`. El POS corrió con una base PostgreSQL local aislada, compradores ficticios y un rango de secuenciales reservado para la prueba. Celcer autorizó los comprobantes de la tabla.
 
-| Caso                           | Resultado                                                                                                                                                                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cobro QR con factura           | Autorizada `001-002-810958472` por USD 10,75.                                                                                                                                                                                   |
-| Cobro mixto                    | Autorizada `001-002-810958473` por USD 10,75, con USD 5,75 en efectivo y USD 5,00 en transferencia.                                                                                                                             |
-| Domicilio por transferencia    | Autorizada al crear la orden pagada. Comprobante `001-002-810958474` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                            |
-| Domicilio por efectivo         | La factura quedó solicitada hasta el cobro. Se autorizó `001-002-810958475` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                     |
-| Línea `Factura` inválida       | El webhook local rechazó la cédula inválida y dejó la entrada en `INVALIDA`, sin crear una orden.                                                                                                                               |
-| Cortesía y descuento del 100 % | Autorizada `001-002-810958476` por USD 0,00. Las líneas conservaron el precio de carta y el descuento completo.                                                                                                                 |
-| Invocación denegada y barrido  | Una respuesta HTTP 403 simulada en el POS dejó el cobro registrado y la factura en `PENDIENTE`. El barrido autorizado contra la Lambda dev completó `001-002-810958471` con el mismo secuencial.                                |
-| Correo fallido y reenvío       | Tras simular un fallo transitorio, **Reenviar correo** invocó la Lambda dev y Gmail aceptó el mensaje con los adjuntos de `001-002-810958471` para `ember.deleg@gmail.com`. Queda pendiente confirmar la recepción en el buzón. |
-| Edición y anulación            | El descuento posterior a la autorización devolvió 409. Al anular la orden de `001-002-810958472`, el POS mostró **Pendiente de anulación fiscal** y bloqueó el reenvío.                                                         |
-| XML y RIDE                     | La acción `ride` generó un PDF de una página a partir del XML autorizado de `001-002-000000004`. La API del admin también devolvió el XML intacto y un PDF válido para `001-002-810958471`.                                     |
+| Caso                           | Resultado                                                                                                                                                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cobro QR con factura           | Autorizada `001-002-810958472` por USD 10,75.                                                                                                                                                                              |
+| Cobro mixto                    | Autorizada `001-002-810958473` por USD 10,75, con USD 5,75 en efectivo y USD 5,00 en transferencia.                                                                                                                        |
+| Domicilio por transferencia    | Autorizada al crear la orden pagada. Comprobante `001-002-810958474` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                       |
+| Domicilio por efectivo         | La factura quedó solicitada hasta el cobro. Se autorizó `001-002-810958475` por USD 12,00, con USD 2,00 de envío excluidos.                                                                                                |
+| Línea `Factura` inválida       | El webhook local rechazó la cédula inválida y dejó la entrada en `INVALIDA`, sin crear una orden.                                                                                                                          |
+| Cortesía y descuento del 100 % | Autorizada `001-002-810958476` por USD 0,00. Las líneas conservaron el precio de carta y el descuento completo.                                                                                                            |
+| Invocación denegada y barrido  | Una respuesta HTTP 403 simulada en el POS dejó el cobro registrado y la factura en `PENDIENTE`. El barrido autorizado contra la Lambda dev completó `001-002-810958471` con el mismo secuencial.                           |
+| Correo fallido y reenvío       | Tras simular un fallo transitorio, **Reenviar correo** invocó la Lambda dev y Gmail aceptó el mensaje con los adjuntos de `001-002-810958471` para `ember.deleg@gmail.com` y el usuario confirmó su recepción en el buzón. |
+| Edición y anulación            | El descuento posterior a la autorización devolvió 409. Al anular la orden de `001-002-810958472`, el POS mostró **Pendiente de anulación fiscal** y bloqueó el reenvío.                                                    |
+| XML y RIDE                     | La acción `ride` generó un PDF de una página a partir del XML autorizado de `001-002-000000004`. La API del admin también devolvió el XML intacto y un PDF válido para `001-002-810958471`.                                |
 
 La lista de correos de dev mantiene `ember.deleg@gmail.com` para estas pruebas. Los fallos se simularon solo en el POS local. Las recuperaciones se ejecutaron con la Lambda desplegada y los permisos vigentes.
 

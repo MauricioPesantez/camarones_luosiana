@@ -561,7 +561,7 @@ La prueba de creación con transferencia comprueba que el cobro ya se guardó cu
 - Modify: `docs/FACTURACION.md` (resultados), `docs/EMPLEADOS.md` o el manual de uso que corresponda (cómo pedir factura en el cobro y en WhatsApp)
 
 - [x] **Step 1:** Correr la lista del paso 9 del diseño contra la Lambda dev. Los resultados del 15 de diciembre están en `docs/FACTURACION.md`. El POS local usó una base aislada y la recuperación de los fallos simulados se comprobó contra la Lambda dev en celcer. Gmail aceptó el reenvío a la dirección de pruebas.
-- [ ] **Step 2:** El dueño confirma el punto de emisión de producción (paso 4 del diseño) y el tope de ventas (paso 5).
+- [x] **Step 2:** El dueño confirma el punto de emisión de producción (paso 4 del diseño) y el tope de ventas (paso 5). Confirmado el 15 de diciembre: producción usa `001-002`, porque el Facturador en línea usa `001-001`, y las ventas de 2026 no superan el tope.
 - [ ] **Step 3:** `./sri-lambda/desplegar.sh prod`, secreto e IAM de prod, variables en Amplify y la regla de EventBridge. `FACTURACION_ENABLED=true`.
 - [ ] **Step 4:** Primera factura real de monto bajo a la cédula del dueño. Verificarla en el portal del SRI y en el correo, y anotarla en `docs/FACTURACION.md`.
 - [ ] **Step 5: Commit** — `docs(facturacion): resultados de pruebas y salida a producción`
