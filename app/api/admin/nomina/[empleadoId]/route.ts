@@ -4,12 +4,14 @@ import { obtenerDatosCuadre, resumirDatosCuadre } from '@/lib/cuadre-server';
 import { obtenerFechaEcuador } from '@/lib/fecha-ecuador';
 import {
   periodoDeFecha,
+  periodosVecinos,
   primerDiaPagable,
   rangoPeriodo
 } from '@/lib/nomina/calculo';
 import { exigirAdmin, responderError } from '@/lib/nomina/ruta';
 import {
   cargarQuincena,
+  lineaDeCobro,
   proyeccionSalidaHoy,
   serializarResultado
 } from '@/lib/nomina/servidor';
@@ -27,8 +29,9 @@ export async function GET(
     const { empleadoId } = await params;
     const hoy = obtenerFechaEcuador();
     const param = new URL(request.url).searchParams.get('periodo');
-    const periodo = param ? validarPeriodo(param) : periodoDeFecha(hoy);
-    const { desde, hasta } = rangoPeriodo(periodo);
+    const { linea, calendario } = await lineaDeCobro(prisma, empleadoId);
+    const periodo = param ? validarPeriodo(param) : periodoDeFecha(hoy, linea);
+    const { desde, hasta } = rangoPeriodo(periodo, linea);
     const empleado = await prisma.usuario.findUnique({
       where: { id: empleadoId },
       select: { nombre: true }
@@ -67,6 +70,8 @@ export async function GET(
       hasta,
       hoy,
       sePuedePagar: hoy >= primerDiaPagable(fichas, periodo),
+      ...periodosVecinos(periodo, linea),
+      calendario,
       saleHoy: pago ? null : saleHoy,
       empleadoId,
       nombre: empleado.nombre,

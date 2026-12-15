@@ -7,7 +7,8 @@ import type {
 
 export class NominaValidationError extends Error {}
 
-import { periodoDeFecha, rangoPeriodo } from './calculo';
+import { cobroAnterior, siguienteCobro, type Calendario } from './calculo';
+import { moverFecha } from '../fecha-ecuador';
 
 const fail = (m: string): never => {
   throw new NominaValidationError(m);
@@ -39,10 +40,7 @@ export function fechaValida(v: unknown, campo = 'La fecha'): string {
     return fail(`${campo} es inválida`);
   return f;
 }
-function periodo(v: unknown): string {
-  const p = texto(v, 'El periodo');
-  return /^\d{4}-(0[1-9]|1[0-2])-[12]$/.test(p) ? p : fail('Periodo inválido');
-}
+const periodo = (v: unknown) => fechaValida(v, 'El periodo');
 function hora(v: unknown, campo: string): string {
   return typeof v === 'string' && HORA.test(v)
     ? v
@@ -207,9 +205,39 @@ export function validarReverso(body: unknown): {
 }
 
 /** Lanzamiento limpio: la primera ficha no puede empezar antes de la quincena vigente (evita exigir quincenas históricas). */
-export function validarInicioPrimeraFicha(vigenteDesde: string, hoy: string) {
-  if (vigenteDesde < rangoPeriodo(periodoDeFecha(hoy)).desde)
+export function validarInicioPrimeraFicha(
+  vigenteDesde: string,
+  hoy: string,
+  cal: Calendario
+) {
+  if (
+    vigenteDesde <= cobroAnterior(siguienteCobro(moverFecha(hoy, -1), cal), cal)
+  )
     fail(
       'La primera ficha debe regir desde el inicio de la quincena actual o después'
     );
+}
+
+function diaDelMes(v: unknown, campo: string): number {
+  return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 31
+    ? (v as number)
+    : fail(`${campo} debe ser un día del 1 al 31`);
+}
+
+/** Días de cobro (el menor primero) y último cobro opcional, que no puede ser futuro. */
+export function validarCalendario(body: unknown, hoy: string) {
+  const b = obj(body);
+  const dia1 = diaDelMes(b.dia1, 'El primer día de cobro');
+  const dia2 = diaDelMes(b.dia2, 'El segundo día de cobro');
+  if (dia1 >= dia2)
+    fail('El primer día de cobro debe ser menor que el segundo');
+  const ultimoCobro =
+    b.ultimoCobro === undefined ||
+    b.ultimoCobro === null ||
+    b.ultimoCobro === ''
+      ? null
+      : fechaValida(b.ultimoCobro, 'El último cobro');
+  if (ultimoCobro && ultimoCobro > hoy)
+    fail('El último cobro no puede ser una fecha futura');
+  return { dia1, dia2, ultimoCobro };
 }
