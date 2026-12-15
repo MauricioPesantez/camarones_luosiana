@@ -23,6 +23,7 @@ import * as cobroTypes from '../types/cobro';
 import * as employeeAccount from './employee-account';
 import * as ordenTypes from '../types/orden';
 import { facturaBloqueaEdicion } from './facturacion/estado';
+import { validarComprador } from './facturacion/comprador';
 
 const testUrl = process.env.EMPLOYEE_TEST_DATABASE_URL;
 if (!testUrl)
@@ -109,6 +110,7 @@ const deps: Record<string, unknown> = {
     exigirCajaAbierta: async () => {}
   },
   '@/lib/facturacion/lambda': { facturacionHabilitada: () => false },
+  '@/lib/facturacion/comprador': { validarComprador },
   '@/lib/facturacion/estado': { facturaBloqueaEdicion },
   '@/lib/facturacion/emision': {
     emitirDespuesDelCommit: async (id: string | null) => assert.equal(id, null),

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mock } from 'node:test';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { PrismaClient } from '@prisma/client';
 import { register } from 'tsconfig-paths';
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { getOrderDateKey } from '../daily-order-number';
+import { validarComprador } from './comprador';
 import type {
   RespuestaSri,
   SolicitudEmision,
@@ -594,10 +597,110 @@ async function pruebasProcesamiento(
     });
     await emision.emitirFactura(otraRama.facturaId);
     assert.equal(peticiones.length, previamente);
+
+    responder = evento =>
+      evento.accion === 'entregar' ? enviado : autorizacion('6'.repeat(49));
+    await probarSolicitudEnOrden(productoId, emision);
   } finally {
     transporte.mock.restore();
     plazoLambda.mock.restore();
   }
+}
+
+async function probarSolicitudEnOrden(
+  productoId: string,
+  emision: typeof import('./emision')
+) {
+  const { leerConfiguracionSri } = await import('./lambda');
+  const usuario = await prisma.usuario.create({
+    data: { nombre: 'Cajero de pruebas', rol: 'mesero' }
+  });
+  let actor: { id: string; rol: string } | null = null;
+  const dependencias: Record<string, unknown> = {
+    'next/server': { NextResponse: { json: Response.json } },
+    '@/lib/db': { prisma },
+    '@/lib/daily-order-number': { getOrderDateKey },
+    '@/lib/facturacion/comprador': { validarComprador },
+    '@/lib/facturacion/emision': emision,
+    '@/lib/facturacion/lambda': { leerConfiguracionSri },
+    '@/lib/session': {
+      getAuthenticatedUser: async () => actor,
+      canCollectPayments: (usuario: { rol: string }) => usuario.rol === 'mesero'
+    }
+  };
+  const ruta = 'app/api/ordenes/[id]/factura/route.ts';
+  const js = transpileModule(readFileSync(ruta, 'utf8'), {
+    compilerOptions: {
+      module: ModuleKind.CommonJS,
+      target: ScriptTarget.ES2020
+    }
+  }).outputText;
+  const modulo = { exports: {} };
+  new Function('require', 'module', 'exports', js)(
+    (nombre: string) => dependencias[nombre],
+    modulo,
+    modulo.exports
+  );
+  const handlers =
+    modulo.exports as typeof import('../../app/api/ordenes/[id]/factura/route');
+  const llamar = (metodo: 'PUT' | 'DELETE', id: string, datos = comprador) =>
+    handlers[metodo](
+      new Request('http://localhost/api/ordenes/orden/factura', {
+        method: metodo,
+        body: metodo === 'PUT' ? JSON.stringify(datos) : undefined
+      }),
+      { params: Promise.resolve({ id }) }
+    );
+  const sinCobrar = await crearVenta(productoId, 'sin-cobrar');
+  assert.equal((await llamar('PUT', sinCobrar.id)).status, 401);
+  actor = { ...usuario, rol: 'cocina' };
+  assert.equal((await llamar('PUT', sinCobrar.id)).status, 403);
+  actor = usuario;
+  assert.deepEqual(await (await llamar('PUT', sinCobrar.id)).json(), {
+    estado: 'SOLICITADA'
+  });
+  assert.equal((await llamar('DELETE', sinCobrar.id)).status, 200);
+  assert.equal(
+    await prisma.factura.count({ where: { ordenId: sinCobrar.id } }),
+    0
+  );
+
+  const cobrada = await crearVenta(productoId);
+  await prisma.orden.update({
+    where: { id: cobrada.id },
+    data: { fechaCobro: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+  });
+  const anterior = await llamar('PUT', cobrada.id);
+  assert.equal(anterior.status, 409);
+  assert.deepEqual(await anterior.json(), {
+    error: 'Solo se factura el mismo día del cobro'
+  });
+  assert.equal(
+    await prisma.factura.count({ where: { ordenId: cobrada.id } }),
+    0
+  );
+
+  await prisma.orden.update({
+    where: { id: cobrada.id },
+    data: { fechaCobro: new Date() }
+  });
+  assert.deepEqual(await (await llamar('PUT', cobrada.id)).json(), {
+    estado: 'PENDIENTE'
+  });
+  const factura = await prisma.factura.findUniqueOrThrow({
+    where: { ordenId: cobrada.id }
+  });
+  assert.equal(factura.estado, 'AUTORIZADA');
+  assert.equal(factura.correoEstado, 'PENDIENTE');
+  assert.equal((await emision.barrerUnaFactura()).procesada, factura.id);
+  assert.equal(
+    (await prisma.factura.findUniqueOrThrow({ where: { id: factura.id } }))
+      .correoEstado,
+    'ENVIADO'
+  );
+  assert.equal(factura.solicitadaPorId, usuario.id);
+  assert.equal((await llamar('PUT', cobrada.id)).status, 409);
+  assert.equal((await llamar('DELETE', cobrada.id)).status, 409);
 }
 
 pruebas()

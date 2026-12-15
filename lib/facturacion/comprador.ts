@@ -22,9 +22,13 @@ export function esRucPersonaNatural(ruc: string): boolean {
   return /^[0-9]{10}001$/.test(ruc) && esCedulaValida(ruc.slice(0, 10));
 }
 
-export function validarComprador(
-  input: unknown
-): { ok: true; comprador: CompradorFactura } | { ok: false; error: string } {
+export function validarComprador(input: unknown):
+  | { ok: true; comprador: CompradorFactura }
+  | {
+      ok: false;
+      error: string;
+      campo?: keyof CompradorFactura;
+    } {
   if (!input || typeof input !== 'object') {
     return { ok: false, error: 'Ingresa los datos del comprador.' };
   }
@@ -38,6 +42,7 @@ export function validarComprador(
   ) {
     return {
       ok: false,
+      campo: 'tipoIdentificacion',
       error: 'Selecciona cédula, RUC de persona natural o pasaporte.'
     };
   }
@@ -45,11 +50,16 @@ export function validarComprador(
   const identificacion =
     typeof datos.identificacion === 'string' ? datos.identificacion.trim() : '';
   if (tipoIdentificacion === '05' && !esCedulaValida(identificacion)) {
-    return { ok: false, error: 'La cédula del comprador no es válida.' };
+    return {
+      ok: false,
+      campo: 'identificacion',
+      error: 'La cédula del comprador no es válida.'
+    };
   }
   if (tipoIdentificacion === '04' && !esRucPersonaNatural(identificacion)) {
     return {
       ok: false,
+      campo: 'identificacion',
       error: 'El RUC debe corresponder a una persona natural.'
     };
   }
@@ -59,6 +69,7 @@ export function validarComprador(
   ) {
     return {
       ok: false,
+      campo: 'identificacion',
       error: 'El pasaporte debe tener entre 1 y 20 caracteres.'
     };
   }
@@ -68,13 +79,18 @@ export function validarComprador(
   if (!razonSocial || razonSocial.length > 300) {
     return {
       ok: false,
+      campo: 'razonSocial',
       error: 'Ingresa el nombre del comprador (máximo 300 caracteres).'
     };
   }
 
   const correo = typeof datos.correo === 'string' ? datos.correo.trim() : '';
   if (correo.length > 254 || !CORREO.test(correo)) {
-    return { ok: false, error: 'Ingresa un correo válido para el comprador.' };
+    return {
+      ok: false,
+      campo: 'correo',
+      error: 'Ingresa un correo válido para el comprador.'
+    };
   }
 
   return {
