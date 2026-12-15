@@ -159,7 +159,20 @@ aws amplify update-branch --app-id "$amplify_app" --branch-name "$amplify_rama" 
   --compute-role-arn "$arn_ssr" --query branch.branchName
 ```
 
-Configura en esa rama `FACTURACION_ENABLED=true`, `SRI_LAMBDA_NOMBRE=sri-facturacion-dev`, `SRI_AMBIENTE=pruebas`, `SRI_ESTAB`, `SRI_PTO_EMI`, `SRI_AWS_REGION` y `FACTURAS_BARRIDO_TOKEN`. Registra el último secuencial utilizado antes de emitir desde el POS.
+Después de aplicar las migraciones y antes de habilitar la facturación, inicializa el contador en la base del POS del ambiente correspondiente. Confirma el mayor secuencial ya utilizado para ese establecimiento y punto de emisión, incluidas las facturas emitidas fuera del POS. Para `celcer` en `001-002`, el mayor secuencial registrado en este manual es 6. Si sigue vigente, ejecuta este SQL en la base de pruebas del POS. La primera reserva será 7 si el contador queda en 6.
+
+```sql
+INSERT INTO "SecuencialFactura" ("ambiente", "estab", "ptoEmi", "ultimo", "updatedAt")
+VALUES ('pruebas', '001', '002', 6, CURRENT_TIMESTAMP)
+ON CONFLICT ("ambiente", "estab", "ptoEmi") DO UPDATE
+SET "ultimo" = GREATEST("SecuencialFactura"."ultimo", EXCLUDED."ultimo"),
+    "updatedAt" = CURRENT_TIMESTAMP
+RETURNING "ambiente", "estab", "ptoEmi", "ultimo";
+```
+
+Para producción, usa la base del POS de producción, el ambiente `produccion` y el punto de emisión y secuencial confirmados para ese ambiente.
+
+Configura en la rama de pruebas `FACTURACION_ENABLED=true`, `SRI_LAMBDA_NOMBRE=sri-facturacion-dev`, `SRI_AMBIENTE=pruebas`, `SRI_ESTAB`, `SRI_PTO_EMI`, `SRI_AWS_REGION` y `FACTURAS_BARRIDO_TOKEN`.
 
 Agrega `POS_URL` con el origen HTTPS de la rama dev en `dev.env`, aplica el entorno con `desplegar.sh dev` y configura Scheduler. Crea un rol dedicado por ambiente con confianza para `scheduler.amazonaws.com` y permiso únicamente sobre su función.
 

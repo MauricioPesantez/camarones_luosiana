@@ -3,7 +3,7 @@ import type {
   CompradorFactura,
   LineaFactura,
   PagoFactura,
-  SolicitudFactura
+  SolicitudEmision
 } from './contrato';
 
 export interface OrdenParaFactura {
@@ -204,7 +204,7 @@ function armarPagos(
 export function armarSolicitudFactura(
   orden: OrdenParaFactura,
   factura: FacturaReservada
-): SolicitudFactura {
+): SolicitudEmision {
   if (
     !Number.isInteger(factura.secuencial) ||
     factura.secuencial < 1 ||

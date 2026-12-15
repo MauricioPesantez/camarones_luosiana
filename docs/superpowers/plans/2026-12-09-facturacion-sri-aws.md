@@ -327,7 +327,7 @@ Luego `entregar` con ese XML hacia el correo permitido → `"enviado":true` y el
   export function armarSolicitudFactura(
     orden: OrdenParaFactura,
     f: FacturaReservada
-  ): SolicitudFactura; // lanza SolicitudInvalidaError
+  ): SolicitudEmision; // lanza SolicitudInvalidaError
   ```
 
 - [x] **Step 1: Escribir las pruebas que fallan** (estilo `node:assert/strict`, como `lib/liquidacion-domicilio.test.ts`)
@@ -386,7 +386,7 @@ La migración se generó con `prisma migrate diff` entre el esquema anterior y e
   ): boolean; // true en PENDIENTE|EN_PROCESO|AUTORIZADA|DEVUELTA|NO_AUTORIZADA|DISCREPANCIA; false en SOLICITADA|NO_EMITIDA|CANCELADA|null
   export function accionSri(estado: string): 'emitir' | 'consultar' | null; // PENDIENTE→emitir, EN_PROCESO→consultar, resto→null (DISCREPANCIA nunca se reintenta sola)
   // lambda.ts
-  export function facturacionHabilitada(): boolean; // FACTURACION_ENABLED === 'true'
+  export function facturacionHabilitada(): boolean; // exige activación, ambiente, punto, función y región válidos
   export class LambdaNoDisponibleError extends Error {}
   export async function invocarSri(
     payload: object,
@@ -415,19 +415,22 @@ La migración se generó con `prisma migrate diff` entre el esquema anterior y e
   export async function reclamarFactura(
     facturaId: string,
     segundos?: number
-  ): Promise<boolean>; // updateMany where reservadaHasta null o vencida; 60 s por defecto
-  export async function liberarFactura(facturaId: string): Promise<void>;
+  ): Promise<Date | null>; // devuelve el vencimiento de la reserva o null si no la obtuvo
+  export async function liberarFactura(
+    facturaId: string,
+    reservadaHasta: Date
+  ): Promise<void>; // libera si el vencimiento sigue perteneciendo al mismo proceso
   export async function barrerUnaFactura(): Promise<{
     procesada: string | null;
     quedan: boolean;
   }>;
   export function emitirDespuesDelCommit(
     facturaId: string | null
-  ): Promise<void>; // emitir + entregar, con log de errores
+  ): Promise<void>; // intenta la emisión por hasta 10 s y deja el correo al barrido
   ```
 - Variables del POS: `FACTURACION_ENABLED`, `SRI_LAMBDA_NOMBRE`, `SRI_AMBIENTE`, `SRI_ESTAB`, `SRI_PTO_EMI`, `SRI_AWS_REGION`, `FACTURAS_BARRIDO_TOKEN`
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
   - `estado.test.ts`: `AUTORIZADO` → `estado 'AUTORIZADA'` con xml y fecha; `DEVUELTA` → `'DEVUELTA'` con `ultimoError` = primer mensaje; `NO_AUTORIZADO` → `'NO_AUTORIZADA'`; `EN_PROCESO` → `'EN_PROCESO'`; `DISCREPANCIA` → `'DISCREPANCIA'` con `ultimoError`; `'validacion'` → `'DEVUELTA'` con el mensaje. Error `'transitorio'` **conserva el estado actual**: `cambiosPorRespuesta('PENDIENTE', transitorio).estado === 'PENDIENTE'` y `cambiosPorRespuesta('EN_PROCESO', transitorio).estado === 'EN_PROCESO'` (una recepción confirmada nunca vuelve a incierta). `accionSri('PENDIENTE') === 'emitir'`, `('EN_PROCESO') === 'consultar'`, `('DISCREPANCIA') === null`. `facturaBloqueaEdicion('DISCREPANCIA') === true`. `facturaBloqueaEdicion('SOLICITADA') === false`, `('NO_EMITIDA') === false`, `('PENDIENTE') === true`, `('AUTORIZADA') === true`, `(null) === false`.
   - `emision.postgres.test.ts` (patrón de `lib/whatsapp-orden.postgres.test.ts`, con base aislada):
     - `prepararFacturaAlCobrar` sobre `SOLICITADA` → `PENDIENTE`, `secuencial 1`, `codigoNumerico` de 8 dígitos, `fechaEmision` de hoy en Guayaquil y `solicitud` guardada con `secuencial '000000001'`. Una segunda llamada → `null` y el secuencial sigue en 1.
@@ -436,23 +439,27 @@ La migración se generó con `prisma migrate diff` entre el esquema anterior y e
     - Dos órdenes → secuenciales 1 y 2.
     - Orden sin `Factura` o con `tipoOperacion` de consumo → `null`.
     - `solicitarFactura` sobre una orden ya pagada → devuelve el id, ya `PENDIENTE`. Sobre una orden con factura `AUTORIZADA` → lanza.
-    - `emitirFactura` con `invocarSri` simulado (inyectado con una variable de módulo de prueba) que lanza `LambdaNoDisponibleError` → sigue `PENDIENTE`, `intentos 1` y `reservadaHasta` liberado.
-    - `reclamarFactura` dos veces seguidas → `true` y luego `false`; con `reservadaHasta` vencido → `true`. `emitirFactura` sobre una factura reclamada por otro → no invoca la Lambda.
+    - `emitirFactura` con el transporte de AWS simulado y un fallo de invocación → sigue `PENDIENTE`, `intentos 1` y `reservadaHasta` liberado.
+    - `reclamarFactura` dos veces seguidas devuelve el vencimiento y luego `null`. Con la reserva vencida, devuelve un nuevo vencimiento. Una liberación tardía conserva el candado nuevo y la emisión omite una factura reclamada por otro proceso.
     - `barrerUnaFactura` con dos `PENDIENTE` → procesa una y responde `quedan: true`; la segunda llamada → `quedan: false`.
 
-- [ ] **Step 2: Verificar que fallan** — `npm run test:facturacion-estado` → error de módulo no encontrado
+- [x] **Step 2: Verificar que fallan** — las pruebas de estados y del flujo con PostgreSQL fallaron antes de agregar las funciones que ejercitan.
 
-- [ ] **Step 3: Implementar**
+- [x] **Step 3: Implementar**
   - `lambda.ts`: `new LambdaClient({ region: SRI_AWS_REGION })` sin credenciales explícitas (rol SSR de Amplify o perfil local), `InvokeCommand` con `abortSignal` de `AbortSignal.timeout(timeoutMs)`; decodificar `Payload`; un `FunctionError` → `LambdaNoDisponibleError`.
   - En `contrato.ts`, ampliar el contrato de solicitud con las acciones `entregar` y `ride` y los campos `correo` y `xmlAutorizado`. `entregar` recibe ambos campos y `ride` recibe el XML autorizado.
   - Al preparar `OrdenParaFactura`, incluir el nombre y el precio del producto relacionado en la consulta. Pasar `nombre: item.nombreProducto || item.producto.nombre` y `precioCarta: (item.precioCarta ?? item.producto.precio).toString()`. Si una cortesía carece de precio de carta guardado, se usa el precio vigente del producto. Verificar una orden sin nombre guardado en el ítem y una cortesía sin precio de carta guardado.
-  - `emision.ts`: el secuencial se reserva con `upsert` + `increment` sobre `SecuencialFactura`, igual que `allocateDailyOrderNumber`. `codigoNumerico` con `crypto.randomInt(0, 1e8)` rellenado a 8. `prepararFacturaAlCobrar` lee la orden con items y cobros `CONFIRMADO` dentro de la misma `tx`, llama `armarSolicitudFactura` **antes** de reservar el secuencial (si lanza `SolicitudInvalidaError` → `NO_EMITIDA` y retorna `null`), y luego usa `updateMany where { ordenId, estado: 'SOLICITADA' }` como candado y guarda `solicitud`. `emitirFactura` envía `factura.solicitud` tal cual. `emitirFactura` invoca con `accion: accionSri(estado)` (si es `null`, no hace nada) y aplica `cambiosPorRespuesta(estado, r)`; si queda `AUTORIZADA`, encadena `entregarFactura`. `emitirFactura` y `entregarFactura` reclaman la factura al empezar y la liberan en `finally`; si no la reclaman, salen sin hacer nada. `barrerUnaFactura` reclama **una** factura (primero `PENDIENTE`/`EN_PROCESO` con `updatedAt` de más de 1 minuto, luego `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` y `correoIntentos < 5`, nunca con `anularEnSri`), la procesa y dice si quedan más.
-  - `app/api/facturas/barrido/route.ts`: `POST` que llama `barrerUnaFactura()` y responde `{ procesada, quedan }`; autoriza copiando `authenticatePrintAgent` de `lib/print-agent-auth.ts` con `FACTURAS_BARRIDO_TOKEN` (extraer un `autenticarToken(request, token)` común si queda idéntico).
+  - `emision.ts`: el secuencial se reserva con un incremento atómico sobre `SecuencialFactura`. `codigoNumerico` se genera con `crypto.randomInt(0, 1e8)` y se rellena a 8 dígitos. `prepararFacturaAlCobrar` bloquea la factura en estado `SOLICITADA` con `FOR UPDATE`, lee la orden con items y cobros `CONFIRMADO` y llama `armarSolicitudFactura` **antes** de reservar el secuencial. Si lanza `SolicitudInvalidaError`, guarda `NO_EMITIDA` y retorna `null`. Si la solicitud es válida, guarda el secuencial y la solicitud congelada en la misma transacción. `emitirFactura` envía `factura.solicitud` tal cual. `emitirFactura` invoca con `accion: accionSri(estado)` (si es `null`, no hace nada) y aplica `cambiosPorRespuesta(estado, r)`; si queda `AUTORIZADA`, encadena `entregarFactura`. `emitirFactura` y `entregarFactura` reclaman la factura al empezar y la liberan en `finally`; si no la reclaman, salen sin hacer nada. `barrerUnaFactura` reclama **una** factura (primero `PENDIENTE`/`EN_PROCESO` con `updatedAt` de más de 1 minuto, luego `AUTORIZADA` con correo `PENDIENTE` o `FALLIDO` y `correoIntentos < 5`, nunca con `anularEnSri`), la procesa y dice si quedan más.
+  - `app/api/facturas/barrido/route.ts`: `POST` que llama `barrerUnaFactura()` y responde `{ procesada, quedan }`. Reutiliza `authenticatePrintAgent` con `FACTURAS_BARRIDO_TOKEN` explícito. Las facturas con anulación fiscal pendiente siguen su trámite ante el SRI y se excluyen del envío por correo.
   - `amplify.yml`: agregar las 7 variables al `grep`.
 
-- [ ] **Step 4: Verificar que pasan** — `npm run test:facturacion-estado`, `npm run test:facturacion-postgres` (base aislada), `npx tsc --noEmit`
+Verificación del 14 de diciembre de 2026. PostgreSQL aislado y el transporte simulado de AWS cubrieron la solicitud congelada, la reserva concurrente, el cambio de `emitir` a `consultar`, las anulaciones y el barrido con su propio token. El barrido y la emisión fuera del cobro disponen de 25 segundos para emitir o consultar y 10 segundos independientes para entregar. El cobro intenta emitir por hasta 10 segundos después del commit y deja el correo al barrido. El barrido espera un minuto para reintentar fallos transitorios del correo y deja los errores de validación o configuración para revisión. Las reservas se liberan por su vencimiento exacto para proteger el trabajo de un proceso que tomó el relevo.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): emisión, estado y barrido de facturas`
+Con la configuración fiscal incompleta, el POS mantiene el cobro y evita crear o preparar la factura. Las Tareas 6 y 7 usan `facturacionHabilitada()` para que sus rutas sepan si pueden ofrecer facturación. `solicitarFactura` permite volver a `SOLICITADA` desde `NO_EMITIDA` si la orden sigue vigente y la factura carece de secuencial y clave. Limpia `ultimoError` y vuelve a preparar la solicitud con la orden actual. La Tarea 8 conecta este flujo al botón de reintento. El paso 9 del manual incluye el SQL para inicializar el contador antes de habilitar el POS.
+
+- [x] **Step 4: Verificar que pasan** — `npm run test:facturacion-estado`, `npm run test:facturacion-postgres` con PGlite aislado y Lambda simulada, y `tsc --noEmit` con tipos de Next recién generados. También pasaron las pruebas de comprador, solicitud, liquidación y agente de impresión, y ESLint para los archivos afectados.
+
+- [x] **Step 5: Commit** — `feat(facturacion): emisión, estado y barrido de facturas`
 
 ---
 

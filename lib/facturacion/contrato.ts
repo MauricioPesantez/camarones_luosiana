@@ -1,24 +1,24 @@
-export interface CompradorFactura {
+export type CompradorFactura = {
   tipoIdentificacion: '04' | '05' | '06';
   identificacion: string;
   razonSocial: string;
   correo: string;
-}
+};
 
-export interface LineaFactura {
+export type LineaFactura = {
   codigo: string;
   descripcion: string;
   cantidad: string;
   precioUnitario: string;
   descuento: string;
-}
+};
 
-export interface PagoFactura {
+export type PagoFactura = {
   formaPago: '01' | '20';
   total: string;
-}
+};
 
-export interface SolicitudFactura {
+export type SolicitudEmision = {
   accion: 'emitir' | 'consultar';
   estab: string;
   ptoEmi: string;
@@ -29,7 +29,12 @@ export interface SolicitudFactura {
   lineas: LineaFactura[];
   pagos: PagoFactura[];
   infoAdicional?: Record<string, string>;
-}
+};
+
+export type SolicitudFactura =
+  | SolicitudEmision
+  | { accion: 'entregar'; xmlAutorizado: string; correo: string }
+  | { accion: 'ride'; xmlAutorizado: string };
 
 export type EstadoSri =
   'AUTORIZADO' | 'DEVUELTA' | 'NO_AUTORIZADO' | 'EN_PROCESO' | 'DISCREPANCIA';
@@ -39,12 +44,12 @@ export interface ErrorLambda {
   mensaje: string;
 }
 
-export interface MensajeSri {
+export type MensajeSri = {
   identificador: string;
   tipo: string;
   mensaje: string;
   informacionAdicional: string;
-}
+};
 
 export interface RespuestaSri {
   estado: EstadoSri | '';
@@ -54,5 +59,6 @@ export interface RespuestaSri {
   xmlAutorizado?: string;
   fechaAutorizacion?: string;
   enviado: boolean;
+  rideBase64?: string;
   error?: ErrorLambda;
 }
