@@ -48,6 +48,9 @@ async function run() {
   let fallaMarcaImpresa = false;
   let fallaSse = false;
   let whatsappHabilitado = false;
+  let facturacionActiva = false;
+  const preparacionesFactura: { ordenId: string; commits: number }[] = [];
+  const emisionesFactura: { facturaId: string; commits: number }[] = [];
   const trabajos: Record<string, unknown>[] = [];
   const eventos: string[] = [];
   const impresas: Record<string, unknown>[] = [];
@@ -175,6 +178,20 @@ async function run() {
     '@prisma/client': { Prisma },
     '@/lib/db': { prisma },
     '@/lib/caja': caja,
+    '@/lib/facturacion/lambda': {
+      facturacionHabilitada: () => facturacionActiva
+    },
+    '@/lib/facturacion/emision': {
+      prepararFacturaAlCobrar: async (cliente: unknown, ordenId: string) => {
+        assert.equal(cliente, tx);
+        assert.ok(pagos.some(pago => pago.ordenId === ordenId));
+        preparacionesFactura.push({ ordenId, commits });
+        return 'factura-dev';
+      },
+      emitirDespuesDelCommit: async (facturaId: string | null) => {
+        if (facturaId) emisionesFactura.push({ facturaId, commits });
+      }
+    },
     '@/types/caja': cajaTypes,
     '@/types/orden': ordenTypes,
     '@/types/cobro': cobroTypes,
@@ -332,9 +349,18 @@ async function run() {
   estadoCaja = null;
   const lecturasAntes = consultasCaja;
   const bloqueosAntes = bloqueosCaja;
+  const commitsAntesDeFacturar = commits;
+  facturacionActiva = true;
   const transferencia = await enviar(domicilio);
+  facturacionActiva = false;
   assert.equal(transferencia.status, 200);
   const data = await transferencia.json();
+  assert.deepEqual(preparacionesFactura, [
+    { ordenId: data.orden.id, commits: commitsAntesDeFacturar }
+  ]);
+  assert.deepEqual(emisionesFactura, [
+    { facturaId: 'factura-dev', commits: commitsAntesDeFacturar + 1 }
+  ]);
   assert.equal(data.orden.cobrada, true);
   assert.equal(data.orden.metodoPago, 'transferencia');
   assert.equal(data.orden.montoPagado, Number(data.orden.total));

@@ -467,28 +467,30 @@ Con la configuración fiscal incompleta, el POS mantiene el cobro y evita crear 
 
 **Files:**
 
-- Modify: `app/api/admin/ordenes/[id]/corregir-cobro/route.ts`, `app/api/admin/ordenes/[id]/metodo-pago/route.ts`, `lib/order-payment.ts:245-300` (`collectOrderPayment`), `lib/ordenes-por-cobrar.ts:79-120`, `lib/order-creation.ts:858` (`crearOrden`), `app/api/ordenes/aprobacion/aprobar/route.ts:100-175`, `app/api/ordenes/[id]/descuento/route.ts:97`, `app/api/ordenes/[id]/items/route.ts:662`, la anulación (`app/api/ordenes/[id]/anular/route.ts` y `lib/ordenes-anulacion.ts`)
-- Test: `lib/edicion-orden.test.ts` (regla de bloqueo), `lib/facturacion/emision.postgres.test.ts` (anulación)
+- Modify: `app/api/admin/ordenes/[id]/corregir-cobro/route.ts`, `app/api/admin/ordenes/[id]/metodo-pago/route.ts`, `lib/order-payment.ts` (`collectOrderPayment`, compartido por QR y lista), `lib/order-creation.ts` (`crearOrden`), `app/api/ordenes/aprobacion/aprobar/route.ts`, `app/api/ordenes/aprobacion/rechazar/route.ts`, `app/api/ordenes/[id]/descuento/route.ts`, `app/api/ordenes/[id]/items/route.ts`, `app/api/ordenes/[id]/cortesia/route.ts`, `app/api/ordenes/[id]/anular/route.ts`.
+- Test: `lib/por-cobrar.postgres.test.cjs` (cobros, bloqueos y anulación desde el POS), `lib/order-creation.test.ts` (facturación al crear una orden pagada), `lib/edicion-orden-route.test.cjs`, `lib/corregir-cobro-route.test.ts`, `lib/cambio-metodo-pago-route.test.ts` (bloqueos), `lib/facturacion/emision.postgres.test.ts` (respuestas del SRI tras anular).
 
 **Interfaces:**
 
 - Consumes: `prepararFacturaAlCobrar`, `emitirDespuesDelCommit`, `facturaBloqueaEdicion` (Task 5)
 
-- [ ] **Step 1: Escribir las pruebas que fallan**
+- [x] **Step 1: Escribir las pruebas que fallan**
   - En `emision.postgres.test.ts`, efecto de la anulación (función `marcarFacturaPorAnulacion(tx, ordenId)` en `emision.ts`):
     - `SOLICITADA` o `NO_EMITIDA` → `CANCELADA`.
     - `PENDIENTE`, `EN_PROCESO` o `AUTORIZADA` → `anularEnSri true`, el estado no cambia y la emisión sigue: el SRI pudo haberla recibido.
     - Emisión en curso que luego responde `AUTORIZADO` con `anularEnSri` → queda `AUTORIZADA` + `anularEnSri` ("pendiente de anulación fiscal") y **no** se envía el correo.
     - Emisión en curso que luego responde `DEVUELTA` o `NO_AUTORIZADO` con `anularEnSri` → `anularEnSri` vuelve a `false` (no hay nada que anular).
-  - Para las rutas de items, descuento, corrección de cobro y cambio de método de pago: con factura en `PENDIENTE`, la respuesta es 409 `"La orden tiene factura emitida"`. Usar el harness existente de `lib/edicion-orden-route.test.cjs` y `lib/corregir-cobro-route.test.ts`.
+  - Para las rutas de ítems, descuento, cortesía, corrección de cobro y cambio de método de pago, una factura en `PENDIENTE` debe devolver 409 con `"La orden tiene factura emitida"`. Usar los arneses de `lib/edicion-orden-route.test.cjs`, `lib/corregir-cobro-route.test.ts` y, para cortesía, `lib/por-cobrar.postgres.test.cjs`, que también cubre `AUTORIZADA` y `SOLICITADA`.
 
-- [ ] **Step 2: Verificar que fallan**
+- [x] **Step 2: Verificar que fallan**
 
-- [ ] **Step 3: Implementar.** En cada uno de los 6 lugares, dentro de la transacción y justo después de que la orden queda `cobrada: true`, llamar `const facturaId = facturacionHabilitada() ? await prepararFacturaAlCobrar(tx, ordenId) : null`. Devolver ese id fuera de la transacción y, **después** del commit, `await emitirDespuesDelCommit(facturaId)` con un límite de 10 s. Su error se registra y no cambia la respuesta del cobro. En `items`, `descuento`, `corregir-cobro` y `metodo-pago`, rechazar con 409 si `facturaBloqueaEdicion(orden.factura?.estado)`. En la anulación, `marcarFacturaPorAnulacion(tx, id)` en la misma transacción, junto al paso de cobros a `REEMBOLSO_PENDIENTE`. Los dos casos finales con `anularEnSri` se resuelven dentro de `emitirFactura` al aplicar la respuesta, y `entregarFactura` no envía si `anularEnSri`.
+- [x] **Step 3: Implementar.** En cada punto de cobro, dentro de la transacción y una vez guardados la orden cobrada y sus pagos, llamar `const facturaId = facturacionHabilitada() ? await prepararFacturaAlCobrar(tx, ordenId) : null`. Devolver ese id fuera de la transacción y, **después** del commit, `await emitirDespuesDelCommit(facturaId)` con un límite de 10 s. Su error se registra y no cambia la respuesta del cobro. En `items`, `descuento`, `cortesia`, `corregir-cobro` y `metodo-pago`, rechazar con 409 si `facturaBloqueaEdicion(orden.factura?.estado)`. En la anulación y el rechazo por stock, llamar a `marcarFacturaPorAnulacion(tx, ordenId)` en la misma transacción que actualiza la orden y los cobros a `REEMBOLSO_PENDIENTE` cuando corresponde. Los dos casos finales con `anularEnSri` se resuelven dentro de `emitirFactura` al aplicar la respuesta, y `entregarFactura` no envía si `anularEnSri`.
 
-- [ ] **Step 4: Verificar** — las pruebas nuevas pasan, y también `npm run test:cobro`, `test:por-cobrar`, `test:order-creation`, `test:edicion-orden-route`, `test:whatsapp-postgres` y `npx tsc --noEmit`
+La prueba de creación con transferencia comprueba que el cobro ya se guardó cuando se prepara la factura y que la invocación ocurre después del commit. La captura inicial del comprador en ese flujo corresponde a la Tarea 7. PostgreSQL aislado y Lambda simulada verificaron QR y lista, aprobación con transferencia, descuento e ítems con total cero, bloqueos 409, rechazo y anulación. El rechazo por stock deja la factura `SOLICITADA` en `CANCELADA` sin consumir secuencial. El caso de anulación con una factura en trámite conserva el estado, marca `anularEnSri` y deja el cobro en `REEMBOLSO_PENDIENTE`. La prueba de concurrencia fuerza que un reintento lea la orden después de que la primera petición cobró y verifica que la misma clave recupera el cobro existente.
 
-- [ ] **Step 5: Commit** — `feat(facturacion): emitir al quedar pagada la orden`
+- [x] **Step 4: Verificar** — pasan `test:cobro`, `test:cobro-validaciones`, `test:por-cobrar`, `test:order-creation`, `test:edicion-orden`, `test:edicion-orden-route`, `test:corregir-cobro`, `test:cambio-metodo-pago`, `test:facturacion-estado`, `test:employee-sales-boundaries`, `test:liquidacion`, `test:por-cobrar-postgres`, `test:facturacion-postgres` y `test:whatsapp-postgres`. TypeScript pasó con tipos de Next recién generados. Las pruebas de integración usaron PostgreSQL aislado y Lambda simulada.
+
+- [x] **Step 5: Commit** — `feat(facturacion): emitir al quedar pagada la orden`
 
 ---
 

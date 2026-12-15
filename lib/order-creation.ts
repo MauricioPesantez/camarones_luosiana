@@ -2,6 +2,11 @@ import 'server-only';
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
+import {
+  emitirDespuesDelCommit,
+  prepararFacturaAlCobrar
+} from '@/lib/facturacion/emision';
+import { facturacionHabilitada } from '@/lib/facturacion/lambda';
 import { PrinterService } from '@/lib/printer';
 import { PUBLIC_PRODUCT_SELECT } from '@/lib/product-select';
 import { ItemSinStock } from '@/types/stock';
@@ -852,7 +857,7 @@ export async function crearOrden(
     );
   }
   let preparada: OrdenPreparada;
-  let registrada: OrdenRegistrada;
+  let registrada: OrdenRegistrada & { facturaId: string | null };
   try {
     preparada = await prepararOrden(actor, body, requestUrl);
     registrada = await prisma.$transaction(async tx => {
@@ -868,7 +873,11 @@ export async function crearOrden(
           esperaMotoPos
         );
       }
-      return resultado;
+      const facturaId =
+        resultado.orden.cobrada && facturacionHabilitada()
+          ? await prepararFacturaAlCobrar(tx, resultado.orden.id)
+          : null;
+      return { ...resultado, facturaId };
     });
   } catch (error) {
     if (
@@ -884,6 +893,7 @@ export async function crearOrden(
     throw error;
   }
   const efectos = await ejecutarEfectosPosteriores(preparada, registrada);
+  await emitirDespuesDelCommit(registrada.facturaId);
   const {
     recargo,
     costoEnvio,

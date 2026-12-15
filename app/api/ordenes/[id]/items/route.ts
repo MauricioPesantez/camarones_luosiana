@@ -4,10 +4,16 @@ import { Prisma } from '@prisma/client';
 
 import { prisma } from '@/lib/db';
 import {
+  emitirDespuesDelCommit,
+  prepararFacturaAlCobrar
+} from '@/lib/facturacion/emision';
+import { facturacionHabilitada } from '@/lib/facturacion/lambda';
+import { facturaBloqueaEdicion } from '@/lib/facturacion/estado';
+import {
   PRINT_JOB_TYPES,
   enqueueOrderPrintJob,
   shouldEnqueuePrintJob,
-  type AmendmentChangeSource,
+  type AmendmentChangeSource
 } from '@/lib/print-jobs';
 import { notificarClientes } from '@/lib/sse';
 import {
@@ -19,18 +25,24 @@ import {
   esNivelPicante,
   obtenerEtiquetaNivelPicante,
   RECARGO_RECIPIENTES,
-  type TipoOrden,
+  type TipoOrden
 } from '@/types/orden';
 import {
   ESTADOS_EDITABLES,
   MAX_OBSERVACIONES_ITEM,
   motivoItemProtegido,
-  type CambioItem,
+  type CambioItem
 } from '@/lib/edicion-orden';
 import { canUserModifyOrder } from '@/lib/order-payment';
 import { canCollectPayments, getAuthenticatedUser } from '@/lib/session';
-import { textoActualizacionItems, textoActualizacionMoto } from '@/lib/whatsapp-mensajes';
-import { refrescarRecordatorio, registrarCambioWhatsapp } from '@/lib/whatsapp-salidas';
+import {
+  textoActualizacionItems,
+  textoActualizacionMoto
+} from '@/lib/whatsapp-mensajes';
+import {
+  refrescarRecordatorio,
+  registrarCambioWhatsapp
+} from '@/lib/whatsapp-salidas';
 
 interface ModificationRequest {
   items: CambioItem[];
@@ -57,7 +69,7 @@ interface HistoryRecord {
 class ModificationRequestError extends Error {
   constructor(
     message: string,
-    readonly status: number,
+    readonly status: number
   ) {
     super(message);
   }
@@ -67,28 +79,28 @@ function validateRequest(body: ModificationRequest): void {
   if (!body.razon?.trim()) {
     throw new ModificationRequestError(
       'La razón del cambio es obligatoria',
-      400,
+      400
     );
   }
 
   if (!body.usuario?.nombre?.trim() || !body.usuario?.rol?.trim()) {
     throw new ModificationRequestError(
       'El usuario que realiza el cambio es requerido',
-      400,
+      400
     );
   }
 
   if (!Array.isArray(body.items) || body.items.length === 0) {
     throw new ModificationRequestError(
       'Se requiere al menos un cambio de items',
-      400,
+      400
     );
   }
 
   if (!Number.isInteger(body.expectedRevision) || body.expectedRevision < 0) {
     throw new ModificationRequestError(
       'La revisión esperada de la orden es requerida',
-      400,
+      400
     );
   }
 
@@ -107,14 +119,20 @@ function validateRequest(body: ModificationRequest): void {
         throw new ModificationRequestError('El producto es requerido', 400);
       }
       if (!Number.isInteger(change.cantidad) || change.cantidad < 1) {
-        throw new ModificationRequestError('La cantidad debe ser mayor a cero', 400);
+        throw new ModificationRequestError(
+          'La cantidad debe ser mayor a cero',
+          400
+        );
       }
       if (
         change.observaciones !== undefined &&
         (typeof change.observaciones !== 'string' ||
           change.observaciones.length > MAX_OBSERVACIONES_ITEM)
       ) {
-        throw new ModificationRequestError('La nota del producto es inválida', 400);
+        throw new ModificationRequestError(
+          'La nota del producto es inválida',
+          400
+        );
       }
     } else {
       if (!change.itemId?.trim()) {
@@ -123,7 +141,7 @@ function validateRequest(body: ModificationRequest): void {
       if (touchedItems.has(change.itemId)) {
         throw new ModificationRequestError(
           'Un item no puede modificarse más de una vez en la misma solicitud',
-          400,
+          400
         );
       }
       touchedItems.add(change.itemId);
@@ -131,7 +149,10 @@ function validateRequest(body: ModificationRequest): void {
         change.accion === 'modificar' &&
         (!Number.isInteger(change.cantidad) || change.cantidad < 1)
       ) {
-        throw new ModificationRequestError('La cantidad debe ser mayor a cero', 400);
+        throw new ModificationRequestError(
+          'La cantidad debe ser mayor a cero',
+          400
+        );
       }
     }
   }
@@ -139,7 +160,7 @@ function validateRequest(body: ModificationRequest): void {
 
 export async function PATCH(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const usuarioSesion = await getAuthenticatedUser();
@@ -155,22 +176,24 @@ export async function PATCH(
       ...requestBody,
       usuario: {
         nombre: usuarioSesion.nombre,
-        rol: usuarioSesion.rol,
-      },
+        rol: usuarioSesion.rol
+      }
     };
     validateRequest(body);
 
     const result = await prisma.$transaction(
-      async (tx) => {
+      async tx => {
+        await tx.$queryRaw`SELECT "id" FROM "Orden" WHERE "id" = ${id} FOR UPDATE`;
         const order = await tx.orden.findUnique({
           where: { id },
           include: {
+            factura: { select: { estado: true } },
             items: {
               include: {
-                producto: { select: PUBLIC_PRODUCT_SELECT },
-              },
-            },
-          },
+                producto: { select: PUBLIC_PRODUCT_SELECT }
+              }
+            }
+          }
         });
 
         if (!order) {
@@ -180,17 +203,31 @@ export async function PATCH(
         if (!canUserModifyOrder(usuarioSesion, order)) {
           throw new ModificationRequestError(
             'No puedes modificar una orden de otro usuario',
-            403,
+            403
           );
         }
 
-        if (order.tipoOperacion === 'CONSUMO_EMPLEADO') throw new ModificationRequestError('Utiliza la gestion de consumos de empleados', 409);
-        if (order.empleadoId) throw new ModificationRequestError('Orden a cuenta de empleado: anúlala y créala de nuevo', 409);
+        if (order.tipoOperacion === 'CONSUMO_EMPLEADO')
+          throw new ModificationRequestError(
+            'Utiliza la gestion de consumos de empleados',
+            409
+          );
+        if (order.empleadoId)
+          throw new ModificationRequestError(
+            'Orden a cuenta de empleado: anúlala y créala de nuevo',
+            409
+          );
 
         if (order.anulada) {
           throw new ModificationRequestError(
             'No se puede modificar una orden anulada',
-            409,
+            409
+          );
+        }
+        if (facturaBloqueaEdicion(order.factura?.estado)) {
+          throw new ModificationRequestError(
+            'La orden tiene factura emitida',
+            409
           );
         }
 
@@ -205,17 +242,19 @@ export async function PATCH(
         // 100%, dejando sin guardia el caso de la orden reabierta.
         const huboPagoParcial = Number(order.montoPagado) > 0;
         if (huboPagoParcial) {
-          const reduceElTotal = body.items.some((change) => {
+          const reduceElTotal = body.items.some(change => {
             if (change.accion === 'eliminar') return true;
             if (change.accion !== 'modificar') return false;
 
-            const original = order.items.find((item) => item.id === change.itemId);
+            const original = order.items.find(
+              item => item.id === change.itemId
+            );
             return original ? change.cantidad < original.cantidad : true;
           });
           if (reduceElTotal) {
             throw new ModificationRequestError(
               'No se puede quitar productos ni reducir cantidades de una orden que ya tiene un pago registrado.',
-              400,
+              400
             );
           }
         }
@@ -223,14 +262,14 @@ export async function PATCH(
         if (order.printRevision !== body.expectedRevision) {
           throw new ModificationRequestError(
             'La orden cambió mientras estaba abierta. Recárgala e intenta nuevamente.',
-            409,
+            409
           );
         }
 
         if (!ESTADOS_EDITABLES.includes(order.estado)) {
           throw new ModificationRequestError(
             'Solo se pueden modificar órdenes activas',
-            400,
+            400
           );
         }
 
@@ -239,18 +278,20 @@ export async function PATCH(
         const wasReady = order.estado === 'lista' || order.estado === 'cobrada';
 
         if (order.estado === 'lista') {
-          const invalidChange = body.items.some((change) => {
+          const invalidChange = body.items.some(change => {
             if (change.accion === 'eliminar') return true;
             if (change.accion !== 'modificar') return false;
 
-            const original = order.items.find((item) => item.id === change.itemId);
+            const original = order.items.find(
+              item => item.id === change.itemId
+            );
             return original ? change.cantidad < original.cantidad : true;
           });
 
           if (invalidChange) {
             throw new ModificationRequestError(
               'No se pueden eliminar items ni reducir cantidades de una orden ya lista.',
-              400,
+              400
             );
           }
         }
@@ -263,22 +304,25 @@ export async function PATCH(
         for (const change of body.items) {
           if (change.accion !== 'agregar') {
             const protectedItem = order.items.find(
-              (current) => current.id === change.itemId,
+              current => current.id === change.itemId
             );
             const reason =
               protectedItem &&
               motivoItemProtegido(
                 change,
                 protectedItem,
-                { estado: order.estado, montoPagado: order.montoPagado.toString() },
-                usuarioSesion.rol,
+                {
+                  estado: order.estado,
+                  montoPagado: order.montoPagado.toString()
+                },
+                usuarioSesion.rol
               );
             if (reason) throw new ModificationRequestError(reason, 409);
           }
 
           if (change.accion === 'eliminar') {
             const item = order.items.find(
-              (current) => current.id === change.itemId,
+              current => current.id === change.itemId
             );
             if (!item) {
               throw new ModificationRequestError('Item no encontrado', 404);
@@ -286,7 +330,7 @@ export async function PATCH(
 
             await tx.producto.update({
               where: { id: item.productoId },
-              data: { stock: { increment: item.cantidad } },
+              data: { stock: { increment: item.cantidad } }
             });
             await tx.item.delete({ where: { id: item.id } });
 
@@ -297,16 +341,16 @@ export async function PATCH(
                 id: item.id,
                 nombre: item.producto.nombre,
                 cantidad: item.cantidad,
-                precio: Number(item.precioUnitario),
+                precio: Number(item.precioUnitario)
               },
               datosAntes: {
                 cantidad: item.cantidad,
-                subtotal: Number(item.subtotal),
+                subtotal: Number(item.subtotal)
               },
               usuarioNombre: body.usuario.nombre,
               usuarioRol: body.usuario.rol,
               razon: body.razon,
-              diferenciaTotal: -Number(item.subtotal),
+              diferenciaTotal: -Number(item.subtotal)
             });
             amendmentChanges.push({
               action: 'REMOVE',
@@ -324,14 +368,14 @@ export async function PATCH(
                   : 0,
               observations: item.observaciones,
               spiceLevel: item.nivelPicante,
-              complimentary: item.esCortesia,
+              complimentary: item.esCortesia
             });
             continue;
           }
 
           if (change.accion === 'agregar') {
             const product = await tx.producto.findUnique({
-              where: { id: change.productoId },
+              where: { id: change.productoId }
             });
             if (!product) {
               throw new ModificationRequestError('Producto no encontrado', 404);
@@ -339,7 +383,7 @@ export async function PATCH(
             if (!product.disponible) {
               throw new ModificationRequestError(
                 'El producto no está disponible',
-                400,
+                400
               );
             }
             if (
@@ -348,21 +392,21 @@ export async function PATCH(
             ) {
               throw new ModificationRequestError(
                 `El nivel de picante es requerido para ${product.nombre}`,
-                400,
+                400
               );
             }
 
             const stockUpdate = await tx.producto.updateMany({
               where: {
                 id: product.id,
-                stock: { gte: change.cantidad },
+                stock: { gte: change.cantidad }
               },
-              data: { stock: { decrement: change.cantidad } },
+              data: { stock: { decrement: change.cantidad } }
             });
             if (stockUpdate.count !== 1) {
               throw new ModificationRequestError(
                 `Stock insuficiente para ${product.nombre}`,
-                409,
+                409
               );
             }
 
@@ -380,8 +424,8 @@ export async function PATCH(
                   esCategoriaCombo(product.categoria) &&
                   esNivelPicante(change.nivelPicante)
                     ? change.nivelPicante
-                    : null,
-              },
+                    : null
+              }
             });
 
             history.push({
@@ -391,16 +435,16 @@ export async function PATCH(
                 id: newItem.id,
                 nombre: product.nombre,
                 cantidad: change.cantidad,
-                precio: unitPrice,
+                precio: unitPrice
               },
               datosDespues: {
                 cantidad: change.cantidad,
-                subtotal,
+                subtotal
               },
               usuarioNombre: body.usuario.nombre,
               usuarioRol: body.usuario.rol,
               razon: body.razon,
-              diferenciaTotal: subtotal,
+              diferenciaTotal: subtotal
             });
             amendmentChanges.push({
               action: 'ADD',
@@ -418,13 +462,13 @@ export async function PATCH(
                   : 0,
               observations: change.observaciones,
               spiceLevel: newItem.nivelPicante,
-              complimentary: false,
+              complimentary: false
             });
             continue;
           }
 
           const item = order.items.find(
-            (current) => current.id === change.itemId,
+            current => current.id === change.itemId
           );
           if (!item) {
             throw new ModificationRequestError('Item no encontrado', 404);
@@ -440,20 +484,20 @@ export async function PATCH(
             const stockUpdate = await tx.producto.updateMany({
               where: {
                 id: item.productoId,
-                stock: { gte: quantityDifference },
+                stock: { gte: quantityDifference }
               },
-              data: { stock: { decrement: quantityDifference } },
+              data: { stock: { decrement: quantityDifference } }
             });
             if (stockUpdate.count !== 1) {
               throw new ModificationRequestError(
                 `Stock insuficiente para ${item.producto.nombre}`,
-                409,
+                409
               );
             }
           } else if (quantityDifference < 0) {
             await tx.producto.update({
               where: { id: item.productoId },
-              data: { stock: { increment: -quantityDifference } },
+              data: { stock: { increment: -quantityDifference } }
             });
           }
 
@@ -465,17 +509,23 @@ export async function PATCH(
             data: {
               cantidad: change.cantidad,
               subtotal: newSubtotal,
-              ...(newSpice ? { nivelPicante: newSpice } : {}),
-            },
+              ...(newSpice ? { nivelPicante: newSpice } : {})
+            }
           });
 
           const spiceLabel = (level: unknown) =>
-            esNivelPicante(level) ? obtenerEtiquetaNivelPicante(level) : 'Sin picante';
+            esNivelPicante(level)
+              ? obtenerEtiquetaNivelPicante(level)
+              : 'Sin picante';
           const changeDetails = [
-            ...(quantityDifference !== 0 ? [`${item.cantidad} → ${change.cantidad}`] : []),
-            ...(newSpice
-              ? [`picante ${spiceLabel(item.nivelPicante)} → ${spiceLabel(newSpice)}`]
+            ...(quantityDifference !== 0
+              ? [`${item.cantidad} → ${change.cantidad}`]
               : []),
+            ...(newSpice
+              ? [
+                  `picante ${spiceLabel(item.nivelPicante)} → ${spiceLabel(newSpice)}`
+                ]
+              : [])
           ].join(', ');
           history.push({
             tipoAccion: 'item_modificado',
@@ -484,22 +534,22 @@ export async function PATCH(
               id: item.id,
               nombre: item.producto.nombre,
               cantidad: item.cantidad,
-              precio: unitPrice,
+              precio: unitPrice
             },
             datosAntes: {
               cantidad: item.cantidad,
               subtotal: previousSubtotal,
-              ...(newSpice ? { nivelPicante: item.nivelPicante } : {}),
+              ...(newSpice ? { nivelPicante: item.nivelPicante } : {})
             },
             datosDespues: {
               cantidad: change.cantidad,
               subtotal: newSubtotal,
-              ...(newSpice ? { nivelPicante: newSpice } : {}),
+              ...(newSpice ? { nivelPicante: newSpice } : {})
             },
             usuarioNombre: body.usuario.nombre,
             usuarioRol: body.usuario.rol,
             razon: body.razon,
-            diferenciaTotal: newSubtotal - previousSubtotal,
+            diferenciaTotal: newSubtotal - previousSubtotal
           });
           const surchargePerUnit =
             packagingApplies && esCategoriaCombo(item.producto.categoria)
@@ -511,7 +561,7 @@ export async function PATCH(
             productName: item.producto.nombre,
             unitPrice,
             observations: item.observaciones,
-            complimentary: item.esCortesia,
+            complimentary: item.esCortesia
           };
           if (newSpice) {
             // La comanda no tiene "cambio de salsa": se retira la anterior y se pide la nueva.
@@ -524,7 +574,7 @@ export async function PATCH(
                 quantityDelta: -item.cantidad,
                 amountDelta: -previousSubtotal,
                 surchargeDelta: -item.cantidad * surchargePerUnit,
-                spiceLevel: item.nivelPicante,
+                spiceLevel: item.nivelPicante
               },
               {
                 ...amendmentBase,
@@ -534,8 +584,8 @@ export async function PATCH(
                 quantityDelta: change.cantidad,
                 amountDelta: newSubtotal,
                 surchargeDelta: change.cantidad * surchargePerUnit,
-                spiceLevel: newSpice,
-              },
+                spiceLevel: newSpice
+              }
             );
           } else {
             amendmentChanges.push({
@@ -546,7 +596,7 @@ export async function PATCH(
               quantityDelta: quantityDifference,
               amountDelta: newSubtotal - previousSubtotal,
               surchargeDelta: quantityDifference * surchargePerUnit,
-              spiceLevel: item.nivelPicante,
+              spiceLevel: item.nivelPicante
             });
           }
         }
@@ -554,24 +604,24 @@ export async function PATCH(
         if (history.length === 0) {
           throw new ModificationRequestError(
             'No hay cambios efectivos para guardar',
-            400,
+            400
           );
         }
 
         const updatedItems = await tx.item.findMany({
           where: { ordenId: id },
-          include: { producto: { select: PUBLIC_PRODUCT_SELECT } },
+          include: { producto: { select: PUBLIC_PRODUCT_SELECT } }
         });
         if (updatedItems.length === 0) {
           throw new ModificationRequestError(
             'La orden debe conservar al menos un item',
-            400,
+            400
           );
         }
 
         const productsSubtotal = updatedItems.reduce(
           (sum, item) => sum + Number(item.subtotal),
-          0,
+          0
         );
         const orderType = (
           order.tipoOrden === 'domicilio' || order.tipoOrden === 'para_llevar'
@@ -580,10 +630,10 @@ export async function PATCH(
         ) as TipoOrden;
         const newSurcharge = calcularRecargoEnvases(
           orderType,
-          updatedItems.map((item) => ({
+          updatedItems.map(item => ({
             cantidad: item.cantidad,
-            categoria: item.producto.categoria,
-          })),
+            categoria: item.producto.categoria
+          }))
         );
         const previousSurcharge = Number(order.recargo ?? 0);
         if (newSurcharge !== previousSurcharge) {
@@ -595,11 +645,14 @@ export async function PATCH(
             usuarioNombre: body.usuario.nombre,
             usuarioRol: body.usuario.rol,
             razon: body.razon,
-            diferenciaTotal: newSurcharge - previousSurcharge,
+            diferenciaTotal: newSurcharge - previousSurcharge
           });
         }
         // Un porcentaje sigue al subtotal; un monto fijo se recorta si los productos bajan de él.
-        const newDiscount = calcularDescuento(descuentoDeOrden(order), productsSubtotal);
+        const newDiscount = calcularDescuento(
+          descuentoDeOrden(order),
+          productsSubtotal
+        );
         const previousDiscount = Number(order.descuento);
         if (newDiscount !== previousDiscount) {
           history.push({
@@ -610,7 +663,7 @@ export async function PATCH(
             usuarioNombre: body.usuario.nombre,
             usuarioRol: body.usuario.rol,
             razon: body.razon,
-            diferenciaTotal: previousDiscount - newDiscount,
+            diferenciaTotal: previousDiscount - newDiscount
           });
         }
         const newTotal =
@@ -621,7 +674,7 @@ export async function PATCH(
 
         let baseTime = 0;
         let additionalTime = 0;
-        updatedItems.forEach((item) => {
+        updatedItems.forEach(item => {
           const preparationTime = item.producto.tiempoPreparacion || 0;
           if (item.producto.categoria === 'Platos Fuertes') {
             baseTime = Math.max(baseTime, preparationTime);
@@ -635,23 +688,24 @@ export async function PATCH(
 
         const newEstimatedTime = Math.ceil(baseTime + additionalTime);
         const hasNewPreparation = amendmentChanges.some(
-          (change) => change.quantityDelta > 0,
+          change => change.quantityDelta > 0
         );
-        const newStatus = wasReady && hasNewPreparation ? 'en_preparacion' : undefined;
+        const newStatus =
+          wasReady && hasNewPreparation ? 'en_preparacion' : undefined;
 
         // `cobrada` es derivado: si el total subio por encima de lo pagado, la
         // orden vuelve a tener saldo y reaparece en la lista de cobros.
         const siguePagada =
           calcularSaldo({
             total: newTotal,
-            montoPagado: order.montoPagado.toString(),
+            montoPagado: order.montoPagado.toString()
           }) <= 0;
 
         const orderUpdate = await tx.orden.updateMany({
           where: {
             id,
             anulada: false,
-            printRevision: body.expectedRevision,
+            printRevision: body.expectedRevision
           },
           data: {
             total: newTotal,
@@ -661,13 +715,13 @@ export async function PATCH(
             modificada: true,
             cobrada: siguePagada,
             printRevision: body.expectedRevision + 1,
-            ...(newStatus ? { estado: newStatus } : {}),
-          },
+            ...(newStatus ? { estado: newStatus } : {})
+          }
         });
         if (orderUpdate.count !== 1) {
           throw new ModificationRequestError(
             'La orden fue cobrada, anulada o modificada al mismo tiempo. Recárgala e intenta nuevamente.',
-            409,
+            409
           );
         }
 
@@ -676,17 +730,17 @@ export async function PATCH(
           include: {
             items: {
               include: {
-                producto: { select: PUBLIC_PRODUCT_SELECT },
-              },
-            },
-          },
+                producto: { select: PUBLIC_PRODUCT_SELECT }
+              }
+            }
+          }
         });
 
         await tx.historialOrden.createMany({
-          data: history.map((record) => ({
+          data: history.map(record => ({
             ...record,
-            ordenId: id,
-          })),
+            ordenId: id
+          }))
         });
 
         // El total a cobrar cambia: un aviso de moto aún no enviado debe decirlo.
@@ -697,7 +751,7 @@ export async function PATCH(
           id,
           `items:${id}:${updatedOrder.printRevision}`,
           textoActualizacionItems(updatedOrder),
-          textoActualizacionMoto(updatedOrder),
+          textoActualizacionMoto(updatedOrder)
         );
 
         let printJobQueued = false;
@@ -709,11 +763,15 @@ export async function PATCH(
             changes: amendmentChanges,
             reason: body.razon,
             requestedBy: body.usuario.nombre,
-            now: amendmentCreatedAt,
+            now: amendmentCreatedAt
           });
           printJobQueued = true;
         }
 
+        const facturaId =
+          !order.cobrada && siguePagada && facturacionHabilitada()
+            ? await prepararFacturaAlCobrar(tx, id)
+            : null;
         return {
           order: updatedOrder,
           changesCount: history.length,
@@ -722,12 +780,13 @@ export async function PATCH(
           returnsToKitchen: Boolean(newStatus),
           newItemsCount: amendmentChanges.reduce(
             (total, change) => total + Math.max(0, change.quantityDelta),
-            0,
+            0
           ),
           printJobQueued,
+          facturaId
         };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
     );
 
     if (result.returnsToKitchen) {
@@ -741,10 +800,11 @@ export async function PATCH(
         fechaNumeroDiario: result.order.fechaNumeroDiario,
         revision: result.order.printRevision,
         tituloOrden: title,
-        itemsNuevos: result.newItemsCount,
+        itemsNuevos: result.newItemsCount
       });
     }
 
+    await emitirDespuesDelCommit(result.facturaId);
     return NextResponse.json({
       orden: result.order,
       cambios: result.changesCount,
@@ -752,11 +812,14 @@ export async function PATCH(
       totalNuevo: result.newTotal,
       diferencia: result.newTotal - result.previousTotal,
       regresaACocina: result.returnsToKitchen,
-      impresionEnCola: result.printJobQueued,
+      impresionEnCola: result.printJobQueued
     });
   } catch (error) {
     if (error instanceof ModificationRequestError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status }
+      );
     }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -764,14 +827,14 @@ export async function PATCH(
     ) {
       return NextResponse.json(
         { error: 'La orden cambió al mismo tiempo. Intenta nuevamente.' },
-        { status: 409 },
+        { status: 409 }
       );
     }
 
     console.error('Error al modificar orden:', error);
     return NextResponse.json(
       { error: 'Error al modificar orden' },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

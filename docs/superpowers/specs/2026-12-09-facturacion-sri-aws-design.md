@@ -184,11 +184,10 @@ reporta como `DISCREPANCIA`, que queda visible para revisión y nunca se reinten
 
 ### 6.5 Disparo: "la orden quedó pagada"
 
-Una sola función de servidor, `emitirFacturaSiCorresponde(tx, ordenId)`, se llama en la misma
+Una sola función de servidor, `prepararFacturaAlCobrar(tx, ordenId)`, se llama en la misma
 transacción en cada lugar donde una orden pasa a `cobrada = true`:
 
 - `lib/order-payment.ts` (cobro por QR y por lista)
-- `lib/ordenes-por-cobrar.ts`
 - `lib/order-creation.ts` (domicilio con transferencia al crear; nunca en consumos de empleados)
 - `app/api/ordenes/aprobacion/aprobar/route.ts`
 - `app/api/ordenes/[id]/descuento/route.ts` (cortesía 100 % que deja la orden pagada en 0)
@@ -232,15 +231,16 @@ transacción: la función de 6.5 devuelve el id de la factura a emitir y la ruta
 ### 6.8 Cambios después de emitir
 
 - Mientras la `Factura` está en `PENDIENTE`, `EN_PROCESO`, `AUTORIZADA`, `DEVUELTA` o
-  `NO_AUTORIZADA` o `DISCREPANCIA`, se bloquea editar items o descuento, corregir el cobro y cambiar el método de
-  pago ("La orden tiene factura emitida").
+  `NO_AUTORIZADA` o `DISCREPANCIA`, se bloquea editar ítems o descuento, agregar cortesías, corregir
+  el cobro y cambiar el método de pago ("La orden tiene factura emitida").
 - Anular una orden con factura `PENDIENTE`, `EN_PROCESO` o `AUTORIZADA` marca `anularEnSri = true`
   y la emisión sigue, porque el SRI pudo haberla recibido. Si termina `AUTORIZADA`, queda como
   "pendiente de anulación fiscal" y no se envía el correo. Si termina `DEVUELTA` o
   `NO_AUTORIZADA`, no hay nada que anular y la marca se quita. El admin la anula en el
   portal del SRI (plazo: hasta el día 7 del mes siguiente) y la marca como hecha en el POS. La
   orden se anula en el POS igual que hoy.
-- Orden anulada con factura en `SOLICITADA` o `NO_EMITIDA` → `CANCELADA`.
+- Una orden anulada o rechazada por stock con factura en `SOLICITADA` o
+  `NO_EMITIDA` pasa su factura a `CANCELADA`.
 
 ### 6.9 Pantalla del admin
 
