@@ -5,6 +5,8 @@ type Comprador struct {
 	Identificacion     string `json:"identificacion"`
 	RazonSocial        string `json:"razonSocial"`
 	Correo             string `json:"correo"`
+	Direccion          string `json:"direccion,omitempty"`
+	Telefono           string `json:"telefono,omitempty"`
 }
 
 type Linea struct {

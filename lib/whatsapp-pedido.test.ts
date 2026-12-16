@@ -102,7 +102,9 @@ assert.deepEqual(
     tipoIdentificacion: '05',
     identificacion: '1710034065',
     razonSocial: 'Juan Pérez Ruiz',
-    correo: 'juan@correo.com'
+    correo: 'juan@correo.com',
+    direccion: null,
+    telefono: null
   }
 );
 assert.equal(

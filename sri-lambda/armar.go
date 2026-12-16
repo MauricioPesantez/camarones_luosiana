@@ -59,6 +59,7 @@ func armarFactura(cfg Config, s Solicitud) (*factura.Factura, error) {
 			TipoIdentificacionComprador: comprador.TipoIdentificacion,
 			IdentificacionComprador:     comprador.Identificacion,
 			RazonSocialComprador:        comprador.RazonSocial,
+			DireccionComprador:          comprador.Direccion,
 		},
 		InfoAdicional: []comprobante.CampoAdicional{{Nombre: "Email", Valor: correo.Address}},
 	}
@@ -101,8 +102,12 @@ func armarFactura(cfg Config, s Solicitud) (*factura.Factura, error) {
 	}
 
 	// El orden de los campos forma parte de la huella del XML.
+	// El teléfono sale del comprador, como el correo, para seguir sus correcciones.
+	if comprador.Telefono != "" {
+		f.InfoAdicional = append(f.InfoAdicional, comprobante.CampoAdicional{Nombre: "Teléfono", Valor: comprador.Telefono})
+	}
 	for _, nombre := range slices.Sorted(maps.Keys(s.InfoAdicional)) {
-		if !strings.EqualFold(nombre, "Email") {
+		if !strings.EqualFold(nombre, "Email") && !strings.EqualFold(nombre, "Teléfono") {
 			f.InfoAdicional = append(f.InfoAdicional, comprobante.CampoAdicional{Nombre: nombre, Valor: s.InfoAdicional[nombre]})
 		}
 	}
