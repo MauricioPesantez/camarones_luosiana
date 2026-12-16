@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
+import { marcarFacturaPorAnulacion } from '@/lib/facturacion/emision';
 import { RechazarOrdenRequest } from '@/types/orden';
 import { getAuthenticatedUser } from '@/lib/session';
 import { registrarRechazoWhatsapp } from '@/lib/whatsapp-salidas';
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      await marcarFacturaPorAnulacion(tx, ordenId);
       await registrarRechazoWhatsapp(tx, ordenActualizada, razon);
 
       return ordenActualizada;

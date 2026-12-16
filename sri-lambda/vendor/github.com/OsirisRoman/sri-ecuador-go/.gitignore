@@ -1,0 +1,46 @@
+# --- Secretos y material criptográfico privado: NUNCA se versionan ---------
+/secrets/
+*.p12
+*.pfx
+*.pem
+*.key
+*.jks
+*.keystore
+.env
+.env.*
+*.env
+!.env.example
+*.password
+*.secret
+
+# --- Material de investigación: clones de referencia, PDF, extractos -------
+/research/
+*.pdf
+*:Zone.Identifier
+Catalogo_ATS.xls
+catalogo.tsv
+
+# --- Evidencias sin sanitizar de pruebas reales contra el SRI --------------
+/evidencia-privada/
+
+# --- Go ---------------------------------------------------------------------
+/bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+!coverage.go
+*.coverprofile
+profile.cov
+go.work
+go.work.sum
+
+# --- Editores ---------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store

@@ -1,6 +1,7 @@
 // Tipos relacionados con órdenes y aprobaciones sin stock
 
 import { ItemSinStock } from './stock';
+import type { CompradorFactura } from '../lib/facturacion/contrato';
 
 export type TipoOrden = 'local' | 'para_llevar' | 'domicilio';
 
@@ -256,6 +257,7 @@ export interface CrearOrdenRequest {
   observaciones?: string;
   /** Solo roles en `ROLES_DESCUENTO`. */
   descuento?: DescuentoSolicitado;
+  factura?: CompradorFactura;
   /** Solo digital, para llevar: el total final se carga a la cuenta de este empleado. */
   empleadoId?: string;
   items: {
