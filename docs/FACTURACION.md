@@ -217,6 +217,22 @@ Se actualizó `sri-facturacion-dev` en `us-east-1` con el código de `09f3f18`. 
 
 La lista de correos de dev mantiene `ember.deleg@gmail.com` para estas pruebas. Los fallos se simularon solo en el POS local. Las recuperaciones se ejecutaron con la Lambda desplegada y los permisos vigentes.
 
+### Rama develop de Amplify, 15 de diciembre de 2026
+
+La rama `develop` de la app `d2nhhm79hxgyub` quedó conectada a `sri-facturacion-dev`. El build automático de la rama sigue apagado y se despliega con `aws amplify start-job --job-type RELEASE`.
+
+| Pieza                | Configuración                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rol SSR              | `pos-develop-facturacion-ssr`. Confía en `amplify.amazonaws.com` con `aws:SourceAccount` y su política `invocar-facturacion-dev` solo invoca `sri-facturacion-dev`.     |
+| Variables de la rama | `FACTURACION_ENABLED=true`, `SRI_AMBIENTE=pruebas`, `SRI_ESTAB=001`, `SRI_PTO_EMI=002`, `SRI_LAMBDA_NOMBRE=sri-facturacion-dev`, `SRI_AWS_REGION=us-east-1` y el token. |
+| Lambda               | `POS_URL=https://develop.d2nhhm79hxgyub.amplifyapp.com`.                                                                                                                |
+| Contador             | `pruebas 001-002` sembrado en 7 en la base de develop.                                                                                                                  |
+| Scheduler            | `sri-facturacion-dev-barrido` con el rol `sri-facturacion-dev-scheduler`, que también lleva la condición `aws:SourceAccount`.                                           |
+
+`update-branch --environment-variables` reemplaza el mapa completo, así que las variables nuevas se fusionaron con `jq` sobre las existentes. La rama `main` no se modificó.
+
+Dos cobros reales en develop autorizaron `001-002-000000008` por USD 12,50 y `001-002-000000009` por USD 11,00, ambos al primer intento. El correo de la 8 se rechazó porque la dirección no estaba en `CORREOS_PERMITIDOS`. El de la 9 falló con `535 Username and Password not accepted`: al guardar el secreto se escribió la contraseña del certificado en el campo de Gmail. Se copiaron `gmailUsuario` y `gmailAppPassword` de la versión `AWSPREVIOUS` del secreto, se renovaron las instancias de la Lambda y **Reenviar correo** entregó la 9. El barrido no reintenta los fallos marcados «Revisión requerida»; esos se reenvían desde el admin.
+
 ## 10–12. Producción y rotación
 
 Cuando se apruebe la salida a producción, prepara `prod.env` con `SRI_AMBIENTE=produccion`, `SRI_SECRETO=sri-facturacion/prod` y los datos confirmados. Guarda un secreto propio, usa `./sri-lambda/desplegar.sh prod` y aplica el procedimiento de IAM y Scheduler exclusivamente a la función y rama de producción. Activa `FACTURACION_ENABLED` y verifica la primera factura real de una venta de monto bajo en el portal del SRI y en su correo.
