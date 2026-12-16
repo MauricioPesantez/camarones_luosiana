@@ -196,7 +196,9 @@ async function run() {
           tipoIdentificacion: '05',
           identificacion: '1710034065',
           razonSocial: 'Juan Pérez Ruiz',
-          correo: 'juan@correo.com'
+          correo: 'juan@correo.com',
+          direccion: null,
+          telefono: null
         });
         return 'factura-al-crear';
       },

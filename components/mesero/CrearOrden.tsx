@@ -1263,6 +1263,9 @@ export default function CrearOrden() {
                 }}
                 error={errorFactura}
                 disabled={loading}
+                telefonoSugerido={
+                  tipoOrden === 'domicilio' ? telefonoCliente : null
+                }
               />
             )}
             {pendiente && (

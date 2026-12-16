@@ -93,13 +93,37 @@ export function validarComprador(input: unknown):
     };
   }
 
+  const direccion =
+    typeof datos.direccion === 'string' ? datos.direccion.trim() : '';
+  if (direccion.length > 300) {
+    return {
+      ok: false,
+      campo: 'direccion',
+      error: 'La dirección admite máximo 300 caracteres.'
+    };
+  }
+
+  const telefono =
+    typeof datos.telefono === 'string'
+      ? datos.telefono.replace(/[\s().-]/g, '')
+      : '';
+  if (telefono && !/^\+?[0-9]{7,15}$/.test(telefono)) {
+    return {
+      ok: false,
+      campo: 'telefono',
+      error: 'Ingresa un teléfono válido (de 7 a 15 dígitos).'
+    };
+  }
+
   return {
     ok: true,
     comprador: {
       tipoIdentificacion,
       identificacion,
       razonSocial,
-      correo: correo.toLowerCase()
+      correo: correo.toLowerCase(),
+      direccion: direccion || null,
+      telefono: telefono || null
     }
   };
 }

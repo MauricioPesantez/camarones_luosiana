@@ -511,6 +511,7 @@ export default function CobrarOrdenClient({
               valor={factura.valor}
               onCambio={factura.cambiar}
               error={factura.error}
+              telefonoSugerido={orden.telefonoCliente}
               disabled={
                 loading ||
                 estadoTransferencia === 'subiendo' ||

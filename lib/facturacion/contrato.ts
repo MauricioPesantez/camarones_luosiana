@@ -3,6 +3,9 @@ export type CompradorFactura = {
   identificacion: string;
   razonSocial: string;
   correo: string;
+  // Opcionales en la factura del SRI; null cuando el comprador no los da.
+  direccion?: string | null;
+  telefono?: string | null;
 };
 
 export type LineaFactura = {
