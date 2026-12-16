@@ -643,6 +643,7 @@ function DigitalContenido() {
                 onCambio={factura.cambiar}
                 error={factura.error}
                 disabled={loadingCobrar}
+                telefonoSugerido={ordenACobrar.telefonoCliente}
               />
             )}
             {factura.error && partesSinFactura && (

@@ -145,6 +145,8 @@ model Factura {
   tipoIdentificacion String    @db.VarChar(2)
   identificacion     String
   razonSocial        String
+  direccion          String?
+  telefono           String?
   correo             String
   estado             String    @default("SOLICITADA")
   solicitud          Json? // Solicitud fiscal congelada al reservar el secuencial

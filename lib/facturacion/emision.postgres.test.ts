@@ -399,7 +399,9 @@ async function probarAdministracion(productoId: string) {
   const nuevoComprador = {
     ...comprador,
     razonSocial: 'Comprador corregido',
-    correo: 'corregido@example.com'
+    correo: 'corregido@example.com',
+    direccion: 'Av. Loja 1-23',
+    telefono: '0991234567'
   };
   await assert.rejects(
     corregirFacturaDevuelta(resultado.id, nuevoComprador),
@@ -421,6 +423,8 @@ async function probarAdministracion(productoId: string) {
   assert.equal(actualizada.claveAcceso, claveAcceso);
   assert.equal(actualizada.codigoNumerico, devuelta.codigoNumerico);
   assert.equal(actualizada.correo, nuevoComprador.correo);
+  assert.equal(actualizada.direccion, nuevoComprador.direccion);
+  assert.equal(actualizada.telefono, nuevoComprador.telefono);
   assert.deepEqual(actualizada.solicitud, {
     ...(devuelta.solicitud as SolicitudEmision),
     comprador: nuevoComprador

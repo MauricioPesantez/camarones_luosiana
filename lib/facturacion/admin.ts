@@ -58,6 +58,8 @@ export async function listarFacturas(desde: string | null, atencion: boolean) {
       identificacion: true,
       razonSocial: true,
       correo: true,
+      direccion: true,
+      telefono: true,
       importeTotal: true,
       estado: true,
       correoEstado: true,
@@ -125,7 +127,9 @@ export async function listarFacturas(desde: string | null, atencion: boolean) {
           factura.tipoIdentificacion as CompradorFactura['tipoIdentificacion'],
         identificacion: factura.identificacion,
         razonSocial: factura.razonSocial,
-        correo: factura.correo
+        correo: factura.correo,
+        direccion: factura.direccion,
+        telefono: factura.telefono
       },
       ambiente: factura.ambiente,
       importeTotal: importe.toFixed(2),
