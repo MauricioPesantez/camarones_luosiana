@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import DatosFacturaForm from '@/components/facturas/DatosFacturaForm';
+import { useFacturaEnCobro } from '@/components/facturas/useFacturaEnCobro';
 
 import { comprimirImagen } from '@/lib/imagen-cliente';
 import type { AuthenticatedUser } from '@/lib/session';
@@ -57,7 +59,8 @@ export default function CobrarOrdenClient({
   usuario,
   successUrl,
   cerrarAlFinalizar,
-  storageDisponible
+  storageDisponible,
+  facturacionDisponible
 }: {
   endpoints: {
     confirmar: string;
@@ -70,6 +73,7 @@ export default function CobrarOrdenClient({
   successUrl: string;
   cerrarAlFinalizar: boolean;
   storageDisponible: boolean;
+  facturacionDisponible: boolean;
 }) {
   const router = useRouter();
   const idempotencyKey = useRef(crypto.randomUUID());
@@ -104,6 +108,11 @@ export default function CobrarOrdenClient({
   const [loading, setLoading] = useState(false);
   const [requiereRecarga, setRequiereRecarga] = useState(false);
   const [error, setError] = useState('');
+  const factura = useFacturaEnCobro();
+  const [cobroSinFactura, setCobroSinFactura] = useState<{
+    partes: PartePago[];
+    etiqueta: string;
+  } | null>(null);
   const [cobrado, setCobrado] = useState<string | null>(null);
 
   const {
@@ -170,11 +179,21 @@ export default function CobrarOrdenClient({
 
   const cobrar = async (
     partes: PartePago[],
-    etiqueta: string
-  ): Promise<boolean> => {
+    etiqueta: string,
+    sinFactura = false
+  ): Promise<'cobrado' | 'error-factura' | 'error-cobro'> => {
     setLoading(true);
     setError('');
     try {
+      if (
+        facturacionDisponible &&
+        !(await factura.preparar(orden.id, sinFactura))
+      ) {
+        setCobroSinFactura({ partes, etiqueta });
+        setConfirmCash(false);
+        return 'error-factura';
+      }
+      setCobroSinFactura(null);
       const response = await fetch(endpoints.confirmar, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -192,7 +211,7 @@ export default function CobrarOrdenClient({
       if (!cerrarAlFinalizar) {
         router.replace(successUrl);
         router.refresh();
-        return true;
+        return 'cobrado';
       }
       // El cobro llegó desde el enlace/QR, en una pestaña dedicada. Se muestra la
       // confirmación y se pide cerrarla. El navegador solo permite `close()` si la
@@ -200,7 +219,7 @@ export default function CobrarOrdenClient({
       // login): cuando lo bloquea, esta misma pantalla queda como salida manual.
       setCobrado(etiqueta);
       window.close();
-      return true;
+      return 'cobrado';
     } catch (paymentError) {
       setConfirmCash(false);
       setError(
@@ -210,7 +229,7 @@ export default function CobrarOrdenClient({
             ? paymentError.message
             : 'No se pudo confirmar el resultado. Reintenta el mismo cobro para comprobarlo sin duplicarlo.'
       );
-      return false;
+      return 'error-cobro';
     } finally {
       setLoading(false);
     }
@@ -259,11 +278,11 @@ export default function CobrarOrdenClient({
     try {
       const objectKey = await subirComprobante();
       setEstadoTransferencia('cobrando');
-      const ok = await cobrar(
+      const resultado = await cobrar(
         partesDelModo(objectKey),
         modoActivo ?? 'transferencia'
       );
-      setEstadoTransferencia(ok ? 'idle' : 'fallo');
+      setEstadoTransferencia(resultado === 'error-cobro' ? 'fallo' : 'idle');
     } catch (subidaError) {
       setEstadoTransferencia('fallo');
       setError(
@@ -486,11 +505,47 @@ export default function CobrarOrdenClient({
           </div>
         )}
 
+        {facturacionDisponible && (
+          <div>
+            <DatosFacturaForm
+              valor={factura.valor}
+              onCambio={factura.cambiar}
+              error={factura.error}
+              disabled={
+                loading ||
+                estadoTransferencia === 'subiendo' ||
+                estadoTransferencia === 'cobrando'
+              }
+            />
+            {factura.error && cobroSinFactura && (
+              <button
+                type="button"
+                onClick={() =>
+                  void cobrar(
+                    cobroSinFactura.partes,
+                    cobroSinFactura.etiqueta,
+                    true
+                  )
+                }
+                disabled={
+                  loading ||
+                  requiereRecarga ||
+                  estadoTransferencia === 'subiendo'
+                }
+                className="mb-3 min-h-12 rounded-xl border border-slate-400 bg-white px-4 font-semibold disabled:opacity-50"
+              >
+                Cobrar sin factura
+              </button>
+            )}
+          </div>
+        )}
+
         <section
           className={`grid gap-3${saldoSoloEfectivo ? '' : ' sm:grid-cols-3'}`}
         >
           <button
             onClick={() => {
+              setCobroSinFactura(null);
               setModoActivo(null);
               setConfirmCash(true);
             }}
@@ -510,6 +565,7 @@ export default function CobrarOrdenClient({
               <button
                 onClick={() => {
                   setConfirmCash(false);
+                  setCobroSinFactura(null);
                   setModoActivo('transferencia');
                 }}
                 disabled={
@@ -528,6 +584,7 @@ export default function CobrarOrdenClient({
               <button
                 onClick={() => {
                   setConfirmCash(false);
+                  setCobroSinFactura(null);
                   setModoActivo('mixto');
                   setPreview(null);
                   previewRequest.current++;
@@ -592,6 +649,7 @@ export default function CobrarOrdenClient({
                     }
                     value={montoEfectivoMixto}
                     onChange={event => {
+                      setCobroSinFactura(null);
                       setMontoEfectivoMixto(event.target.value);
                       setPreview(null);
                       setError('');
@@ -644,7 +702,10 @@ export default function CobrarOrdenClient({
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={event => setPhoto(event.target.files?.[0] ?? null)}
+                onChange={event => {
+                  setCobroSinFactura(null);
+                  setPhoto(event.target.files?.[0] ?? null);
+                }}
               />
             </label>
             {photo && (

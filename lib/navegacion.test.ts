@@ -42,6 +42,16 @@ assert.ok(!idsConPermiso.includes('notificaciones'));
 // Admin: cuatro destinos en la barra inferior, y los que tienen hijos apuntan
 // a su primer sub-destino.
 const admin = resolverNav('admin', ctxSinPermiso);
+assert.ok(
+  admin.some(seccion =>
+    seccion.items.some(item => item.href === '/admin/facturas')
+  )
+);
+assert.ok(
+  !mesero.some(seccion =>
+    seccion.items.some(item => item.href === '/admin/facturas')
+  )
+);
 const inferioresAdmin = itemsBarraInferior(admin);
 assert.deepEqual(
   inferioresAdmin.map(i => i.id),
@@ -115,7 +125,7 @@ for (const rol of ['mesero', 'digital', 'cocina', 'admin']) {
 const barraAdmin = itemsTopBar(admin);
 assert.deepEqual(
   barraAdmin.principales.map(i => i.id),
-  ['cuadre', 'empleados', 'productos', 'reportes', 'usuarios']
+  ['cuadre', 'empleados', 'productos', 'reportes', 'facturas', 'usuarios']
 );
 assert.deepEqual(
   barraAdmin.principales.find(i => i.id === 'empleados')?.hijos?.map(h => h.id),

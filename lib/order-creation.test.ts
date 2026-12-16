@@ -11,6 +11,7 @@ import * as dailyNumber from './daily-order-number';
 import * as deliveryLocation from './delivery-location';
 import * as esperaMoto from './espera-moto';
 import * as mensajesWhatsapp from './whatsapp-mensajes';
+import { validarComprador } from './facturacion/comprador';
 import { PUBLIC_PRODUCT_SELECT } from './product-select';
 
 function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
@@ -48,6 +49,8 @@ async function run() {
   let fallaMarcaImpresa = false;
   let fallaSse = false;
   let whatsappHabilitado = false;
+  let facturacionActiva = false;
+  const emisionesFactura: { facturaId: string; commits: number }[] = [];
   const trabajos: Record<string, unknown>[] = [];
   const eventos: string[] = [];
   const impresas: Record<string, unknown>[] = [];
@@ -169,12 +172,38 @@ async function run() {
     '@/types/caja': cajaTypes
   });
   const dependencias = {
+    '@/lib/facturacion/comprador': { validarComprador },
     'server-only': {},
     'next/server': { NextResponse: { json: Response.json } },
     '@/lib/product-select': { PUBLIC_PRODUCT_SELECT },
     '@prisma/client': { Prisma },
     '@/lib/db': { prisma },
     '@/lib/caja': caja,
+    '@/lib/facturacion/lambda': {
+      facturacionHabilitada: () => facturacionActiva
+    },
+    '@/lib/facturacion/emision': {
+      solicitarFactura: async (
+        cliente: unknown,
+        ordenId: string,
+        comprador: object,
+        quien: string
+      ) => {
+        assert.equal(cliente, tx);
+        assert.ok(pagos.some(pago => pago.ordenId === ordenId));
+        assert.equal(quien, 'usuario-autenticado');
+        assert.deepEqual(comprador, {
+          tipoIdentificacion: '05',
+          identificacion: '1710034065',
+          razonSocial: 'Juan Pérez Ruiz',
+          correo: 'juan@correo.com'
+        });
+        return 'factura-al-crear';
+      },
+      emitirDespuesDelCommit: async (facturaId: string | null) => {
+        if (facturaId) emisionesFactura.push({ facturaId, commits });
+      }
+    },
     '@/types/caja': cajaTypes,
     '@/types/orden': ordenTypes,
     '@/types/cobro': cobroTypes,
@@ -313,6 +342,19 @@ async function run() {
   assert.equal(ordenes.length, 0);
 
   estadoCaja = 'abierta';
+  const facturaInvalida = await enviar({
+    ...local,
+    factura: {
+      tipoIdentificacion: '05',
+      identificacion: '1710034064',
+      razonSocial: 'Juan Pérez Ruiz',
+      correo: 'juan@correo.com'
+    }
+  });
+  assert.equal(facturaInvalida.status, 400);
+  assert.equal((await facturaInvalida.json()).campo, 'factura.identificacion');
+  assert.equal(ordenes.length, 0);
+
   const abierta = await enviar(local);
   assert.equal(abierta.status, 200);
   assert.equal((await abierta.json()).orden.creadorId, 'usuario-autenticado');
@@ -332,15 +374,38 @@ async function run() {
   estadoCaja = null;
   const lecturasAntes = consultasCaja;
   const bloqueosAntes = bloqueosCaja;
+  facturacionActiva = true;
   const transferencia = await enviar(domicilio);
+  facturacionActiva = false;
   assert.equal(transferencia.status, 200);
   const data = await transferencia.json();
+  assert.deepEqual(emisionesFactura, []);
   assert.equal(data.orden.cobrada, true);
   assert.equal(data.orden.metodoPago, 'transferencia');
   assert.equal(data.orden.montoPagado, Number(data.orden.total));
   assert.equal(pagos.length, 1, 'Se conserva el registro del pago confirmado');
   assert.equal(pagos[0].monto, Number(data.orden.total));
   assert.equal('cobroTokenHash' in data.orden, false);
+  facturacionActiva = true;
+  const antesFacturaAlCrear = commits;
+  assert.equal(
+    (
+      await enviar({
+        ...domicilio,
+        factura: {
+          tipoIdentificacion: '05',
+          identificacion: '1710034065',
+          razonSocial: 'Juan Pérez Ruiz',
+          correo: 'Juan@correo.com'
+        }
+      })
+    ).status,
+    200
+  );
+  assert.deepEqual(emisionesFactura, [
+    { facturaId: 'factura-al-crear', commits: antesFacturaAlCrear + 1 }
+  ]);
+  facturacionActiva = false;
   assert.equal(
     (await enviar({ tipoOrden: 'para_llevar', nombreCliente: 'Prueba', items }))
       .status,
