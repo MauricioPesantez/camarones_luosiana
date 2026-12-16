@@ -12,21 +12,23 @@ import {
 } from '@/components/empleados/ui';
 import DetalleQuincena from './DetalleQuincena';
 import FichaNominaForm from './FichaNominaForm';
-import { diaCorto, periodoVecino, rangoLegible } from './formato';
+import { diaCorto, rangoLegible } from './formato';
 import type { FilaEmpleado, ListaQuincena, PersonaEquipo } from './tipos';
 
 function etiquetaEstado(f: FilaEmpleado) {
   if (f.estado === 'pagada') return 'Pagada';
-  return f.resultado.dias.some(d => d.contratado) ? 'Por pagar' : 'Ajuste';
+  if (!f.resultado.dias.some(d => d.contratado)) return 'Ajuste';
+  return f.sePuedePagar
+    ? 'Lista para pagar'
+    : `Se paga el ${diaCorto(f.resultado.hasta)}`;
 }
 
 export default function NominaQuincenal() {
   const { usuario, loading, logout } = useAuth('admin');
-  const [periodo, setPeriodo] = useState<string | null>(null);
   const [lista, setLista] = useState<ListaQuincena | null>(null);
   const [equipo, setEquipo] = useState<PersonaEquipo[]>([]);
   const [error, setError] = useState('');
-  const [empleadoId, setEmpleadoId] = useState('');
+  const [elegido, setElegido] = useState<FilaEmpleado | null>(null);
   const [nuevaFicha, setNuevaFicha] = useState(false);
 
   const [version, setVersion] = useState(0);
@@ -35,9 +37,8 @@ export default function NominaQuincenal() {
   useEffect(() => {
     if (usuario?.rol !== 'admin') return;
     let vigente = true;
-    const q = periodo ? `?periodo=${periodo}` : '';
     Promise.all([
-      leer<ListaQuincena>(`/api/admin/nomina${q}`),
+      leer<ListaQuincena>('/api/admin/nomina'),
       leer<{ empleados: PersonaEquipo[] }>('/api/empleados/cuentas')
     ])
       .then(([l, c]) => {
@@ -45,13 +46,12 @@ export default function NominaQuincenal() {
         setError('');
         setLista(l);
         setEquipo(c.empleados);
-        if (!periodo) setPeriodo(l.periodo);
       })
       .catch(e => vigente && setError(e.message));
     return () => {
       vigente = false;
     };
-  }, [usuario, periodo, version]);
+  }, [usuario, version]);
 
   if (loading || !usuario) return <p className="p-6">Cargando…</p>;
   if (usuario.rol !== 'admin')
@@ -66,61 +66,29 @@ export default function NominaQuincenal() {
     >
       <div className="mx-auto max-w-3xl space-y-4 p-4 text-gray-900">
         <ErrorVisible texto={error} />
-        {empleadoId && lista ? (
+        {elegido ? (
           <DetalleQuincena
-            empleadoId={empleadoId}
-            periodo={lista.periodo}
+            empleadoId={elegido.empleadoId}
+            periodoInicial={elegido.resultado.periodo}
             onVolver={() => {
-              setEmpleadoId('');
+              setElegido(null);
               cargar();
             }}
           />
         ) : (
           lista && (
             <>
-              <nav
-                aria-label="Quincena"
-                className="flex items-center justify-between gap-2"
-              >
-                <button
-                  type="button"
-                  className={botonSecundario}
-                  aria-label="Quincena anterior"
-                  onClick={() => setPeriodo(periodoVecino(lista.periodo, -1))}
-                >
-                  ‹
-                </button>
-                <div className="text-center">
-                  <h2 className="text-lg font-bold">
-                    {rangoLegible(lista.desde, lista.hasta)}
-                  </h2>
-                  <p className="text-sm text-slate-600">
-                    {lista.sePuedePagar
-                      ? 'Ya se puede pagar'
-                      : `Se paga desde el ${diaCorto(lista.hasta)}`}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className={botonSecundario}
-                  aria-label="Quincena siguiente"
-                  onClick={() => setPeriodo(periodoVecino(lista.periodo, 1))}
-                >
-                  ›
-                </button>
-              </nav>
-
               <dl className="grid grid-cols-3 gap-2 text-center">
                 <div className={tarjeta}>
-                  <dt className="text-xs text-slate-600">Por pagar</dt>
+                  <dt className="text-xs text-slate-600">Por pagar hoy</dt>
                   <dd className="font-bold tabular-nums">
                     {dinero(lista.totales.porPagar)}
                   </dd>
                 </div>
                 <div className={tarjeta}>
-                  <dt className="text-xs text-slate-600">Pagados</dt>
+                  <dt className="text-xs text-slate-600">Listos para pagar</dt>
                   <dd className="font-bold tabular-nums">
-                    {lista.totales.pagados} de {lista.totales.total}
+                    {lista.totales.listos} de {lista.totales.total}
                   </dd>
                 </div>
                 <div className={tarjeta}>
@@ -140,6 +108,9 @@ export default function NominaQuincenal() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{f.nombre}</p>
                       <p className="text-sm text-slate-600">
+                        {rangoLegible(f.resultado.desde, f.resultado.hasta)}
+                      </p>
+                      <p className="text-sm text-slate-600">
                         {etiquetaEstado(f)} · Ganado {dinero(f.resultado.bruto)}{' '}
                         · Deuda −{dinero(f.resultado.descuentoDeuda)}
                       </p>
@@ -149,19 +120,17 @@ export default function NominaQuincenal() {
                     </p>
                     <button
                       type="button"
-                      className={
-                        f.estado === 'pagada' ? botonSecundario : boton
-                      }
-                      onClick={() => setEmpleadoId(f.empleadoId)}
+                      className={f.sePuedePagar ? boton : botonSecundario}
+                      onClick={() => setElegido(f)}
                     >
-                      {f.estado === 'pagada' ? 'Ver' : 'Pagar'}
+                      {f.estado === 'pagada' || !f.sePuedePagar
+                        ? 'Ver'
+                        : 'Pagar'}
                     </button>
                   </li>
                 ))}
                 {!lista.empleados.length && (
-                  <li className={tarjeta}>
-                    No hay empleados en nómina en esta quincena.
-                  </li>
+                  <li className={tarjeta}>No hay empleados en nómina.</li>
                 )}
               </ul>
 

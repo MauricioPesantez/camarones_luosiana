@@ -46,18 +46,17 @@ export type FilaEmpleado = {
   empleadoId: string;
   nombre: string;
   estado: 'abierta' | 'pagada';
+  sePuedePagar: boolean;
   resultado: Resultado;
   calculoHash: string;
   pagoId: string | null;
 };
+/** Cada empleado viene con su propio periodo: el más antiguo sin pagar o el que está en curso. */
 export type ListaQuincena = {
-  periodo: string;
-  desde: string;
-  hasta: string;
-  sePuedePagar: boolean;
+  hoy: string;
   totales: {
     porPagar: string;
-    pagados: number;
+    listos: number;
     total: number;
     deudaQueda: string;
   };
@@ -96,6 +95,15 @@ export type DetalleEmpleado = FilaEmpleado & {
   fichas: Ficha[];
   novedades: NovedadFila[];
   efectivoEnCaja: string | null;
+  /** Periodos vecinos de este empleado para navegar; null si no hay anterior. */
+  anterior: string | null;
+  siguiente: string;
+  calendario: CalendarioCobro;
+};
+export type CalendarioCobro = {
+  dia1: number;
+  dia2: number;
+  ultimoCobro: string | null;
 };
 export type Previsualizacion = {
   resultado: Resultado;

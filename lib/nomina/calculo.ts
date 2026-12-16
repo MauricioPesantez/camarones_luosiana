@@ -36,25 +36,135 @@ const BLOQUE_MIN = 15;
 export const EXTRA_HORA_FIJA: number | null = 2;
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export function rangoPeriodo(periodo: string): {
+export type Calendario = { dia1: number; dia2: number };
+/** Sin calendario guardado: 15 y fin de mes. */
+export const CALENDARIO_DEFECTO: Calendario = { dia1: 15, dia2: 31 };
+
+/** Rango de un periodo. `diasNominales` = días entre el cobro anterior y este; la base reparte medio sueldo entre ellos. */
+export type RangoPeriodo = {
+  periodo: string; // = hasta: el día de cobro
   desde: string;
   hasta: string;
-  dias: string[];
-} {
-  if (!/^\d{4}-(0[1-9]|1[0-2])-[12]$/.test(periodo))
-    throw new Error('Periodo inválido');
-  const [y, m, q] = periodo.split('-').map(Number);
-  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const [ini, fin] = q === 1 ? [1, 15] : [16, ultimo];
-  const dias = Array.from(
-    { length: fin - ini + 1 },
-    (_, i) => `${y}-${pad(m)}-${pad(ini + i)}`
-  );
-  return { desde: dias[0], hasta: dias[dias.length - 1], dias };
+  diasNominales: number;
+};
+
+/** Lo que define los periodos de un empleado: sus días de cobro, hasta dónde ya está cobrado y los periodos ya pagados (o revertidos). */
+export type LineaCobro = {
+  calendario: Calendario;
+  ancla: string | null;
+  conocidos: RangoPeriodo[];
+};
+
+function cobrosDelMes(y: number, m: number, cal: Calendario): string[] {
+  const norm = new Date(Date.UTC(y, m - 1, 1));
+  const [yy, mm] = [norm.getUTCFullYear(), norm.getUTCMonth() + 1];
+  const ultimo = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  const dias = [...new Set([cal.dia1, cal.dia2].map(d => Math.min(d, ultimo)))];
+  return dias.sort((a, b) => a - b).map(d => `${yy}-${pad(mm)}-${pad(d)}`);
 }
 
-export function periodoDeFecha(fecha: string): string {
-  return `${fecha.slice(0, 7)}-${Number(fecha.slice(8, 10)) <= 15 ? 1 : 2}`;
+/** Primer día de cobro estrictamente después de `fecha`. */
+export function siguienteCobro(fecha: string, cal: Calendario): string {
+  const [y, m] = fecha.split('-').map(Number);
+  for (let k = 0; k < 3; k++) {
+    const c = cobrosDelMes(y, m + k, cal).find(d => d > fecha);
+    if (c) return c;
+  }
+  throw new Error('Calendario de cobro inválido');
+}
+
+/** Último día de cobro estrictamente antes de `fecha`. */
+export function cobroAnterior(fecha: string, cal: Calendario): string {
+  const [y, m] = fecha.split('-').map(Number);
+  for (let k = 0; k < 3; k++) {
+    const c = cobrosDelMes(y, m - k, cal)
+      .reverse()
+      .find(d => d < fecha);
+    if (c) return c;
+  }
+  throw new Error('Calendario de cobro inválido');
+}
+
+const diasEntre = (desde: string, hasta: string) =>
+  Math.round(
+    (Date.parse(`${hasta}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) /
+      86400000
+  ) + 1;
+
+export function diasDeRango(desde: string, hasta: string): string[] {
+  return Array.from({ length: diasEntre(desde, hasta) }, (_, i) =>
+    moverFecha(desde, i)
+  );
+}
+
+/** Rango del periodo que se cobra el día `periodo`; un periodo ya pagado conserva el rango con que se pagó. */
+export function rangoPeriodo(periodo: string, linea: LineaCobro): RangoPeriodo {
+  const conocido = linea.conocidos.find(p => p.periodo === periodo);
+  if (conocido) return conocido;
+  const { calendario: cal, ancla } = linea;
+  if (
+    (ancla && periodo <= ancla) ||
+    siguienteCobro(moverFecha(periodo, -1), cal) !== periodo
+  )
+    throw new NominaCalculoError(
+      'Esa fecha no es un día de cobro del empleado',
+      400
+    );
+  const anterior = cobroAnterior(periodo, cal);
+  const inicio = ancla && ancla > anterior ? ancla : anterior;
+  return {
+    periodo,
+    desde: moverFecha(inicio, 1),
+    hasta: periodo,
+    diasNominales: diasEntre(moverFecha(anterior, 1), periodo)
+  };
+}
+
+/** Periodo al que pertenece `fecha`. */
+export function periodoDeFecha(fecha: string, linea: LineaCobro): string {
+  const conocido = linea.conocidos.find(
+    p => p.desde <= fecha && fecha <= p.hasta
+  );
+  if (conocido) return conocido.periodo;
+  const { calendario: cal, ancla } = linea;
+  return siguienteCobro(
+    moverFecha(ancla && ancla >= fecha ? moverFecha(ancla, 1) : fecha, -1),
+    cal
+  );
+}
+
+/** Periodo anterior y siguiente para navegar; null si no hay. */
+export function periodosVecinos(periodo: string, linea: LineaCobro) {
+  const { calendario: cal, ancla, conocidos } = linea;
+  const antes = conocidos.map(p => p.periodo).filter(p => p < periodo);
+  if (!ancla || periodo > ancla) {
+    const gen = cobroAnterior(periodo, cal);
+    if (!ancla || gen > ancla) antes.push(gen);
+  }
+  const despues = conocidos.map(p => p.periodo).filter(p => p > periodo);
+  despues.push(siguienteCobro(ancla && ancla > periodo ? ancla : periodo, cal));
+  return {
+    anterior: antes.sort().at(-1) ?? null,
+    siguiente: despues.sort()[0]
+  };
+}
+
+/** Periodos sin pagar anteriores a `periodo`, en orden: los revertidos sin volver a pagar y los que siguen al ancla. */
+export function periodosSinPagarAntes(
+  periodo: string,
+  linea: LineaCobro,
+  pagados: Set<string>,
+  primeraFicha: string
+): string[] {
+  const { calendario: cal, ancla, conocidos } = linea;
+  const out = conocidos
+    .map(p => p.periodo)
+    .filter(p => p < periodo && !pagados.has(p));
+  let p = ancla
+    ? siguienteCobro(ancla, cal)
+    : periodoDeFecha(primeraFicha, linea);
+  for (; p < periodo; p = siguienteCobro(p, cal)) out.push(p);
+  return [...new Set(out)].sort();
 }
 
 export function fichaVigente<T extends { vigenteDesde: string }>(
@@ -165,13 +275,13 @@ export function netoTiempo(l: LineasTiempo): Prisma.Decimal {
 }
 
 export function calcularLineasTiempo(
-  periodo: string,
+  rango: Pick<RangoPeriodo, 'desde' | 'hasta' | 'diasNominales'>,
   fichas: FichaVersion[],
   novedades: Novedad[],
   extraHoraFija: number | null = EXTRA_HORA_FIJA
 ): { dias: DiaCalculado[]; lineas: LineasTiempo } {
-  const { dias: fechas } = rangoPeriodo(periodo);
-  const n = fechas.length;
+  const fechas = diasDeRango(rango.desde, rango.hasta);
+  const n = rango.diasNominales;
   let base = D(0),
     extras = D(0),
     desc = D(0),
@@ -268,9 +378,8 @@ export function conSalida(
 /** Primer día en que la quincena se puede pagar: su cierre, o el último día trabajado si el empleado ya tiene salida registrada dentro de ella. */
 export function primerDiaPagable(
   fichas: { vigenteDesde: string; activa: boolean }[],
-  periodo: string
+  hasta: string
 ): string {
-  const { hasta } = rangoPeriodo(periodo);
   const ultima = fichas.reduce<(typeof fichas)[number] | null>(
     (m, f) => (!m || f.vigenteDesde > m.vigenteDesde ? f : m),
     null
@@ -281,7 +390,7 @@ export function primerDiaPagable(
 }
 
 export function calcularQuincena(input: {
-  periodo: string;
+  rango: RangoPeriodo;
   fichas: FichaVersion[];
   novedades: Novedad[];
   pendientes: PendienteDocumento[];
@@ -289,13 +398,13 @@ export function calcularQuincena(input: {
   pagosPrevios: PagoPrevio[];
   extraHoraFija?: number | null;
 }): ResultadoQuincena {
-  const { periodo, fichas, novedades, pendientes, seleccion, pagosPrevios } =
+  const { rango, fichas, novedades, pendientes, seleccion, pagosPrevios } =
     input;
+  const { periodo, desde, hasta, diasNominales } = rango;
   const extraHoraFija =
     input.extraHoraFija === undefined ? EXTRA_HORA_FIJA : input.extraHoraFija;
-  const { desde, hasta } = rangoPeriodo(periodo);
   const { dias, lineas } = calcularLineasTiempo(
-    periodo,
+    rango,
     fichas,
     novedades,
     extraHoraFija
@@ -309,8 +418,7 @@ export function calcularQuincena(input: {
     if (prev.periodo >= periodo || vistos.has(prev.periodo)) continue;
     vistos.add(prev.periodo);
     const hoy = netoTiempo(
-      calcularLineasTiempo(prev.periodo, fichas, novedades, extraHoraFija)
-        .lineas
+      calcularLineasTiempo(prev, fichas, novedades, extraHoraFija).lineas
     );
     const monto = r2(
       hoy.minus(netoTiempo(prev.lineas)).minus(aplicado(prev.periodo))
@@ -337,6 +445,7 @@ export function calcularQuincena(input: {
     periodo,
     desde,
     hasta,
+    diasNominales,
     dias,
     lineas,
     ajustes,

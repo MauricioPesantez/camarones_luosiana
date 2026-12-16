@@ -100,7 +100,10 @@ export async function registrarPagoQuincena(
     throw new AccountError('La quincena se paga desde su último día', 409);
   const anterior = await quincenaPendienteAnterior(tx, empleadoId, periodo);
   if (anterior)
-    throw new AccountError(`Primero paga la quincena ${anterior}`, 409);
+    throw new AccountError(
+      `Primero paga la quincena que se cobra el ${anterior}`,
+      409
+    );
 
   const carga = await cargarQuincena(tx, empleadoId, periodo, seleccion);
   if (carga.pago) throw new AccountError('Esta quincena ya está pagada', 409);
