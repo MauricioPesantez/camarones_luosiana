@@ -343,8 +343,17 @@ async function crearDesdePedido(
 
   // Un StockConflictError revierte todo y el gateway reintenta contra el stock real.
   const { orden, printJobQueued } = await registrarOrden(tx, preparada);
+  // La línea Factura no trae teléfono: se toma el del pedido a domicilio.
   const facturaId = preparada.compradorFactura
-    ? await solicitarFactura(tx, orden.id, preparada.compradorFactura, actor.id)
+    ? await solicitarFactura(
+        tx,
+        orden.id,
+        {
+          ...preparada.compradorFactura,
+          telefono: preparada.compradorFactura.telefono ?? pedido.telefono
+        },
+        actor.id
+      )
     : null;
 
   const aceptada = orden.estado === 'pendiente';

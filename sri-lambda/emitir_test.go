@@ -187,6 +187,36 @@ func TestLeyendaRimpe(t *testing.T) {
 	}
 }
 
+func TestDireccionCompradorOpcional(t *testing.T) {
+	cfg, cliente, _ := clienteDePrueba(t)
+	r := emitir(t.Context(), cfg, cliente, solicitudDePrueba())
+	exigirAutorizada(t, r, "10.75")
+	if strings.Contains(r.XMLAutorizado, "<direccionComprador>") {
+		t.Fatal("Sin dirección, el XML no debe incluir direccionComprador")
+	}
+
+	cfg, cliente, _ = clienteDePrueba(t)
+	s := solicitudDePrueba()
+	s.Comprador.Direccion = "Av. Loja 1-23 & Remigio Crespo"
+	r = emitir(t.Context(), cfg, cliente, s)
+	exigirAutorizada(t, r, "10.75")
+	if !strings.Contains(r.XMLAutorizado, "<direccionComprador>Av. Loja 1-23 &amp; Remigio Crespo</direccionComprador>") {
+		t.Fatal("El XML autorizado debe incluir la dirección del comprador escapada")
+	}
+}
+
+func TestTelefonoCompradorEnInfoAdicional(t *testing.T) {
+	cfg, cliente, _ := clienteDePrueba(t)
+	s := solicitudDePrueba()
+	s.Comprador.Telefono = "0991234567"
+	s.InfoAdicional = map[string]string{"Teléfono": "no-debe-salir", "Orden": "#7"}
+	r := emitir(t.Context(), cfg, cliente, s)
+	exigirAutorizada(t, r, "10.75")
+	if !strings.Contains(r.XMLAutorizado, `<campoAdicional nombre="Teléfono">0991234567</campoAdicional>`) || strings.Contains(r.XMLAutorizado, "no-debe-salir") {
+		t.Fatal("El teléfono debe salir solo del comprador en la información adicional")
+	}
+}
+
 func TestRechazaSolicitudesInvalidasAntesDeEnviar(t *testing.T) {
 	cfg, cliente, sim := clienteDePrueba(t)
 	casos := map[string]func(*Solicitud){
@@ -246,7 +276,7 @@ func solicitudDePrueba() Solicitud {
 	return Solicitud{
 		Accion: "emitir", Estab: "001", PtoEmi: "002", Secuencial: "000000001",
 		FechaEmision: comprobante.Hoy().Time().Format(time.DateOnly), CodigoNumerico: "00000042",
-		Comprador: Comprador{"05", "1710034065", "Cliente de prueba", "cliente@example.com"},
+		Comprador: Comprador{TipoIdentificacion: "05", Identificacion: "1710034065", RazonSocial: "Cliente de prueba", Correo: "cliente@example.com"},
 		Lineas: []Linea{
 			{Codigo: "P01", Descripcion: "Encebollado", Cantidad: "2", PrecioUnitario: "4.50", Descuento: "0.00"},
 			{Codigo: "P02", Descripcion: "Jugo de piña & limón", Cantidad: "1", PrecioUnitario: "1.75", Descuento: "0.00"},

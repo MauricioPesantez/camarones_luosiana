@@ -6,9 +6,36 @@ import type { CompradorFactura } from '@/lib/facturacion/contrato';
 export type ErrorDatosFactura = { error: string; campo?: string };
 
 const CAMPOS = [
-  { nombre: 'identificacion', etiqueta: 'Identificación', tipo: 'text' },
-  { nombre: 'razonSocial', etiqueta: 'Nombre o razón social', tipo: 'text' },
-  { nombre: 'correo', etiqueta: 'Correo de entrega', tipo: 'email' }
+  {
+    nombre: 'identificacion',
+    etiqueta: 'Identificación',
+    tipo: 'text',
+    requerido: true
+  },
+  {
+    nombre: 'razonSocial',
+    etiqueta: 'Nombre o razón social',
+    tipo: 'text',
+    requerido: true
+  },
+  {
+    nombre: 'correo',
+    etiqueta: 'Correo de entrega',
+    tipo: 'email',
+    requerido: true
+  },
+  {
+    nombre: 'telefono',
+    etiqueta: 'Teléfono (opcional)',
+    tipo: 'tel',
+    requerido: false
+  },
+  {
+    nombre: 'direccion',
+    etiqueta: 'Dirección (opcional)',
+    tipo: 'text',
+    requerido: false
+  }
 ] as const;
 
 export default function DatosFacturaForm({
@@ -16,13 +43,16 @@ export default function DatosFacturaForm({
   onCambio,
   error,
   disabled,
-  requerida = false
+  requerida = false,
+  telefonoSugerido
 }: {
   valor: CompradorFactura | null;
   onCambio: (valor: CompradorFactura | null) => void;
   error: ErrorDatosFactura | null;
   disabled?: boolean;
   requerida?: boolean;
+  /** Teléfono de la orden, para que el cajero solo lo confirme. */
+  telefonoSugerido?: string | null;
 }) {
   const id = useId();
   const campos = useRef<HTMLFieldSetElement>(null);
@@ -67,7 +97,8 @@ export default function DatosFacturaForm({
                       tipoIdentificacion: '05',
                       identificacion: '',
                       razonSocial: '',
-                      correo: ''
+                      correo: '',
+                      telefono: telefonoSugerido?.trim() || null
                     }
                   : null
               )
@@ -114,7 +145,7 @@ export default function DatosFacturaForm({
                 <option value="06">Pasaporte</option>
               </select>
             </div>
-            {CAMPOS.map(({ nombre, etiqueta, tipo }) => (
+            {CAMPOS.map(({ nombre, etiqueta, tipo, requerido }) => (
               <div key={nombre}>
                 <label
                   htmlFor={`${id}-${nombre}`}
@@ -130,13 +161,16 @@ export default function DatosFacturaForm({
                     nombre === 'identificacion' &&
                     valor.tipoIdentificacion !== '06'
                       ? 'numeric'
-                      : undefined
+                      : nombre === 'telefono'
+                        ? 'tel'
+                        : undefined
                   }
                   autoComplete="off"
                   spellCheck={nombre === 'razonSocial'}
+                  maxLength={nombre === 'direccion' ? 300 : undefined}
                   className={claseCampo}
-                  value={valor[nombre]}
-                  required
+                  value={valor[nombre] ?? ''}
+                  required={requerido}
                   {...estado(nombre)}
                   onChange={event =>
                     onCambio({ ...valor, [nombre]: event.target.value })
